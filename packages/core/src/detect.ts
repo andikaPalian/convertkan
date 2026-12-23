@@ -21,6 +21,8 @@ const FORMAT_META: Record<FormatId, { mime: string; extension: string }> = {
   webm: { mime: 'video/webm', extension: 'webm' },
   mov: { mime: 'video/quicktime', extension: 'mov' },
   mkv: { mime: 'video/x-matroska', extension: 'mkv' },
+  aac: { mime: 'audio/aac', extension: 'aac' },
+  m4a: { mime: 'audio/mp4', extension: 'm4a' },
   mp3: { mime: 'audio/mpeg', extension: 'mp3' },
   wav: { mime: 'audio/wav', extension: 'wav' },
   ogg: { mime: 'audio/ogg', extension: 'ogg' },
@@ -163,6 +165,7 @@ export function detectFormatFromBytes(
       return makeResult('heic', 'magic');
     }
     if (['avif', 'avis'].includes(brand)) return makeResult('avif', 'magic');
+    if (brand === 'M4A ' || brand === 'M4B ') return makeResult('m4a', 'magic');
     if (brand === 'qt  ') return makeResult('mov', 'magic');
     return makeResult('mp4', 'magic');
   }
@@ -174,11 +177,17 @@ export function detectFormatFromBytes(
     return makeResult('mkv', 'magic');
   }
 
+  // ADTS sync word, MPEG version and zero layer bits.
+  if (bytes.length >= 7 && bytes[0] === 0xff && (bytes[1]! & 0xf6) === 0xf0) {
+    return makeResult('aac', 'magic');
+  }
   // Audio signatures
   if (
     matchBytes(bytes, [0x49, 0x44, 0x33]) ||
     matchBytes(bytes, [0xff, 0xfb]) ||
-    matchBytes(bytes, [0xff, 0xf3])
+    matchBytes(bytes, [0xff, 0xfa]) ||
+    matchBytes(bytes, [0xff, 0xf3]) ||
+    matchBytes(bytes, [0xff, 0xf2])
   ) {
     return makeResult('mp3', 'magic');
   }

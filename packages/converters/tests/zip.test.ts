@@ -23,7 +23,9 @@ describe('createDefaultRegistry', () => {
     for (const entry of registry.getAll()) {
       expect((await registry.load(entry.id)).id).toBe(entry.id);
     }
-    expect(findConversionRoute(registry, 'mp4', 'wav')).toBeNull();
+    expect(findConversionRoute(registry, 'docx', 'pdf')).toBeNull();
+    expect(findConversionRoute(registry, 'mp4', 'wav')?.steps[0]?.converterId).toBe('media.audio');
+    expect(findConversionRoute(registry, 'gif', 'mp4')?.steps[0]?.converterId).toBe('media.gif-to-video');
     const image = await registry.load('image.convert');
     await expect(image.run([new File([], 'a.png')], { outputFormat: 'ico' }, () => {}))
       .rejects.toThrow('Unsupported output format');

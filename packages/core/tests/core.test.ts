@@ -12,6 +12,35 @@ import {
 } from '../src';
 
 describe('detectFormatFromBytes', () => {
+  it('distinguishes ADTS, M4A and MP3 independently of extensions', () => {
+    expect(detectFormatFromBytes(new Uint8Array([255, 241, 80, 128, 3, 31, 252]), 'song.mp3').id).toBe('aac');
+    expect(detectFormatFromBytes(new TextEncoder().encode('....ftypM4A '), 'movie.mov').id).toBe('m4a');
+    expect(detectFormatFromBytes(new Uint8Array([255, 251, 144, 0]), 'song.aac').id).toBe('mp3');
+    expect(detectFormatFromBytes(new Uint8Array([255, 250, 144, 0]), 'song.bin').id).toBe('mp3');
+    expect(detectFormatFromBytes(new Uint8Array([255, 242, 144, 0]), 'song.bin').id).toBe('mp3');
+    expect(
+      detectFormatFromBytes(
+        new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x41, 0x56, 0x45]),
+        'audio.mp3',
+      ).id,
+    ).toBe('wav');
+    expect(
+      detectFormatFromBytes(
+        new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x42, 0x82, 0x84, 0x77, 0x65, 0x62, 0x6d]),
+        'clip.mp4',
+      ).id,
+    ).toBe('webm');
+    expect(
+      detectFormatFromBytes(
+        new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x42, 0x82, 0x88, 0x6d, 0x61, 0x74, 0x72, 0x6f, 0x73, 0x6b, 0x61]),
+        'clip.mp4',
+      ).id,
+    ).toBe('mkv');
+    expect(detectFormatFromBytes(new TextEncoder().encode('OggS'), 'clip.bin').id).toBe('ogg');
+    expect(detectFormatFromBytes(new TextEncoder().encode('fLaC'), 'clip.bin').id).toBe('flac');
+    expect(detectFormatFromBytes(new TextEncoder().encode('....ftypqt  '), 'clip.mp4').id).toBe('mov');
+  });
+
   it('detects JPEG even when renamed to .txt', () => {
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
     const detected = detectFormatFromBytes(bytes, 'fake.txt');

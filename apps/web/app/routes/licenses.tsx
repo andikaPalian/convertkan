@@ -16,9 +16,10 @@ const ENGINES = [
   { name: 'OxiPNG (@jsquash/oxipng)', purpose: 'Lossless PNG optimization (single-thread ~0.16 MB lazy WASM)', license: 'Apache-2.0' },
   { name: 'AVIF (@jsquash/avif)', purpose: 'AVIF image encoding & decoding (single-thread lazy WASM)', license: 'Apache-2.0' },
   { name: 'libheif-js', purpose: 'HEIC/HEIF decoding across all modern browsers (lazy ESM WASM)', license: 'LGPL-3.0' },
-  { name: 'Mediabunny (planned)', purpose: 'WebCodecs media toolkit (Phase 2)', license: 'MPL-2.0' },
+  { name: 'Mediabunny (mediabunny)', purpose: 'WebCodecs video/audio conversion, trim, rotate & target-size compression (active, lazy worker)', license: 'MPL-2.0' },
+  { name: 'gifenc', purpose: 'Video → GIF palette quantization & encoding (active, lazy worker)', license: 'MIT' },
   { name: 'Pandoc WASM (planned)', purpose: 'Document conversion (Phase 3)', license: 'GPL-2.0-or-later' },
-  { name: 'ffmpeg.wasm (planned)', purpose: 'Fallback media transcoding (Phase 2)', license: 'GPL-3.0 / LGPL' },
+  { name: 'ffmpeg.wasm (planned)', purpose: 'Fallback media transcoding (Phase 2B)', license: 'GPL-3.0 / LGPL' },
 ];
 
 export function meta({ params }: { params: { lang?: string } }) {

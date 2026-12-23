@@ -21,8 +21,9 @@ Convertkan bundles and loads open-source libraries and WebAssembly modules to pr
 | `@jsquash/oxipng` | OxiPNG single-thread lossless PNG optimizer (active, ~0.16 MB lazy WASM) | Apache-2.0 |
 | `@jsquash/avif` | AVIF single-thread WASM encoder/decoder (active, ~3.5 MB enc / ~1.2 MB dec lazy WASM) | Apache-2.0 |
 | `libheif-js` | HEIC/HEIF cross-browser decoding (active, ~2.0 MB lazy ESM WASM bundle) | LGPL-3.0 |
-| `Mediabunny` | Hardware-accelerated video/audio via WebCodecs | MPL-2.0 |
-| `ffmpeg.wasm` | Fallback video/audio transcoding | GPL-3.0 / LGPL |
+| `mediabunny` (`1.66.8`) | Hardware-accelerated video/audio via WebCodecs (active, lazy worker) | MPL-2.0 |
+| `gifenc` (`1.0.3`) | Pure JavaScript GIF encoding for Video → GIF (active, lazy worker) | MIT |
+| `ffmpeg.wasm` | Fallback video/audio transcoding (Phase 2B planned) | GPL-3.0 / LGPL |
 | `SheetJS CE` / `mammoth` / `docx` / `Pandoc WASM` | Office & document conversion | Apache-2.0 / BSD-2 / MIT / GPL-2.0-or-later |
 | `fflate` / `libarchive.js` | Archive handling (ZIP, RAR, 7z, TAR) | MIT / BSD |
 | `tesseract.js` | Local OCR | Apache-2.0 |

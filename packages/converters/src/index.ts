@@ -51,3 +51,24 @@ export {
   type GhostscriptPreset,
 } from './pdf-ghostscript';
 export { csvToJson, jsonToCsv, srtToVtt, vttToSrt } from './data-engine';
+export {
+  convertMedia,
+  inspectMedia,
+  getMediaCapabilities,
+  planTargetBitrates,
+  videoBitrate,
+  mediaRange,
+  mediaInputs,
+  videoFormats,
+  audioFormats,
+  MediaError,
+  type VideoFormat,
+  type AudioFormat,
+  type MediaFormat,
+  type MediaQualityPreset,
+  type MediaErrorCode,
+  type MediaOptions,
+  type MediaMetadata,
+  type MediaResult,
+  type MediaCapabilities,
+} from './media';

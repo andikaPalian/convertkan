@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Andika Palian
 
 import type { RasterOutputFormat } from './image-engine';
+import type { MediaFormat, MediaOptions } from './media';
 import { ConverterRegistry, type Converter, type ConverterRegistration } from '@convertkan/core';
 
 function registerEngine(
@@ -38,6 +39,25 @@ const convertImages: Converter['run'] = async (files, options, progress) => {
     });
     output.push(blob);
     progress(Math.round(100 * output.length / files.length));
+  }
+  return output;
+};
+
+const convertMediaFiles: Converter['run'] = async (files, options, progress) => {
+  const { convertMedia } = await import('./media');
+  const output: Blob[] = [];
+  for (let index = 0; index < files.length; index += 1) {
+    const file = files[index]!;
+    const result = await convertMedia(
+      file,
+      {
+        ...(options as unknown as MediaOptions),
+        outputFormat: options.outputFormat as MediaFormat,
+      },
+      (value) => progress(Math.round((index * 100 + value) / files.length)),
+    );
+    output.push(result.blob);
+    progress(Math.round((100 * output.length) / files.length));
   }
   return output;
 };
@@ -119,6 +139,40 @@ export function createDefaultRegistry(): ConverterRegistry {
     quality: 'high',
     phase: 1,
   }, convertImages);
+
+  // Phase 2A — Media Native (Mediabunny WebCodecs + gifenc)
+  registerEngine(registry, {
+    id: 'media.video',
+    from: ['mp4', 'webm', 'mov', 'mkv'],
+    to: ['mp4', 'webm', 'mov', 'mkv'],
+    engine: 'local',
+    quality: 'high',
+    phase: 2,
+  }, convertMediaFiles);
+  registerEngine(registry, {
+    id: 'media.video-to-gif',
+    from: ['mp4', 'webm', 'mov', 'mkv'],
+    to: ['gif'],
+    engine: 'local',
+    quality: 'high',
+    phase: 2,
+  }, convertMediaFiles);
+  registerEngine(registry, {
+    id: 'media.gif-to-video',
+    from: ['gif'],
+    to: ['mp4', 'webm', 'mov', 'mkv'],
+    engine: 'local',
+    quality: 'high',
+    phase: 2,
+  }, convertMediaFiles);
+  registerEngine(registry, {
+    id: 'media.audio',
+    from: ['mp4', 'webm', 'mov', 'mkv', 'm4a', 'aac', 'ogg', 'wav', 'mp3', 'flac'],
+    to: ['m4a', 'aac', 'ogg', 'wav', 'mp3'],
+    engine: 'local',
+    quality: 'high',
+    phase: 2,
+  }, convertMediaFiles);
 
   return registry;
 }

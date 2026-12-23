@@ -43,12 +43,12 @@ export function meta({ params }: { params: { lang?: string } }) {
   ];
 }
 
-type HomeTabId = 'all' | 'pdf' | 'image' | 'archive' | 'preset';
+type HomeTabId = 'all' | 'pdf' | 'image' | 'media' | 'archive' | 'preset';
 
 const TAB_CONFIG: Record<HomeTabId, { accept?: string; hint: string }> = {
   all: {
     accept: undefined,
-    hint: 'PDF · JPG · PNG · WebP · SVG · ZIP · JSON · CSV · SRT · VTT',
+    hint: 'PDF · JPG · PNG · WebP · SVG · MP4 · WebM · MOV · MKV · MP3 · WAV · OGG · M4A · ZIP',
   },
   pdf: {
     accept: 'application/pdf,.pdf',
@@ -58,13 +58,17 @@ const TAB_CONFIG: Record<HomeTabId, { accept?: string; hint: string }> = {
     accept: 'image/*,.heic,.heif,.svg',
     hint: 'JPG · PNG · WebP · SVG · GIF · BMP · HEIC*',
   },
+  media: {
+    accept: 'video/*,audio/*,.mp4,.webm,.mov,.mkv,.m4a,.aac,.ogg,.wav,.mp3,.flac,.gif',
+    hint: 'MP4 · WebM · MOV · MKV · GIF · M4A · AAC · OGG · WAV · MP3 · FLAC',
+  },
   archive: {
     accept: '.zip,.json,.csv,.srt,.vtt,application/zip,application/json,text/csv',
     hint: 'ZIP (Create / Extract) · JSON ↔ CSV · SRT ↔ VTT',
   },
   preset: {
-    accept: 'image/*,application/pdf,.pdf',
-    hint: 'SSCASN / CPNS · WhatsApp · Instagram · Passport · Marketplace',
+    accept: 'image/*,video/*,application/pdf,.pdf',
+    hint: 'SSCASN / CPNS · WhatsApp · Discord · Instagram · Passport · Marketplace',
   },
 };
 
@@ -173,6 +177,36 @@ export default function HomePage() {
         { label: 'SSCASN ≤ 200 KB', to: `/${lang}/presets/id-sscasn-photo` },
       );
     }
+    if (formats.has('gif')) {
+      list.push({ label: 'GIF → MP4', to: `/${lang}/convert/gif-to-mp4` });
+    }
+    if (
+      formats.has('mp4') ||
+      formats.has('webm') ||
+      formats.has('mov') ||
+      formats.has('mkv')
+    ) {
+      list.push(
+        { label: lang === 'id' ? 'Kompres Video' : 'Compress Video', to: `/${lang}/compress/video` },
+        { label: lang === 'id' ? 'Konversi / Potong Video' : 'Convert / Trim Video', to: `/${lang}/convert/video` },
+        { label: 'Video → GIF', to: `/${lang}/convert/video-to-gif` },
+        { label: lang === 'id' ? 'Ekstrak Audio' : 'Extract Audio', to: `/${lang}/convert/audio` },
+        { label: 'Discord ≤ 20 MB', to: `/${lang}/presets/discord-upload-20mb` },
+      );
+    }
+    if (
+      formats.has('m4a') ||
+      formats.has('aac') ||
+      formats.has('ogg') ||
+      formats.has('wav') ||
+      formats.has('mp3') ||
+      formats.has('flac')
+    ) {
+      list.push({
+        label: lang === 'id' ? 'Konversi Audio' : 'Convert Audio',
+        to: `/${lang}/convert/audio`,
+      });
+    }
     if (formats.has('zip')) {
       list.push({ label: lang === 'id' ? 'Ekstrak ZIP' : 'Extract ZIP', to: `/${lang}/tools/zip` });
     }
@@ -208,6 +242,15 @@ export default function HomePage() {
           { label: 'Images → PDF', to: `/${lang}/convert/image-to-pdf` },
           { label: 'HEIC → JPG', to: `/${lang}/convert/heic-to-jpg` },
         ];
+      case 'media':
+        return [
+          { label: lang === 'id' ? 'Kompres Video' : 'Compress Video', to: `/${lang}/compress/video` },
+          { label: lang === 'id' ? 'Konversi / Potong / Putar' : 'Convert / Trim / Rotate', to: `/${lang}/convert/video` },
+          { label: 'Video → GIF', to: `/${lang}/convert/video-to-gif` },
+          { label: 'GIF → MP4', to: `/${lang}/convert/gif-to-mp4` },
+          { label: lang === 'id' ? 'Ekstrak / Konversi Audio' : 'Extract / Convert Audio', to: `/${lang}/convert/audio` },
+          { label: 'Discord ≤ 20 MB', to: `/${lang}/presets/discord-upload-20mb` },
+        ];
       case 'archive':
         return [
           { label: 'ZIP Create / Extract', to: `/${lang}/tools/zip` },
@@ -215,7 +258,7 @@ export default function HomePage() {
           { label: 'SRT ↔ VTT', to: `/${lang}/convert/srt-to-vtt` },
         ];
       case 'preset':
-        return PRESETS.filter((preset) => preset.outputFormat !== 'mp4').slice(0, 6).map((p) => ({
+        return PRESETS.slice(0, 6).map((p) => ({
           label: p.label[lang],
           to: `/${lang}/presets/${p.id}`,
         }));
@@ -263,6 +306,7 @@ export default function HomePage() {
             { id: 'all', label: t('dropzone.tabAll') },
             { id: 'pdf', label: t('dropzone.tabPdf') },
             { id: 'image', label: t('dropzone.tabImage') },
+            { id: 'media', label: t('dropzone.tabMedia') },
             { id: 'archive', label: lang === 'id' ? 'Arsip & Data' : 'Archive & Data' },
             { id: 'preset', label: t('dropzone.tabPreset') },
           ]}
@@ -425,30 +469,27 @@ export default function HomePage() {
               { label: 'SRT ↔ VTT', href: `/${lang}/convert/srt-to-vtt` },
             ]}
           />
-          <article className="flex flex-col rounded-xl border-[1.5px] border-ink bg-cat-media p-5">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-3">
-                <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border-[1.5px] border-ink bg-surface text-primary">
-                  <Film className="size-5" aria-hidden="true" />
-                </div>
-                <h3 className="font-display text-lg font-bold text-primary">
-                  {t('categories.media.title')}
-                </h3>
-              </div>
-              <Badge tone="beta">{lang === 'id' ? 'Fase 2' : 'Phase 2'}</Badge>
-            </div>
-            <p className="text-sm leading-relaxed text-secondary">{t('categories.media.desc')}</p>
-            <p className="mt-4 font-mono text-xs text-secondary">
-              WebCodecs (Mediabunny) + ffmpeg.wasm
-            </p>
-          </article>
+          <CategoryCard
+            tone="media"
+            icon={<Film className="size-5" aria-hidden="true" />}
+            title={t('categories.media.title')}
+            description={t('categories.media.desc')}
+            links={[
+              { label: lang === 'id' ? 'Kompres Video' : 'Compress Video', href: `/${lang}/compress/video` },
+              { label: lang === 'id' ? 'Konversi / Potong Video' : 'Convert / Trim Video', href: `/${lang}/convert/video` },
+              { label: 'Video → GIF', href: `/${lang}/convert/video-to-gif` },
+              { label: 'GIF → MP4', href: `/${lang}/convert/gif-to-mp4` },
+              { label: lang === 'id' ? 'Ekstrak Audio' : 'Extract Audio', href: `/${lang}/convert/audio` },
+              { label: 'Discord ≤ 20 MB', href: `/${lang}/presets/discord-upload-20mb` },
+            ]}
+          />
           <CategoryCard
             tone="preset"
             icon={<ShieldCheck className="size-5" aria-hidden="true" />}
             title={t('categories.preset.title')}
             description={t('categories.preset.desc')}
             className="md:col-span-2"
-            links={PRESETS.filter((p) => p.outputFormat !== 'mp4').slice(0, 6).map((preset) => ({
+            links={PRESETS.slice(0, 6).map((preset) => ({
               label: preset.label[lang],
               href: `/${lang}/presets/${preset.id}`,
             }))}
@@ -461,7 +502,7 @@ export default function HomePage() {
           {t('presetsSection.heading')}
         </h2>
         <div className="flex flex-wrap gap-2">
-          {PRESETS.filter((p) => p.outputFormat !== 'mp4').map((preset) => (
+          {PRESETS.map((preset) => (
             <Link
               key={preset.id}
               to={`/${lang}/presets/${preset.id}`}

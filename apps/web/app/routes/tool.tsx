@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Andika Palian
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
@@ -23,6 +23,9 @@ import {
   addPageNumbersToPdf,
   compressPdf,
   convertAndCompressImage,
+  convertMedia,
+  getMediaCapabilities,
+  inspectMedia,
   runLocal,
   extractPdfText,
   mergePdfs,
@@ -35,10 +38,22 @@ import {
   unlockPdf,
   watermarkPdf,
   type ImageCodecMode,
+  type MediaCapabilities,
+  type MediaMetadata,
+  type MediaOptions,
   type PageNumberOptions,
   type PdfThumbnailItem,
   type RasterOutputFormat,
 } from '@convertkan/converters';
+import {
+  MediaInputPreview,
+  MediaSettingsPanel,
+  defaultMediaSettings,
+  formatMediaError,
+  isMediaToolKind,
+  type MediaSettingsState,
+  type MediaToolKind,
+} from '../components/MediaControls';
 import { PRESETS, getPresetById, validateFileAgainstPreset } from '@convertkan/presets';
 import {
   AlertBanner,
@@ -68,7 +83,8 @@ type ToolKind =
   | 'image-to-pdf'
   | 'zip'
   | 'json-csv'
-  | 'srt-vtt';
+  | 'srt-vtt'
+  | MediaToolKind;
 
 interface OutputItem {
   name: string;
@@ -106,17 +122,36 @@ function resolveToolKind(pathname: string, presetOutput?: string): ToolKind {
   if (pathname.includes('/convert/pdf-to-jpg')) return 'pdf-to-image';
   if (pathname.includes('/convert/pdf-to-txt')) return 'pdf-to-txt';
   if (pathname.includes('/convert/image-to-pdf')) return 'image-to-pdf';
+  if (pathname.includes('/convert/video-to-gif')) return 'video-to-gif';
+  if (pathname.includes('/convert/gif-to-mp4')) return 'gif-to-video';
+  if (pathname.includes('/convert/video')) return 'video-convert';
+  if (pathname.includes('/compress/video')) return 'video-compress';
+  if (pathname.includes('/convert/audio')) return 'audio';
   if (pathname.includes('/tools/zip')) return 'zip';
   if (pathname.includes('/convert/json-to-csv')) return 'json-csv';
   if (pathname.includes('/convert/srt-to-vtt')) return 'srt-vtt';
   if (presetOutput === 'pdf') return 'pdf-compress';
+  if (presetOutput === 'mp4') return 'video-compress';
   return 'image';
 }
+
+const ROUTE_TITLES: Record<string, { en: string; id: string }> = {
+  video: { en: 'Convert, Trim & Rotate Video', id: 'Konversi, Potong & Putar Video' },
+  'video-to-gif': { en: 'Video to GIF Converter', id: 'Konverter Video ke GIF' },
+  'gif-to-mp4': { en: 'GIF to Video Converter', id: 'Konverter GIF ke Video' },
+  audio: { en: 'Extract & Convert Audio', id: 'Ekstrak & Konversi Audio' },
+};
 
 export function meta({ params }: { params: Record<string, string | undefined> }) {
   const lang = params.lang === 'id' ? 'id' : 'en';
   const slug = params.pair || params.slug || params.tool || 'tool';
-  const label = getPresetById(slug)?.label[lang] ?? slug.replaceAll('-', ' ');
+  const label =
+    getPresetById(slug)?.label[lang] ??
+    (slug === 'video' && !params.pair
+      ? lang === 'id'
+        ? 'Kompres Video (Target MB)'
+        : 'Compress Video (Target MB)'
+      : ROUTE_TITLES[slug]?.[lang] ?? slug.replaceAll('-', ' '));
   return [
     { title: `${label} — Convertkan` },
     {
@@ -141,6 +176,7 @@ export default function ToolPage() {
   }, [params.slug]);
 
   const toolKind = resolveToolKind(location.pathname, activePresetFromRoute?.outputFormat);
+  const isMediaTool = isMediaToolKind(toolKind);
   const { files, addFiles, removeFile, clearFiles } = useWorkspaceStore();
 
   // Shared execution state
@@ -149,6 +185,16 @@ export default function ToolPage() {
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [outputs, setOutputs] = useState<OutputItem[]>([]);
+  const abortRef = useRef<AbortController | null>(null);
+  const [mediaCapabilities, setMediaCapabilities] = useState<MediaCapabilities | undefined>();
+  const [mediaMetadata, setMediaMetadata] = useState<{
+    file: File;
+    data: MediaMetadata;
+  } | undefined>();
+  const [inspectingMedia, setInspectingMedia] = useState(false);
+  const [mediaSettings, setMediaSettings] = useState<MediaSettingsState>(() =>
+    defaultMediaSettings(isMediaTool ? toolKind : 'video-convert', activePresetFromRoute),
+  );
   const [signatureScan, setSignatureScan] = useState<{
     files: typeof files;
     signed: boolean;
@@ -223,11 +269,25 @@ export default function ToolPage() {
     };
   }, [outputs]);
 
-  // Sync preset when route changes
+  // Cleanup active media jobs on unmount
   useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
+
+  // Sync preset & media settings when route changes
+  useEffect(() => {
+    abortRef.current?.abort();
+    setError(null);
+    replaceOutputs([]);
+    if (isMediaToolKind(toolKind)) {
+      setMediaSettings(defaultMediaSettings(toolKind, activePresetFromRoute));
+      setSelectedPresetId(activePresetFromRoute?.id ?? '');
+    }
     if (activePresetFromRoute) {
       setSelectedPresetId(activePresetFromRoute.id);
-      if (activePresetFromRoute.maxBytes) {
+      if (activePresetFromRoute.maxBytes && activePresetFromRoute.outputFormat !== 'mp4') {
         setUseTargetSize(true);
         setTargetKb(Math.round(activePresetFromRoute.maxBytes / 1024));
       }
@@ -238,7 +298,46 @@ export default function ToolPage() {
         setAspectRatio(activePresetFromRoute.aspectRatio);
       }
     }
-  }, [activePresetFromRoute]);
+  }, [activePresetFromRoute, toolKind]);
+
+  // Lazy-probe WebCodecs capabilities once when entering a media tool
+  useEffect(() => {
+    if (!isMediaTool || mediaCapabilities) return;
+    const controller = new AbortController();
+    void getMediaCapabilities(controller.signal)
+      .then((caps) => {
+        if (!controller.signal.aborted) setMediaCapabilities(caps);
+      })
+      .catch(() => {
+        // Ignore abort / probe failures; conversion will still report exact errors.
+      });
+    return () => controller.abort();
+  }, [isMediaTool, mediaCapabilities]);
+
+  // Inspect the first queued media file locally inside the media worker
+  useEffect(() => {
+    const first = files[0]?.file;
+    if (!isMediaTool || !first) {
+      setMediaMetadata(undefined);
+      setInspectingMedia(false);
+      return;
+    }
+    const controller = new AbortController();
+    setInspectingMedia(true);
+    void inspectMedia(first, controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) setMediaMetadata({ file: first, data });
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted && (err as Error)?.name !== 'AbortError') {
+          setMediaMetadata(undefined);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setInspectingMedia(false);
+      });
+    return () => controller.abort();
+  }, [files, isMediaTool]);
 
   // Auto-load page thumbnails for Organize PDF
   useEffect(() => {
@@ -291,6 +390,17 @@ export default function ToolPage() {
     setSelectedPresetId(presetId);
     const preset = getPresetById(presetId);
     if (!preset) return;
+    if (preset.outputFormat === 'mp4') {
+      setMediaSettings((prev) => ({
+        ...prev,
+        outputFormat: 'mp4',
+        useTargetSize: Boolean(preset.maxBytes),
+        targetMb: preset.maxBytes
+          ? Math.max(0.5, Number((preset.maxBytes / (1024 * 1024)).toFixed(2)))
+          : prev.targetMb,
+      }));
+      return;
+    }
     if (preset.outputFormat === 'jpg' || preset.outputFormat === 'png' || preset.outputFormat === 'webp') {
       setImgFormat(preset.outputFormat);
     }
@@ -589,6 +699,70 @@ export default function ToolPage() {
         return;
       }
 
+      if (isMediaToolKind(toolKind)) {
+        const controller = new AbortController();
+        abortRef.current = controller;
+        const next: OutputItem[] = [];
+        try {
+          for (let i = 0; i < files.length; i += 1) {
+            const f = files[i]!.file;
+            const outFormat = mediaSettings.outputFormat;
+            const parsedStart = mediaSettings.start.trim() ? Number(mediaSettings.start) : undefined;
+            const parsedEnd = mediaSettings.end.trim() ? Number(mediaSettings.end) : undefined;
+            const options: MediaOptions = {
+              outputFormat: outFormat,
+              rotation: mediaSettings.rotation,
+              maxHeight: mediaSettings.maxHeight ? Number(mediaSettings.maxHeight) : undefined,
+              start: parsedStart,
+              end: parsedEnd,
+              mute: toolKind === 'video-to-gif' || toolKind === 'gif-to-video' ? true : mediaSettings.mute,
+              quality:
+                !mediaSettings.useTargetSize && mediaSettings.quality
+                  ? mediaSettings.quality
+                  : undefined,
+              targetBytes:
+                (toolKind === 'video-compress' || toolKind === 'video-convert') &&
+                mediaSettings.useTargetSize
+                  ? Math.round(mediaSettings.targetMb * 1024 * 1024)
+                  : undefined,
+              gifFps: toolKind === 'video-to-gif' ? mediaSettings.gifFps : undefined,
+              gifMaxWidth: toolKind === 'video-to-gif' ? mediaSettings.gifMaxWidth : undefined,
+              audioBitrate:
+                toolKind === 'audio' && outFormat !== 'wav' && mediaSettings.audioBitrate
+                  ? Number(mediaSettings.audioBitrate)
+                  : undefined,
+            };
+            const res = await convertMedia(
+              f,
+              options,
+              (p) => setProgress(Math.round(((i + p / 100) / files.length) * 100)),
+              controller.signal,
+            );
+            const base = f.name.replace(/\.[^.]+$/, '');
+            const validation =
+              activePreset && activePreset.outputFormat === outFormat
+                ? validateFileAgainstPreset(
+                    { format: outFormat, bytes: res.outputBytes },
+                    activePreset,
+                  )
+                : undefined;
+            next.push({
+              name: `${base}.${outFormat}`,
+              blob: res.blob,
+              url: URL.createObjectURL(res.blob),
+              originalBytes: res.originalBytes,
+              metTarget: res.metTarget,
+              validationIssues: validation?.issues,
+            });
+          }
+          replaceOutputs(next);
+          setProgress(100);
+          return;
+        } finally {
+          if (abortRef.current === controller) abortRef.current = null;
+        }
+      }
+
       if (toolKind === 'zip') {
         const isSingleZip = files.length === 1 && files[0]!.detected.id === 'zip';
         if (isSingleZip) {
@@ -603,7 +777,14 @@ export default function ToolPage() {
         setProgress(100);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unexpected error during processing.');
+      if ((err as Error)?.name === 'AbortError') return;
+      setError(
+        isMediaTool
+          ? formatMediaError(err, lang)
+          : err instanceof Error
+            ? err.message
+            : 'Unexpected error during processing.',
+      );
     } finally {
       setBusy(false);
     }
@@ -620,9 +801,36 @@ export default function ToolPage() {
 
   const titleLabel = activePresetFromRoute
     ? activePresetFromRoute.label[lang]
-    : slug.replaceAll('-', ' ');
+    : toolKind === 'video-compress'
+      ? lang === 'id'
+        ? 'Kompres Video (Target MB)'
+        : 'Compress Video (Target MB)'
+      : ROUTE_TITLES[slug]?.[lang] ?? slug.replaceAll('-', ' ');
 
   const isTextTool = toolKind === 'json-csv' || toolKind === 'srt-vtt';
+  const hasMediaRamWarning = isMediaTool && files.some((item) => item.memory.level !== 'safe');
+  const activeMediaMeta =
+    files[0] && mediaMetadata?.file === files[0].file ? mediaMetadata.data : undefined;
+  const dropzoneAccept = toolKind.startsWith('pdf')
+    ? 'application/pdf,.pdf'
+    : toolKind === 'gif-to-video'
+      ? 'image/gif,.gif'
+      : toolKind === 'video-to-gif' || toolKind === 'video-convert' || toolKind === 'video-compress'
+        ? 'video/*,.mp4,.webm,.mov,.mkv'
+        : toolKind === 'audio'
+          ? 'audio/*,video/*,.mp4,.webm,.mov,.mkv,.m4a,.aac,.ogg,.wav,.mp3,.flac'
+          : undefined;
+  const dropzoneHint = toolKind.startsWith('pdf')
+    ? 'PDF'
+    : toolKind === 'zip'
+      ? 'ZIP (extract) or any files (create ZIP)'
+      : toolKind === 'gif-to-video'
+        ? 'GIF (animated)'
+        : toolKind === 'video-to-gif' || toolKind === 'video-convert' || toolKind === 'video-compress'
+          ? 'MP4 · WebM · MOV · MKV'
+          : toolKind === 'audio'
+            ? 'MP4 · WebM · MOV · MKV · M4A · AAC · OGG · WAV · MP3 · FLAC'
+            : 'JPG · PNG · WebP · AVIF · HEIC · SVG · GIF · BMP';
 
   return (
     <div className="mx-auto max-w-[1040px] px-4 py-8 sm:px-6">
@@ -739,13 +947,8 @@ export default function ToolPage() {
                 selectFilesLabel={t('dropzone.selectFiles')}
                 selectFolderLabel={t('dropzone.selectFolder')}
                 pasteHint={t('dropzone.pasteHint')}
-                formatsHint={
-                  toolKind.startsWith('pdf')
-                    ? 'PDF'
-                    : toolKind === 'zip'
-                      ? 'ZIP (extract) or any files (create ZIP)'
-                      : 'JPG · PNG · WebP · AVIF · HEIC · SVG · GIF · BMP'
-                }
+                accept={dropzoneAccept}
+                formatsHint={dropzoneHint}
                 onFilesSelected={(selected) => {
                   void handleFilesSelected(selected);
                 }}
@@ -815,7 +1018,20 @@ export default function ToolPage() {
             </div>
           )}
 
+          {hasMediaRamWarning ? (
+            <AlertBanner tone="warn">{t('dropzone.memoryWarn')}</AlertBanner>
+          ) : null}
+
           {error ? <AlertBanner tone="error">{error}</AlertBanner> : null}
+
+          {isMediaTool && files[0] ? (
+            <MediaInputPreview
+              file={files[0].file}
+              metadata={activeMediaMeta}
+              loading={inspectingMedia}
+              lang={lang}
+            />
+          ) : null}
 
           {toolKind === 'pdf-organize' && (loadingThumbs || thumbnails.length > 0) ? (
             <div className="space-y-3 rounded-2xl border-[1.5px] border-ink bg-surface p-5">
@@ -1003,6 +1219,28 @@ export default function ToolPage() {
                             : 'Before'
                         }
                         afterLabel={`After: ${formatBytes(item.blob.size)}`}
+                      />
+                    ) : null}
+
+                    {item.blob.type.startsWith('video/') ? (
+                      <video
+                        src={item.url}
+                        controls
+                        playsInline
+                        preload="metadata"
+                        className="max-h-72 w-full rounded-lg border border-ink bg-black"
+                      />
+                    ) : null}
+
+                    {item.blob.type.startsWith('audio/') ? (
+                      <audio src={item.url} controls preload="metadata" className="w-full" />
+                    ) : null}
+
+                    {!item.beforeUrl && item.blob.type === 'image/gif' ? (
+                      <img
+                        src={item.url}
+                        alt={item.name}
+                        className="max-h-72 rounded-lg border border-ink object-contain"
                       />
                     ) : null}
                   </div>
@@ -1359,6 +1597,19 @@ export default function ToolPage() {
               </label>
             ) : null}
 
+            {isMediaToolKind(toolKind) ? (
+              <MediaSettingsPanel
+                toolKind={toolKind}
+                settings={mediaSettings}
+                onChange={(patch) => setMediaSettings((prev) => ({ ...prev, ...patch }))}
+                selectedPresetId={selectedPresetId}
+                onPresetChange={handleApplyPreset}
+                capabilities={mediaCapabilities}
+                inputFormat={activeMediaMeta?.format ?? files[0]?.detected.id}
+                lang={lang}
+              />
+            ) : null}
+
             {activePresetFromRoute ? (
               <p className="rounded-lg border border-border-subtle bg-subtle p-3 text-xs text-secondary">
                 {activePresetFromRoute.description[lang]}{' '}
@@ -1373,6 +1624,17 @@ export default function ToolPage() {
                 value={progress}
                 label={lang === 'id' ? 'Memproses lokal…' : 'Processing locally…'}
               />
+            ) : null}
+
+            {busy && isMediaTool ? (
+              <Button
+                variant="destructive"
+                size="md"
+                className="w-full"
+                onClick={() => abortRef.current?.abort()}
+              >
+                {lang === 'id' ? 'Batal Proses' : 'Cancel'}
+              </Button>
             ) : null}
 
             <Button
