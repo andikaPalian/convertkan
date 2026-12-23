@@ -1,0 +1,42 @@
+[
+  {
+    "id": "us-passport-photo",
+    "category": "passport",
+    "country": "US",
+    "label": {
+      "en": "US Passport Photo (2×2 in)",
+      "id": "Foto Paspor AS (2×2 inci)"
+    },
+    "description": {
+      "en": "Square 600×600 px JPG under 240 KB for online submission.",
+      "id": "Foto persegi 600×600 px JPG di bawah 240 KB untuk unggah online."
+    },
+    "outputFormat": "jpg",
+    "width": 600,
+    "height": 600,
+    "aspectRatio": "1:1",
+    "maxBytes": 245760,
+    "stripMetadata": true,
+    "verifiedAt": "2026-12-23",
+    "sourceUrl": "https://travel.state.gov/content/travel/en/passports/how-apply/photos.html"
+  },
+  {
+    "id": "schengen-visa-photo",
+    "category": "passport",
+    "country": "EU",
+    "label": {
+      "en": "Schengen Visa Photo (35×45 mm)",
+      "id": "Foto Visa Schengen (35×45 mm)"
+    },
+    "description": {
+      "en": "35:45 portrait ratio JPG under 500 KB.",
+      "id": "Foto potret rasio 35:45 format JPG di bawah 500 KB."
+    },
+    "outputFormat": "jpg",
+    "aspectRatio": "35:45",
+    "maxBytes": 512000,
+    "stripMetadata": true,
+    "verifiedAt": "2026-12-23",
+    "sourceUrl": "https://home-affairs.ec.europa.eu/"
+  }
+]

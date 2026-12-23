@@ -1,0 +1,42 @@
+[
+  {
+    "id": "instagram-feed-portrait",
+    "category": "social",
+    "label": {
+      "en": "Instagram Feed (4:5)",
+      "id": "Feed Instagram (4:5)"
+    },
+    "description": {
+      "en": "Portrait 1080×1350 JPG optimized for crisp display.",
+      "id": "Foto potret 1080×1350 JPG tajam untuk feed Instagram."
+    },
+    "outputFormat": "jpg",
+    "width": 1080,
+    "height": 1350,
+    "aspectRatio": "4:5",
+    "maxBytes": 2097152,
+    "stripMetadata": true,
+    "verifiedAt": "2026-12-23",
+    "sourceUrl": "https://help.instagram.com/"
+  },
+  {
+    "id": "youtube-thumbnail",
+    "category": "social",
+    "label": {
+      "en": "YouTube Thumbnail",
+      "id": "Thumbnail YouTube"
+    },
+    "description": {
+      "en": "1280×720 JPG strictly under YouTube's 2 MB limit.",
+      "id": "1280×720 JPG di bawah batas maksimal 2 MB YouTube."
+    },
+    "outputFormat": "jpg",
+    "width": 1280,
+    "height": 720,
+    "aspectRatio": "16:9",
+    "maxBytes": 2097152,
+    "stripMetadata": true,
+    "verifiedAt": "2026-12-23",
+    "sourceUrl": "https://support.google.com/youtube/answer/72431"
+  }
+]

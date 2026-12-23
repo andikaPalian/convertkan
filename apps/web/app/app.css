@@ -1,0 +1,55 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 Andika Palian */
+
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/plus-jakarta-sans";
+@import "@fontsource-variable/jetbrains-mono";
+@import "tailwindcss";
+@import "@convertkan/ui/tokens.css";
+
+@source "../../../packages/ui/src";
+
+@theme inline {
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-subtle: var(--bg-subtle);
+  --color-ink: var(--border-ink);
+  --color-border-subtle: var(--border-subtle);
+  --color-primary: var(--text-primary);
+  --color-secondary: var(--text-secondary);
+  --color-cta: var(--cta-bg);
+  --color-cta-text: var(--cta-text);
+  --color-highlight: var(--highlight-yellow);
+  --color-focus: var(--focus-ring);
+
+  --color-cat-pdf: var(--cat-pdf);
+  --color-cat-image: var(--cat-image);
+  --color-cat-media: var(--cat-media);
+  --color-cat-office: var(--cat-office);
+  --color-cat-preset: var(--cat-preset);
+
+  --color-status-privacy: var(--status-privacy);
+  --color-status-warn: var(--status-warn);
+  --color-status-exp: var(--status-exp);
+  --color-status-error: var(--status-error);
+
+  --font-display: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: "Inter Variable", "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
+
+  --shadow-frame: var(--shadow-frame);
+  --shadow-card-hover: var(--shadow-card-hover);
+}
+
+html {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+}
+
+body {
+  min-height: 100vh;
+  margin: 0;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+}

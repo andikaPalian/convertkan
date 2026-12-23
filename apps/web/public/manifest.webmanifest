@@ -1,0 +1,30 @@
+{
+  "name": "Convertkan",
+  "short_name": "Convertkan",
+  "description": "Privacy-first, 100% browser-local file converter and compressor.",
+  "start_url": "/en",
+  "display": "standalone",
+  "theme_color": "#FAF8F3",
+  "background_color": "#FAF8F3",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "share_target": {
+    "action": "/en",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "files": [
+        {
+          "name": "files",
+          "accept": ["*/*"]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,40 @@
+[
+  {
+    "id": "id-sscasn-photo",
+    "category": "government-portal",
+    "country": "ID",
+    "label": {
+      "en": "SSCASN / CPNS Formal Photo",
+      "id": "Pas Foto SSCASN / CPNS"
+    },
+    "description": {
+      "en": "Formal portrait in JPG format between 80 KB and 200 KB.",
+      "id": "Pas foto formal format JPG antara 80 KB hingga 200 KB."
+    },
+    "outputFormat": "jpg",
+    "minBytes": 81920,
+    "maxBytes": 204800,
+    "aspectRatio": "3:4",
+    "stripMetadata": true,
+    "verifiedAt": "2026-12-23",
+    "sourceUrl": "https://sscasn.bkn.go.id/"
+  },
+  {
+    "id": "id-sscasn-document-pdf",
+    "category": "government-portal",
+    "country": "ID",
+    "label": {
+      "en": "SSCASN / CPNS Document PDF",
+      "id": "Dokumen PDF SSCASN / CPNS"
+    },
+    "description": {
+      "en": "Scanned diploma, transcript, or letter in PDF format (100 KB–1 MB).",
+      "id": "Scan ijazah, transkrip, atau surat lamaran format PDF (100 KB–1 MB)."
+    },
+    "outputFormat": "pdf",
+    "minBytes": 102400,
+    "maxBytes": 1048576,
+    "verifiedAt": "2026-12-23",
+    "sourceUrl": "https://sscasn.bkn.go.id/"
+  }
+]

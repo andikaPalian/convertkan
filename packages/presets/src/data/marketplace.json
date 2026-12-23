@@ -1,0 +1,43 @@
+[
+  {
+    "id": "shopee-product-photo",
+    "category": "marketplace",
+    "country": "ID",
+    "label": {
+      "en": "Shopee Product Photo",
+      "id": "Foto Produk Shopee"
+    },
+    "description": {
+      "en": "Square 1000×1000 JPG under 2 MB for fast listing uploads.",
+      "id": "Persegi 1000×1000 JPG di bawah 2 MB agar cepat diunggah."
+    },
+    "outputFormat": "jpg",
+    "width": 1000,
+    "height": 1000,
+    "aspectRatio": "1:1",
+    "maxBytes": 2097152,
+    "stripMetadata": true,
+    "verifiedAt": "2026-12-23",
+    "sourceUrl": "https://seller.shopee.co.id/"
+  },
+  {
+    "id": "amazon-product-photo",
+    "category": "marketplace",
+    "label": {
+      "en": "Amazon Product Photo",
+      "id": "Foto Produk Amazon"
+    },
+    "description": {
+      "en": "High-resolution 1600×1600 JPG under 5 MB.",
+      "id": "Resolusi tinggi 1600×1600 JPG di bawah 5 MB."
+    },
+    "outputFormat": "jpg",
+    "width": 1600,
+    "height": 1600,
+    "aspectRatio": "1:1",
+    "maxBytes": 5242880,
+    "stripMetadata": true,
+    "verifiedAt": "2026-12-23",
+    "sourceUrl": "https://sellercentral.amazon.com/"
+  }
+]

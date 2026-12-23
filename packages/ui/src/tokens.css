@@ -1,0 +1,67 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 Andika Palian */
+
+:root {
+  --bg-canvas: #faf8f3;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f3efe6;
+  --border-ink: #111111;
+  --border-subtle: #e5e0d5;
+  --text-primary: #111111;
+  --text-secondary: #52524e;
+  --cta-bg: #111111;
+  --cta-text: #ffffff;
+  --highlight-yellow: #fde047;
+  --focus-ring: #2563eb;
+
+  --cat-pdf: #ffe4e6;
+  --cat-image: #fef3c7;
+  --cat-media: #ede9fe;
+  --cat-office: #d1fae5;
+  --cat-preset: #e0f2fe;
+
+  --status-privacy: #059669;
+  --status-warn: #b45309;
+  --status-exp: #6d28d9;
+  --status-error: #dc2626;
+
+  --shadow-frame: 4px 4px 0px #111111;
+  --shadow-card-hover: 2px 2px 0px #111111;
+}
+
+.dark {
+  --bg-canvas: #141413;
+  --bg-surface: #1e1e1c;
+  --bg-subtle: #282724;
+  --border-ink: #3f3e3a;
+  --border-subtle: #2e2d2a;
+  --text-primary: #f5f3ee;
+  --text-secondary: #a8a59e;
+  --cta-bg: #f5f3ee;
+  --cta-text: #111111;
+  --highlight-yellow: #eab308;
+  --focus-ring: #60a5fa;
+
+  --cat-pdf: #3b1d24;
+  --cat-image: #382b14;
+  --cat-media: #261f3d;
+  --cat-office: #14332a;
+  --cat-preset: #162c3d;
+
+  --status-privacy: #34d399;
+  --status-warn: #fbbf24;
+  --status-exp: #c4b5fd;
+  --status-error: #f87171;
+
+  --shadow-frame: 4px 4px 0px #000000;
+  --shadow-card-hover: 2px 2px 0px #000000;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

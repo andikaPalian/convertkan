@@ -1,0 +1,94 @@
+{
+  "brand": "Convertkan",
+  "nav": {
+    "categories": "Kategori",
+    "presets": "Preset",
+    "privacy": "Privasi",
+    "licenses": "Lisensi"
+  },
+  "badges": {
+    "local": "100% Lokal",
+    "offlineReady": "Siap Offline",
+    "beta": "Beta",
+    "experimental": "Eksperimental"
+  },
+  "hero": {
+    "titlePrefix": "Konversi & Kompres File dengan",
+    "highlight": "#100% Lokal",
+    "titleSuffix": "di Browser",
+    "subtitle": "Gratis · Tanpa Akun · Tanpa Limit Harian · Tanpa Watermark"
+  },
+  "dropzone": {
+    "tabAll": "Semua",
+    "tabPdf": "PDF",
+    "tabImage": "Gambar",
+    "tabMedia": "Video & Audio",
+    "tabPreset": "Preset",
+    "title": "Jatuhkan file atau folder di sini",
+    "dragTitle": "Lepaskan untuk deteksi & siapkan file secara lokal",
+    "selectFiles": "Pilih File",
+    "selectFolder": "Pilih Folder",
+    "pasteHint": "atau tekan Ctrl+V untuk menempel gambar",
+    "formatsHint": "PDF · JPG · PNG · WebP · AVIF · HEIC · MP4 · MP3 · DOCX · ZIP",
+    "queuedTitle": "Antrean file (deteksi magic bytes)",
+    "clearQueue": "Bersihkan",
+    "downloadZip": "Unduh sebagai ZIP (lokal)",
+    "zipSuccess": "Arsip ZIP dibuat 100% lokal tanpa upload.",
+    "memoryWarn": "Ukuran file besar untuk estimasi RAM perangkat ini. Proses satu per satu agar tab tetap stabil."
+  },
+  "categories": {
+    "pill": "#Tools",
+    "heading": "Jelajahi berdasarkan kategori",
+    "pdf": {
+      "title": "PDF",
+      "desc": "Gabung, pisah, putar, kunci, dan kompres PDF dengan Ghostscript WASM."
+    },
+    "image": {
+      "title": "Gambar",
+      "desc": "Kompres ke target KB/MB, ubah HEIC, resize, crop, dan hapus metadata EXIF."
+    },
+    "media": {
+      "title": "Video & Audio",
+      "desc": "Konversi cepat berbasis WebCodecs, buat GIF, dan ekstrak audio lokal."
+    },
+    "office": {
+      "title": "Office & Ebook",
+      "desc": "Konversi XLSX, CSV, DOCX, Markdown, dan EPUB langsung di perangkat Anda."
+    },
+    "preset": {
+      "title": "Preset & Privasi",
+      "desc": "Batas ukuran siap upload untuk portal SSCASN, chat, medsos, dan visa."
+    }
+  },
+  "presetsSection": {
+    "heading": "Preset siap upload"
+  },
+  "workspace": {
+    "back": "Kembali ke Beranda",
+    "scheduledTitle": "Mesin siap diintegrasikan pada Fase 1–3",
+    "scheduledBody": "Halaman tool ini sudah ter-prerender dan siap dipakai. Jatuhkan file di bawah untuk menguji deteksi magic bytes dan membuat arsip ZIP lokal sebelum mesin konversi dihubungkan.",
+    "seoHeading": "Cara Convertkan memproses file Anda",
+    "seoBody": "Seluruh proses berjalan di dalam browser menggunakan Web Worker, WebAssembly, dan WebCodecs. Dokumen Anda tidak pernah meninggalkan perangkat."
+  },
+  "privacy": {
+    "title": "Privasi & Jaminan Tanpa Upload",
+    "lead": "Convertkan tidak memiliki server penerima file. Semua proses pembacaan, konversi, dan kompresi dilakukan di browser Anda.",
+    "verifyHeading": "Verifikasi sendiri",
+    "step1": "Buka halaman ini dan tunggu hingga siap digunakan.",
+    "step2": "Matikan Wi-Fi atau aktifkan Mode Pesawat — tool lokal yang sudah di-cache tetap berjalan.",
+    "step3": "Buka DevTools (F12) → tab Network saat menjatuhkan file. Tidak ada payload POST/PUT yang keluar."
+  },
+  "licenses": {
+    "title": "Lisensi Open Source",
+    "lead": "Convertkan bersifat open source di bawah GNU AGPL-3.0-or-later, Hak Cipta (C) 2026 Andika Palian.",
+    "policyHeading": "Kebijakan Lisensi & Merek",
+    "policyBody": "Anda bebas mengaudit, mem-fork, dan meng-host ulang kode di bawah AGPL-3.0-or-later (DCO Signed-off-by). Nama dan logo Convertkan dilindungi terpisah di TRADEMARK.md. Lisensi GPL-2.0-only dan non-komersial dilarang.",
+    "enginesHeading": "Engine Open-Source yang Direncanakan & Aktif"
+  },
+  "footer": {
+    "sourceCode": "Source code",
+    "licenses": "Lisensi",
+    "privacy": "Privasi",
+    "donate": "Dukung"
+  }
+}

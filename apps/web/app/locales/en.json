@@ -1,0 +1,94 @@
+{
+  "brand": "Convertkan",
+  "nav": {
+    "categories": "Categories",
+    "presets": "Presets",
+    "privacy": "Privacy",
+    "licenses": "Licenses"
+  },
+  "badges": {
+    "local": "100% Local",
+    "offlineReady": "Offline Ready",
+    "beta": "Beta",
+    "experimental": "Experimental"
+  },
+  "hero": {
+    "titlePrefix": "Convert & Compress Files with",
+    "highlight": "#100% Local",
+    "titleSuffix": "Privacy",
+    "subtitle": "Free · No Accounts · No Daily Limits · No Watermarks"
+  },
+  "dropzone": {
+    "tabAll": "All",
+    "tabPdf": "PDF",
+    "tabImage": "Images",
+    "tabMedia": "Video & Audio",
+    "tabPreset": "Presets",
+    "title": "Drop files or a folder here",
+    "dragTitle": "Release to detect & prepare files locally",
+    "selectFiles": "Choose Files",
+    "selectFolder": "Choose Folder",
+    "pasteHint": "or press Ctrl+V to paste an image",
+    "formatsHint": "PDF · JPG · PNG · WebP · AVIF · HEIC · MP4 · MP3 · DOCX · ZIP",
+    "queuedTitle": "Queued files (detected by magic bytes)",
+    "clearQueue": "Clear",
+    "downloadZip": "Download as ZIP (local)",
+    "zipSuccess": "ZIP archive generated locally with zero uploads.",
+    "memoryWarn": "Large file detected for this device's estimated RAM. Process one file at a time for best stability."
+  },
+  "categories": {
+    "pill": "#Tools",
+    "heading": "Explore by category",
+    "pdf": {
+      "title": "PDF",
+      "desc": "Merge, split, rotate, lock, and compress PDFs with Ghostscript WASM."
+    },
+    "image": {
+      "title": "Images",
+      "desc": "Compress to exact KB/MB targets, convert HEIC, resize, crop, and strip EXIF."
+    },
+    "media": {
+      "title": "Video & Audio",
+      "desc": "Hardware-accelerated WebCodecs conversion, GIF maker, and audio extraction."
+    },
+    "office": {
+      "title": "Office & Ebook",
+      "desc": "Convert XLSX, CSV, DOCX, Markdown, and EPUB locally right in your browser."
+    },
+    "preset": {
+      "title": "Presets & Privacy",
+      "desc": "Ready-to-upload targets for portals, messaging, social media, and visas."
+    }
+  },
+  "presetsSection": {
+    "heading": "Ready-to-upload presets"
+  },
+  "workspace": {
+    "back": "Back to Home",
+    "scheduledTitle": "Engine ready for Phase 1–3 integration",
+    "scheduledBody": "This tool route is prerendered and ready. Drop files below to inspect magic-byte detection and create local ZIP bundles while conversion engines are wired in next phases.",
+    "seoHeading": "How Convertkan processes your files",
+    "seoBody": "Every operation runs strictly inside your browser using Web Workers, WebAssembly, and WebCodecs. Your documents never leave your device."
+  },
+  "privacy": {
+    "title": "Privacy & Zero-Upload Guarantee",
+    "lead": "Convertkan has no file upload servers. All parsing, conversion, and compression happen inside your browser.",
+    "verifyHeading": "Verify it yourself",
+    "step1": "Open this page and wait until the tool finishes loading.",
+    "step2": "Turn off Wi-Fi or enable Airplane Mode — cached local tools keep working.",
+    "step3": "Open DevTools (F12) → Network tab while dropping files. Zero POST/PUT file payloads leave your device."
+  },
+  "licenses": {
+    "title": "Open Source Licenses",
+    "lead": "Convertkan is open source under GNU AGPL-3.0-or-later, Copyright (C) 2026 Andika Palian.",
+    "policyHeading": "License & Trademark Policy",
+    "policyBody": "You may audit, fork, and self-host the source code under AGPL-3.0-or-later (DCO Signed-off-by). The Convertkan name and logo are protected separately under TRADEMARK.md. GPL-2.0-only and non-commercial licenses are strictly excluded.",
+    "enginesHeading": "Planned & Active Open-Source Engines"
+  },
+  "footer": {
+    "sourceCode": "Source code",
+    "licenses": "Licenses",
+    "privacy": "Privacy",
+    "donate": "Support"
+  }
+}

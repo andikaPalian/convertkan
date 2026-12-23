@@ -1,0 +1,52 @@
+[
+  {
+    "id": "whatsapp-image",
+    "category": "messaging",
+    "label": {
+      "en": "WhatsApp Optimized Image",
+      "id": "Gambar Hemat WhatsApp"
+    },
+    "description": {
+      "en": "Sharp JPG under 500 KB for fast mobile sharing.",
+      "id": "JPG tajam di bawah 500 KB agar cepat dikirim lewat seluler."
+    },
+    "outputFormat": "jpg",
+    "maxBytes": 512000,
+    "width": 1600,
+    "stripMetadata": true,
+    "verifiedAt": "2026-12-23",
+    "sourceUrl": "https://faq.whatsapp.com/"
+  },
+  {
+    "id": "email-attachment-25mb",
+    "category": "messaging",
+    "label": {
+      "en": "Email Attachment (25 MB)",
+      "id": "Lampiran Email (25 MB)"
+    },
+    "description": {
+      "en": "Keep PDF documents under Gmail's 25 MB attachment limit.",
+      "id": "Jaga dokumen PDF di bawah batas lampiran Gmail 25 MB."
+    },
+    "outputFormat": "pdf",
+    "maxBytes": 26214400,
+    "verifiedAt": "2026-12-23",
+    "sourceUrl": "https://support.google.com/mail/answer/6584"
+  },
+  {
+    "id": "discord-upload-10mb",
+    "category": "messaging",
+    "label": {
+      "en": "Discord Free Upload (10 MB)",
+      "id": "Upload Discord Gratis (10 MB)"
+    },
+    "description": {
+      "en": "Compress MP4 video to fit Discord's free upload tier.",
+      "id": "Kompres video MP4 agar masuk batas upload gratis Discord."
+    },
+    "outputFormat": "mp4",
+    "maxBytes": 10485760,
+    "verifiedAt": "2026-12-23",
+    "sourceUrl": "https://support.discord.com/"
+  }
+]
