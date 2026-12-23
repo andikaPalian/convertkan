@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Andika Palian
+{
+  "name": "convertkan",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./apps/web/build/client",
+    "html_handling": "auto-trailing-slash"
+  }
+}
