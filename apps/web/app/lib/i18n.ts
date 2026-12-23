@@ -17,6 +17,7 @@ export function getI18nInstance(lang: SupportedLang) {
   instance.use(initReactI18next).init({
     lng: lang,
     fallbackLng: 'en',
+    initImmediate: false,
     resources: {
       en: { translation: en },
       id: { translation: id },
