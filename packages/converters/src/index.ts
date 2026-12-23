@@ -17,14 +17,27 @@ export {
   type RasterOutputFormat,
 } from './image-engine';
 export {
+  addPageNumbersToPdf,
   compressPdf,
+  extractPdfText,
   imagesToPdf,
   mergePdfs,
+  organizePdfPages,
   parsePageRange,
   pdfHasDigitalSignature,
   pdfToImages,
+  renderPdfThumbnails,
   rotatePdf,
   splitPdf,
   watermarkPdf,
+  type PageNumberOptions,
+  type PagePlanItem,
+  type PdfThumbnailItem,
 } from './pdf-engine';
+export { protectPdf, unlockPdf, type QpdfLoadOptions } from './pdf-qpdf';
+export {
+  compressPdfWithGhostscript,
+  type GhostscriptCompressOptions,
+  type GhostscriptPreset,
+} from './pdf-ghostscript';
 export { csvToJson, jsonToCsv, srtToVtt, vttToSrt } from './data-engine';

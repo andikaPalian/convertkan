@@ -14,9 +14,9 @@ Convertkan bundles and loads open-source libraries and WebAssembly modules to pr
 |---|---|---|
 | `pdf-lib` | PDF manipulation (merge, split, rotate, watermark) | MIT |
 | `@embedpdf/pdfium` | PDF rendering & inspection | MIT / Apache-2.0 |
-| `Ghostscript WASM` | High-efficiency PDF compression | AGPL-3.0 |
-| `MuPDF WASM` | PDF/EPUB rendering & structured text extraction | AGPL-3.0 |
-| `qpdf-wasm` | PDF encryption & password management | Apache-2.0 |
+| `@jspawn/ghostscript-wasm` | High-efficiency vector PDF compression (active, 16.2 MB lazy WASM) | AGPL-3.0 |
+| `MuPDF WASM` (planned) | PDF/EPUB rendering & structured text extraction | AGPL-3.0 |
+| `@neslinesli93/qpdf-wasm` | PDF AES-256 encryption & password management (active, 1.3 MB lazy WASM) | ISC / Apache-2.0 |
 | `jSquash` / `magick-wasm` | Image conversion & compression | Apache-2.0 |
 | `libheif-js` | HEIC/HEIF decoding | LGPL-3.0 |
 | `Mediabunny` | Hardware-accelerated video/audio via WebCodecs | MPL-2.0 |

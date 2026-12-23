@@ -8,28 +8,41 @@ import {
   Archive,
   ArrowDown,
   ArrowLeft,
+  ArrowRight,
   ArrowUp,
+  Copy,
   Download,
+  Eye,
+  EyeOff,
   Play,
+  RotateCw,
   Trash2,
 } from 'lucide-react';
 import { assessDeviceMemory, detectFormat } from '@convertkan/core';
 import {
+  addPageNumbersToPdf,
   compressPdf,
   convertAndCompressImage,
   createZipBlob,
   csvToJson,
+  extractPdfText,
   extractZipBlob,
   imagesToPdf,
   jsonToCsv,
   mergePdfs,
+  organizePdfPages,
   pdfHasDigitalSignature,
   pdfToImages,
+  protectPdf,
+  renderPdfThumbnails,
   rotatePdf,
   splitPdf,
   srtToVtt,
+  unlockPdf,
   vttToSrt,
   watermarkPdf,
+  type PageNumberOptions,
+  type PdfThumbnailItem,
   type RasterOutputFormat,
 } from '@convertkan/converters';
 import { PRESETS, getPresetById, validateFileAgainstPreset } from '@convertkan/presets';
@@ -48,10 +61,15 @@ type ToolKind =
   | 'image'
   | 'pdf-merge'
   | 'pdf-split'
+  | 'pdf-organize'
+  | 'pdf-page-numbers'
   | 'pdf-rotate'
   | 'pdf-watermark'
+  | 'pdf-protect'
+  | 'pdf-unlock'
   | 'pdf-compress'
   | 'pdf-to-image'
+  | 'pdf-to-txt'
   | 'image-to-pdf'
   | 'zip'
   | 'json-csv'
@@ -83,10 +101,15 @@ function triggerDownload(url: string, name: string) {
 function resolveToolKind(pathname: string, presetOutput?: string): ToolKind {
   if (pathname.includes('/pdf/merge')) return 'pdf-merge';
   if (pathname.includes('/pdf/split')) return 'pdf-split';
+  if (pathname.includes('/pdf/organize')) return 'pdf-organize';
+  if (pathname.includes('/pdf/page-numbers')) return 'pdf-page-numbers';
   if (pathname.includes('/pdf/rotate')) return 'pdf-rotate';
   if (pathname.includes('/pdf/watermark')) return 'pdf-watermark';
+  if (pathname.includes('/pdf/protect')) return 'pdf-protect';
+  if (pathname.includes('/pdf/unlock')) return 'pdf-unlock';
   if (pathname.includes('/compress/pdf')) return 'pdf-compress';
   if (pathname.includes('/convert/pdf-to-jpg')) return 'pdf-to-image';
+  if (pathname.includes('/convert/pdf-to-txt')) return 'pdf-to-txt';
   if (pathname.includes('/convert/image-to-pdf')) return 'image-to-pdf';
   if (pathname.includes('/tools/zip')) return 'zip';
   if (pathname.includes('/convert/json-to-csv')) return 'json-csv';
@@ -163,10 +186,20 @@ export default function ToolPage() {
   const [rotateAngle, setRotateAngle] = useState<90 | 180 | 270>(90);
   const [watermarkText, setWatermarkText] = useState('HANYA UNTUK VERIFIKASI');
   const [stripMetadata, setStripMetadata] = useState(true);
-  const [pdfCompressMode, setPdfCompressMode] = useState<'balanced' | 'strong'>(
-    slug.includes('200kb') || activePresetFromRoute?.maxBytes ? 'strong' : 'balanced',
+  const [pdfCompressMode, setPdfCompressMode] = useState<'vector' | 'balanced' | 'strong'>(
+    slug.includes('200kb') || activePresetFromRoute?.maxBytes ? 'strong' : 'vector',
   );
   const [pdfImageFormat, setPdfImageFormat] = useState<RasterOutputFormat>('jpg');
+  const [thumbnails, setThumbnails] = useState<Array<PdfThumbnailItem & { rotationDelta: 0 | 90 | 180 | 270 }>>([]);
+  const [loadingThumbs, setLoadingThumbs] = useState(false);
+  const [pageNumberPos, setPageNumberPos] = useState<PageNumberOptions['position']>('bottom-center');
+  const [pageNumberFormat, setPageNumberFormat] = useState<PageNumberOptions['format']>('n-of-total');
+  const [pageNumberStart, setPageNumberStart] = useState(1);
+  const [pdfPassword, setPdfPassword] = useState('');
+  const [pdfPasswordConfirm, setPdfPasswordConfirm] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [extractedText, setExtractedText] = useState('');
+  const [copiedText, setCopiedText] = useState(false);
 
   // Data/Text tools
   const [textInput, setTextInput] = useState('');
@@ -199,6 +232,35 @@ export default function ToolPage() {
       }
     }
   }, [activePresetFromRoute]);
+
+  // Auto-load page thumbnails for Organize PDF
+  useEffect(() => {
+    let active = true;
+    const loadThumbs = async () => {
+      if (toolKind !== 'pdf-organize' || files.length === 0) {
+        setThumbnails([]);
+        return;
+      }
+      setLoadingThumbs(true);
+      setError(null);
+      try {
+        const list = await renderPdfThumbnails(files[0]!.file, 0.32);
+        if (active) {
+          setThumbnails(list.map((item) => ({ ...item, rotationDelta: 0 })));
+        }
+      } catch (err) {
+        if (active) {
+          setError(err instanceof Error ? err.message : 'Failed to load PDF thumbnails.');
+        }
+      } finally {
+        if (active) setLoadingThumbs(false);
+      }
+    };
+    void loadThumbs();
+    return () => {
+      active = false;
+    };
+  }, [files, toolKind]);
 
   // Check for digital signatures / e-Meterai on PDFs
   useEffect(() => {
@@ -354,6 +416,96 @@ export default function ToolPage() {
       if (toolKind === 'pdf-split') {
         const parts = await splitPdf(files[0]!.file, splitMode, pageRange);
         replaceOutputs(parts.map((p) => ({ name: p.name, blob: p.blob, url: URL.createObjectURL(p.blob) })));
+        setProgress(100);
+        return;
+      }
+
+      if (toolKind === 'pdf-organize') {
+        const blob = await organizePdfPages(
+          files[0]!.file,
+          thumbnails.map((tItem) => ({
+            pageIndex: tItem.pageIndex,
+            rotationDelta: tItem.rotationDelta,
+          })),
+        );
+        replaceOutputs([
+          {
+            name: files[0]!.file.name.replace(/\.pdf$/i, '-organized.pdf'),
+            blob,
+            url: URL.createObjectURL(blob),
+            originalBytes: files[0]!.file.size,
+          },
+        ]);
+        setProgress(100);
+        return;
+      }
+
+      if (toolKind === 'pdf-page-numbers') {
+        const blob = await addPageNumbersToPdf(files[0]!.file, {
+          position: pageNumberPos,
+          format: pageNumberFormat,
+          startAt: pageNumberStart,
+        });
+        replaceOutputs([
+          {
+            name: files[0]!.file.name.replace(/\.pdf$/i, '-numbered.pdf'),
+            blob,
+            url: URL.createObjectURL(blob),
+            originalBytes: files[0]!.file.size,
+          },
+        ]);
+        setProgress(100);
+        return;
+      }
+
+      if (toolKind === 'pdf-protect') {
+        if (!pdfPassword) {
+          throw new Error(lang === 'id' ? 'Masukkan password terlebih dahulu.' : 'Enter a password first.');
+        }
+        if (pdfPassword !== pdfPasswordConfirm) {
+          throw new Error(lang === 'id' ? 'Konfirmasi password tidak cocok.' : 'Password confirmation does not match.');
+        }
+        const blob = await protectPdf(files[0]!.file, { userPassword: pdfPassword });
+        replaceOutputs([
+          {
+            name: files[0]!.file.name.replace(/\.pdf$/i, '-protected.pdf'),
+            blob,
+            url: URL.createObjectURL(blob),
+            originalBytes: files[0]!.file.size,
+          },
+        ]);
+        setProgress(100);
+        return;
+      }
+
+      if (toolKind === 'pdf-unlock') {
+        if (!pdfPassword) {
+          throw new Error(lang === 'id' ? 'Masukkan password PDF.' : 'Enter the PDF password.');
+        }
+        const blob = await unlockPdf(files[0]!.file, pdfPassword);
+        replaceOutputs([
+          {
+            name: files[0]!.file.name.replace(/\.pdf$/i, '-unlocked.pdf'),
+            blob,
+            url: URL.createObjectURL(blob),
+            originalBytes: files[0]!.file.size,
+          },
+        ]);
+        setProgress(100);
+        return;
+      }
+
+      if (toolKind === 'pdf-to-txt') {
+        const res = await extractPdfText(files[0]!.file, setProgress);
+        setExtractedText(res.text);
+        const blob = new Blob([res.text], { type: 'text/plain;charset=utf-8' });
+        replaceOutputs([
+          {
+            name: files[0]!.file.name.replace(/\.pdf$/i, '.txt'),
+            blob,
+            url: URL.createObjectURL(blob),
+          },
+        ]);
         setProgress(100);
         return;
       }
@@ -667,6 +819,121 @@ export default function ToolPage() {
 
           {error ? <AlertBanner tone="error">{error}</AlertBanner> : null}
 
+          {toolKind === 'pdf-organize' && (loadingThumbs || thumbnails.length > 0) ? (
+            <div className="space-y-3 rounded-2xl border-[1.5px] border-ink bg-surface p-5">
+              <div className="flex items-center justify-between">
+                <h2 className="font-display text-base font-bold text-primary">
+                  {lang === 'id' ? 'Urutkan, Putar, atau Hapus Halaman' : 'Reorder, Rotate, or Delete Pages'} ({thumbnails.length})
+                </h2>
+                {loadingThumbs ? <span className="font-mono text-xs text-secondary">Loading…</span> : null}
+              </div>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {thumbnails.map((pageItem, idx) => (
+                  <div
+                    key={`${pageItem.pageIndex}-${idx}`}
+                    className="flex flex-col items-center gap-2 rounded-xl border border-ink bg-subtle p-2.5"
+                  >
+                    <img
+                      src={pageItem.dataUrl}
+                      alt={`Page ${pageItem.pageNumber}`}
+                      style={{ transform: `rotate(${pageItem.rotationDelta}deg)` }}
+                      className="max-h-36 rounded border border-border-subtle bg-white object-contain transition-transform"
+                    />
+                    <span className="font-mono text-xs font-semibold text-primary">
+                      #{pageItem.pageNumber}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        aria-label="Move page left"
+                        disabled={idx === 0}
+                        onClick={() =>
+                          setThumbnails((prev) => {
+                            const next = [...prev];
+                            const [moved] = next.splice(idx, 1);
+                            if (moved) next.splice(idx - 1, 0, moved);
+                            return next;
+                          })
+                        }
+                        className="rounded border border-ink bg-surface p-1 hover:bg-highlight disabled:opacity-30"
+                      >
+                        <ArrowLeft className="size-3.5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Move page right"
+                        disabled={idx === thumbnails.length - 1}
+                        onClick={() =>
+                          setThumbnails((prev) => {
+                            const next = [...prev];
+                            const [moved] = next.splice(idx, 1);
+                            if (moved) next.splice(idx + 1, 0, moved);
+                            return next;
+                          })
+                        }
+                        className="rounded border border-ink bg-surface p-1 hover:bg-highlight disabled:opacity-30"
+                      >
+                        <ArrowRight className="size-3.5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Rotate page 90 degrees"
+                        onClick={() =>
+                          setThumbnails((prev) =>
+                            prev.map((item, i) =>
+                              i === idx
+                                ? { ...item, rotationDelta: ((item.rotationDelta + 90) % 360) as 0 | 90 | 180 | 270 }
+                                : item,
+                            ),
+                          )
+                        }
+                        className="rounded border border-ink bg-surface p-1 hover:bg-highlight"
+                      >
+                        <RotateCw className="size-3.5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Remove page"
+                        disabled={thumbnails.length <= 1}
+                        onClick={() =>
+                          setThumbnails((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        className="rounded border border-ink bg-surface p-1 text-status-error hover:bg-cat-pdf disabled:opacity-30"
+                      >
+                        <Trash2 className="size-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          {toolKind === 'pdf-to-txt' && extractedText ? (
+            <div className="space-y-2 rounded-2xl border-[1.5px] border-ink bg-surface p-5">
+              <div className="flex items-center justify-between">
+                <h2 className="font-display text-base font-bold text-primary">
+                  {lang === 'id' ? 'Teks Hasil Ekstraksi' : 'Extracted Text'}
+                </h2>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(extractedText);
+                    setCopiedText(true);
+                    setTimeout(() => setCopiedText(false), 1500);
+                  }}
+                >
+                  <Copy className="size-3.5" aria-hidden="true" />
+                  {copiedText ? (lang === 'id' ? 'Disalin!' : 'Copied!') : (lang === 'id' ? 'Salin' : 'Copy')}
+                </Button>
+              </div>
+              <pre className="max-h-72 overflow-auto rounded-lg border border-border-subtle bg-subtle p-3 font-mono text-xs whitespace-pre-wrap text-primary">
+                {extractedText}
+              </pre>
+            </div>
+          ) : null}
+
           {outputs.length > 0 ? (
             <div className="space-y-4 rounded-2xl border-[1.5px] border-ink bg-surface p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -925,23 +1192,114 @@ export default function ToolPage() {
               </div>
             ) : null}
 
+            {toolKind === 'pdf-page-numbers' ? (
+              <div className="space-y-3 text-sm">
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-secondary">Position</span>
+                  <select
+                    value={pageNumberPos}
+                    onChange={(e) => setPageNumberPos(e.target.value as PageNumberOptions['position'])}
+                    className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
+                  >
+                    <option value="bottom-center">Bottom center</option>
+                    <option value="bottom-right">Bottom right</option>
+                    <option value="bottom-left">Bottom left</option>
+                    <option value="top-right">Top right</option>
+                  </select>
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-secondary">Format</span>
+                  <select
+                    value={pageNumberFormat}
+                    onChange={(e) => setPageNumberFormat(e.target.value as PageNumberOptions['format'])}
+                    className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
+                  >
+                    <option value="n-of-total">1 / N</option>
+                    <option value="n">1, 2, 3…</option>
+                  </select>
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-secondary">Start number</span>
+                  <input
+                    type="number"
+                    min={1}
+                    value={pageNumberStart}
+                    onChange={(e) => setPageNumberStart(Math.max(1, Number(e.target.value) || 1))}
+                    className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 font-mono text-sm text-primary"
+                  />
+                </label>
+              </div>
+            ) : null}
+
+            {(toolKind === 'pdf-protect' || toolKind === 'pdf-unlock') ? (
+              <div className="space-y-3 text-sm">
+                <p className="text-xs text-secondary">
+                  {lang === 'id'
+                    ? 'Menggunakan qpdf-wasm (1.3 MB, AES-256) yang dimuat hanya saat tombol diklik.'
+                    : 'Powered by qpdf-wasm (1.3 MB, AES-256), loaded lazily only when you run it.'}
+                </p>
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-secondary">Password</span>
+                  <div className="flex gap-2">
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      value={pdfPassword}
+                      onChange={(e) => setPdfPassword(e.target.value)}
+                      className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
+                    />
+                    <button
+                      type="button"
+                      aria-label="Toggle password visibility"
+                      onClick={() => setShowPassword((s) => !s)}
+                      className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-ink bg-surface text-primary hover:bg-subtle"
+                    >
+                      {showPassword ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
+                    </button>
+                  </div>
+                </label>
+                {toolKind === 'pdf-protect' ? (
+                  <label className="block space-y-1">
+                    <span className="text-xs font-semibold text-secondary">
+                      {lang === 'id' ? 'Konfirmasi Password' : 'Confirm Password'}
+                    </span>
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      value={pdfPasswordConfirm}
+                      onChange={(e) => setPdfPasswordConfirm(e.target.value)}
+                      className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
+                    />
+                  </label>
+                ) : null}
+              </div>
+            ) : null}
+
             {toolKind === 'pdf-compress' ? (
               <div className="space-y-3 text-sm">
                 <label className="block space-y-1">
                   <span className="text-xs font-semibold text-secondary">Mode</span>
                   <select
                     value={pdfCompressMode}
-                    onChange={(e) => setPdfCompressMode(e.target.value as 'balanced' | 'strong')}
+                    onChange={(e) => setPdfCompressMode(e.target.value as 'vector' | 'balanced' | 'strong')}
                     className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
                   >
+                    <option value="vector">
+                      {lang === 'id' ? 'Vektor — Ghostscript WASM (direkomendasikan, teks tajam)' : 'Vector — Ghostscript WASM (recommended, crisp text)'}
+                    </option>
                     <option value="balanced">
-                      {lang === 'id' ? 'Seimbang (teks tetap tajam)' : 'Balanced (keeps selectable text)'}
+                      {lang === 'id' ? 'Cepat — Seimbang (pdf-lib, ringan)' : 'Fast — Balanced (pdf-lib, lightweight)'}
                     </option>
                     <option value="strong">
-                      {lang === 'id' ? 'Kuat (target ukuran exact)' : 'Strong (raster target size)'}
+                      {lang === 'id' ? 'Kuat — Raster (target ukuran ekstrem)' : 'Strong — Raster (extreme target size)'}
                     </option>
                   </select>
                 </label>
+                {pdfCompressMode === 'vector' ? (
+                  <p className="text-xs text-secondary">
+                    {lang === 'id'
+                      ? 'Unduhan mesin Ghostscript WASM (~16 MB) hanya terjadi sekali dan di-cache untuk offline.'
+                      : 'Ghostscript WASM (~16 MB) downloads once on demand and is cached for offline use.'}
+                  </p>
+                ) : null}
                 <label className="flex items-center gap-2 text-xs font-semibold text-primary">
                   <input
                     type="checkbox"

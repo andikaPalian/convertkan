@@ -136,8 +136,12 @@ export default function HomePage() {
       list.push(
         { label: lang === 'id' ? 'Kompres PDF' : 'Compress PDF', to: `/${lang}/compress/pdf` },
         { label: lang === 'id' ? 'Gabung PDF' : 'Merge PDF', to: `/${lang}/pdf/merge` },
+        { label: lang === 'id' ? 'Atur Halaman' : 'Organize Pages', to: `/${lang}/pdf/organize` },
         { label: lang === 'id' ? 'Pisah PDF' : 'Split PDF', to: `/${lang}/pdf/split` },
         { label: 'PDF → JPG', to: `/${lang}/convert/pdf-to-jpg` },
+        { label: 'PDF → TXT', to: `/${lang}/convert/pdf-to-txt` },
+        { label: lang === 'id' ? 'Kunci PDF' : 'Protect', to: `/${lang}/pdf/protect` },
+        { label: lang === 'id' ? 'Buka PDF' : 'Unlock', to: `/${lang}/pdf/unlock` },
         { label: 'Watermark', to: `/${lang}/pdf/watermark` },
       );
     }
@@ -178,9 +182,14 @@ export default function HomePage() {
       case 'pdf':
         return [
           { label: 'Merge PDF', to: `/${lang}/pdf/merge` },
+          { label: 'Organize', to: `/${lang}/pdf/organize` },
           { label: 'Split PDF', to: `/${lang}/pdf/split` },
           { label: 'Compress PDF', to: `/${lang}/compress/pdf` },
+          { label: 'Page Numbers', to: `/${lang}/pdf/page-numbers` },
           { label: 'PDF → JPG', to: `/${lang}/convert/pdf-to-jpg` },
+          { label: 'PDF → TXT', to: `/${lang}/convert/pdf-to-txt` },
+          { label: 'Protect', to: `/${lang}/pdf/protect` },
+          { label: 'Unlock', to: `/${lang}/pdf/unlock` },
           { label: 'Rotate', to: `/${lang}/pdf/rotate` },
           { label: 'Watermark', to: `/${lang}/pdf/watermark` },
         ];
@@ -369,9 +378,14 @@ export default function HomePage() {
             description={t('categories.pdf.desc')}
             links={[
               { label: 'Merge PDF', href: `/${lang}/pdf/merge` },
+              { label: 'Organize', href: `/${lang}/pdf/organize` },
               { label: 'Split PDF', href: `/${lang}/pdf/split` },
               { label: 'Compress PDF', href: `/${lang}/compress/pdf` },
+              { label: 'Page Numbers', href: `/${lang}/pdf/page-numbers` },
               { label: 'PDF → JPG', href: `/${lang}/convert/pdf-to-jpg` },
+              { label: 'PDF → TXT', href: `/${lang}/convert/pdf-to-txt` },
+              { label: 'Protect', href: `/${lang}/pdf/protect` },
+              { label: 'Unlock', href: `/${lang}/pdf/unlock` },
               { label: 'Rotate', href: `/${lang}/pdf/rotate` },
               { label: 'Watermark', href: `/${lang}/pdf/watermark` },
             ]}

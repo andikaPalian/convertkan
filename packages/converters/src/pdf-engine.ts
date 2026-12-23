@@ -4,8 +4,29 @@
 import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib';
 import { compressToTargetSize } from '@convertkan/core';
 import { convertAndCompressImage, type RasterOutputFormat } from './image-engine';
+import { compressPdfWithGhostscript } from './pdf-ghostscript';
 
-const DEFAULT_ZIP_SAFE_LIMIT_MAX_PAGES = 40;
+const DEFAULT_MAX_STRONG_COMPRESS_PAGES = 40;
+
+export interface PagePlanItem {
+  pageIndex: number;
+  rotationDelta?: 0 | 90 | 180 | 270;
+}
+
+export interface PdfThumbnailItem {
+  pageIndex: number;
+  pageNumber: number;
+  dataUrl: string;
+  width: number;
+  height: number;
+}
+
+export interface PageNumberOptions {
+  position: 'bottom-center' | 'bottom-right' | 'bottom-left' | 'top-right';
+  format: 'n' | 'n-of-total';
+  startAt?: number;
+  fontSize?: number;
+}
 
 export function pdfHasDigitalSignature(bytes: Uint8Array): boolean {
   const sample = new TextDecoder('latin1').decode(bytes);
@@ -71,8 +92,7 @@ export async function mergePdfs(files: Array<Blob & { name?: string }>): Promise
       merged.addPage(page);
     }
   }
-  const saved = await merged.save({ useObjectStreams: true });
-  return toPdfBlob(saved);
+  return toPdfBlob(await merged.save({ useObjectStreams: true }));
 }
 
 export async function splitPdf(
@@ -110,6 +130,33 @@ export async function splitPdf(
       blob: toPdfBlob(await doc.save({ useObjectStreams: true })),
     },
   ];
+}
+
+export async function organizePdfPages(
+  file: Blob,
+  plan: PagePlanItem[],
+): Promise<Blob> {
+  if (plan.length === 0) {
+    throw new Error('Keep at least one page in the document.');
+  }
+  const src = await PDFDocument.load(await file.arrayBuffer());
+  const pageCount = src.getPageCount();
+  const out = await PDFDocument.create();
+
+  for (const item of plan) {
+    if (item.pageIndex < 0 || item.pageIndex >= pageCount) {
+      throw new Error(`Invalid page index: ${item.pageIndex + 1}`);
+    }
+    const [copied] = await out.copyPages(src, [item.pageIndex]);
+    if (copied) {
+      const delta = item.rotationDelta ?? 0;
+      if (delta !== 0) {
+        copied.setRotation(degrees((copied.getRotation().angle + delta) % 360));
+      }
+      out.addPage(copied);
+    }
+  }
+  return toPdfBlob(await out.save({ useObjectStreams: true }));
 }
 
 export async function rotatePdf(
@@ -162,6 +209,48 @@ export async function watermarkPdf(
   return toPdfBlob(await doc.save({ useObjectStreams: true }));
 }
 
+export async function addPageNumbersToPdf(
+  file: Blob,
+  options: PageNumberOptions,
+): Promise<Blob> {
+  const doc = await PDFDocument.load(await file.arrayBuffer());
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const pages = doc.getPages();
+  const total = pages.length;
+  const startAt = options.startAt ?? 1;
+  const fontSize = options.fontSize ?? 11;
+  const margin = 24;
+
+  for (let i = 0; i < total; i += 1) {
+    const page = pages[i]!;
+    const { width, height } = page.getSize();
+    const num = startAt + i;
+    const label = options.format === 'n-of-total' ? `${num} / ${startAt + total - 1}` : String(num);
+    const textWidth = font.widthOfTextAtSize(label, fontSize);
+
+    let x = (width - textWidth) / 2;
+    let y = margin;
+    if (options.position === 'bottom-right') {
+      x = width - textWidth - margin;
+    } else if (options.position === 'bottom-left') {
+      x = margin;
+    } else if (options.position === 'top-right') {
+      x = width - textWidth - margin;
+      y = height - margin - fontSize;
+    }
+
+    page.drawText(label, {
+      x,
+      y,
+      size: fontSize,
+      font,
+      color: rgb(0.25, 0.25, 0.25),
+    });
+  }
+
+  return toPdfBlob(await doc.save({ useObjectStreams: true }));
+}
+
 export async function imagesToPdf(files: File[]): Promise<Blob> {
   if (files.length === 0) throw new Error('Select at least one image.');
   const doc = await PDFDocument.create();
@@ -170,8 +259,8 @@ export async function imagesToPdf(files: File[]): Promise<Blob> {
     const lowerType = file.type.toLowerCase();
     const lowerName = file.name.toLowerCase();
     let imageBytes: Uint8Array;
-    let isPng = lowerType === 'image/png' || lowerName.endsWith('.png');
-    let isJpg =
+    const isPng = lowerType === 'image/png' || lowerName.endsWith('.png');
+    const isJpg =
       lowerType === 'image/jpeg' ||
       lowerType === 'image/jpg' ||
       lowerName.endsWith('.jpg') ||
@@ -183,8 +272,6 @@ export async function imagesToPdf(files: File[]): Promise<Blob> {
         quality: 0.9,
       });
       imageBytes = new Uint8Array(await converted.blob.arrayBuffer());
-      isJpg = true;
-      isPng = false;
     } else {
       imageBytes = new Uint8Array(await file.arrayBuffer());
     }
@@ -222,6 +309,61 @@ function canvasToBlobAsync(
       quality,
     );
   });
+}
+
+export async function renderPdfThumbnails(
+  file: Blob,
+  scale = 0.35,
+): Promise<PdfThumbnailItem[]> {
+  const pdfjsLib = await loadPdfJs();
+  const data = new Uint8Array(await file.arrayBuffer());
+  const pdf = await pdfjsLib.getDocument({ data }).promise;
+  const items: PdfThumbnailItem[] = [];
+
+  for (let i = 1; i <= pdf.numPages; i += 1) {
+    const page = await pdf.getPage(i);
+    const viewport = page.getViewport({ scale });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.floor(viewport.width));
+    canvas.height = Math.max(1, Math.floor(viewport.height));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas 2D context is unavailable.');
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvasContext: ctx, viewport, canvas }).promise;
+    items.push({
+      pageIndex: i - 1,
+      pageNumber: i,
+      dataUrl: canvas.toDataURL('image/jpeg', 0.72),
+      width: canvas.width,
+      height: canvas.height,
+    });
+  }
+
+  return items;
+}
+
+export async function extractPdfText(
+  file: Blob,
+  onProgress?: (progress: number) => void,
+): Promise<{ text: string; pages: number }> {
+  const pdfjsLib = await loadPdfJs();
+  const data = new Uint8Array(await file.arrayBuffer());
+  const pdf = await pdfjsLib.getDocument({ data }).promise;
+  const sections: string[] = [];
+
+  for (let i = 1; i <= pdf.numPages; i += 1) {
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    const lines = content.items
+      .map((item) => ('str' in item ? item.str : ''))
+      .filter((s) => s.length > 0)
+      .join(' ');
+    sections.push(`--- Page ${i} ---\n${lines}`);
+    onProgress?.(Math.round((i / pdf.numPages) * 100));
+  }
+
+  return { text: sections.join('\n\n'), pages: pdf.numPages };
 }
 
 export async function pdfToImages(
@@ -267,14 +409,26 @@ export async function pdfToImages(
 
 export async function compressPdf(
   file: Blob & { name?: string },
-  options: { mode: 'balanced' | 'strong'; targetBytes?: number },
+  options: { mode: 'vector' | 'balanced' | 'strong'; targetBytes?: number },
   onProgress?: (progress: number) => void,
 ): Promise<{ blob: Blob; metTarget: boolean; pages: number }> {
   const originalBytes = new Uint8Array(await file.arrayBuffer());
   const srcDoc = await PDFDocument.load(originalBytes);
   const pages = srcDoc.getPageCount();
 
-  // First try lossless object-stream re-serialization via pdf-lib.
+  if (options.mode === 'vector') {
+    const gsResult = await compressPdfWithGhostscript(
+      file,
+      { preset: 'ebook', targetBytes: options.targetBytes },
+      onProgress,
+    );
+    return {
+      blob: gsResult.blob,
+      metTarget: gsResult.metTarget,
+      pages,
+    };
+  }
+
   srcDoc.setTitle('');
   srcDoc.setAuthor('');
   srcDoc.setProducer('');
@@ -295,10 +449,9 @@ export async function compressPdf(
     };
   }
 
-  // Strong / target-size raster compression via pdfjs-dist + jpeg binary search.
-  if (pages > DEFAULT_ZIP_SAFE_LIMIT_MAX_PAGES) {
+  if (pages > DEFAULT_MAX_STRONG_COMPRESS_PAGES) {
     throw new Error(
-      `PDF has ${pages} pages. For browser safety during strong raster compression, please split it into chunks of ${DEFAULT_ZIP_SAFE_LIMIT_MAX_PAGES} pages or fewer first.`,
+      `PDF has ${pages} pages. For browser safety during strong raster compression, please split it into chunks of ${DEFAULT_MAX_STRONG_COMPRESS_PAGES} pages or fewer first.`,
     );
   }
 
