@@ -1,13 +1,99 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Andika Palian
 
-import { Link, useParams } from 'react-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useLocation, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft } from 'lucide-react';
-import { AlertBanner, Badge, Dropzone } from '@convertkan/ui';
-import { detectFormat } from '@convertkan/core';
-import { useState } from 'react';
+import {
+  Archive,
+  ArrowDown,
+  ArrowLeft,
+  ArrowUp,
+  Download,
+  Play,
+  Trash2,
+} from 'lucide-react';
+import { assessDeviceMemory, detectFormat } from '@convertkan/core';
+import {
+  compressPdf,
+  convertAndCompressImage,
+  createZipBlob,
+  csvToJson,
+  extractZipBlob,
+  imagesToPdf,
+  jsonToCsv,
+  mergePdfs,
+  pdfHasDigitalSignature,
+  pdfToImages,
+  rotatePdf,
+  splitPdf,
+  srtToVtt,
+  vttToSrt,
+  watermarkPdf,
+  type RasterOutputFormat,
+} from '@convertkan/converters';
+import { PRESETS, getPresetById, validateFileAgainstPreset } from '@convertkan/presets';
+import {
+  AlertBanner,
+  Badge,
+  BeforeAfterSlider,
+  Button,
+  Dropzone,
+  ProgressBar,
+} from '@convertkan/ui';
 import { isSupportedLang, type SupportedLang } from '../lib/i18n';
+import { useWorkspaceStore } from '../lib/store';
+
+type ToolKind =
+  | 'image'
+  | 'pdf-merge'
+  | 'pdf-split'
+  | 'pdf-rotate'
+  | 'pdf-watermark'
+  | 'pdf-compress'
+  | 'pdf-to-image'
+  | 'image-to-pdf'
+  | 'zip'
+  | 'json-csv'
+  | 'srt-vtt';
+
+interface OutputItem {
+  name: string;
+  blob: Blob;
+  url: string;
+  originalBytes?: number;
+  beforeUrl?: string;
+  metTarget?: boolean;
+  validationIssues?: string[];
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function triggerDownload(url: string, name: string) {
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+}
+
+function resolveToolKind(pathname: string, presetOutput?: string): ToolKind {
+  if (pathname.includes('/pdf/merge')) return 'pdf-merge';
+  if (pathname.includes('/pdf/split')) return 'pdf-split';
+  if (pathname.includes('/pdf/rotate')) return 'pdf-rotate';
+  if (pathname.includes('/pdf/watermark')) return 'pdf-watermark';
+  if (pathname.includes('/compress/pdf')) return 'pdf-compress';
+  if (pathname.includes('/convert/pdf-to-jpg')) return 'pdf-to-image';
+  if (pathname.includes('/convert/image-to-pdf')) return 'image-to-pdf';
+  if (pathname.includes('/tools/zip')) return 'zip';
+  if (pathname.includes('/convert/json-to-csv')) return 'json-csv';
+  if (pathname.includes('/convert/srt-to-vtt')) return 'srt-vtt';
+  if (presetOutput === 'pdf') return 'pdf-compress';
+  return 'image';
+}
 
 export function meta({ params }: { params: Record<string, string | undefined> }) {
   const label = params.pair || params.slug || params.tool || 'tool';
@@ -22,10 +108,372 @@ export function meta({ params }: { params: Record<string, string | undefined> })
 
 export default function ToolPage() {
   const params = useParams();
+  const location = useLocation();
   const lang: SupportedLang = isSupportedLang(params.lang) ? params.lang : 'en';
   const { t } = useTranslation();
   const slug = params.pair || params.slug || params.tool || 'tool';
-  const [detectedList, setDetectedList] = useState<string[]>([]);
+  const activePresetFromRoute = useMemo(() => {
+    if (!params.slug) return undefined;
+    if (params.slug === 'sscasn-cpns') return getPresetById('id-sscasn-photo');
+    return getPresetById(params.slug);
+  }, [params.slug]);
+
+  const toolKind = resolveToolKind(location.pathname, activePresetFromRoute?.outputFormat);
+  const { files, addFiles, removeFile, clearFiles } = useWorkspaceStore();
+
+  // Shared execution state
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const [outputs, setOutputs] = useState<OutputItem[]>([]);
+  const [signedWarning, setSignedWarning] = useState(false);
+
+  // Image options
+  const [selectedPresetId, setSelectedPresetId] = useState<string>(
+    activePresetFromRoute?.id ?? '',
+  );
+  const [imgFormat, setImgFormat] = useState<RasterOutputFormat>(
+    activePresetFromRoute?.outputFormat === 'png'
+      ? 'png'
+      : activePresetFromRoute?.outputFormat === 'webp'
+        ? 'webp'
+        : 'jpg',
+  );
+  const [useTargetSize, setUseTargetSize] = useState<boolean>(
+    Boolean(activePresetFromRoute?.maxBytes || slug.includes('compress') || slug.includes('200kb')),
+  );
+  const [targetKb, setTargetKb] = useState<number>(
+    activePresetFromRoute?.maxBytes
+      ? Math.round(activePresetFromRoute.maxBytes / 1024)
+      : toolKind === 'pdf-compress'
+        ? 200
+        : 200,
+  );
+  const [manualQuality, setManualQuality] = useState<number>(82);
+  const [maxWidth, setMaxWidth] = useState<string>(
+    activePresetFromRoute?.width ? String(activePresetFromRoute.width) : '',
+  );
+  const [aspectRatio, setAspectRatio] = useState<string>(
+    activePresetFromRoute?.aspectRatio ?? '',
+  );
+
+  // PDF options
+  const [splitMode, setSplitMode] = useState<'range' | 'each'>('range');
+  const [pageRange, setPageRange] = useState('1-2');
+  const [rotateAngle, setRotateAngle] = useState<90 | 180 | 270>(90);
+  const [watermarkText, setWatermarkText] = useState('HANYA UNTUK VERIFIKASI');
+  const [stripMetadata, setStripMetadata] = useState(true);
+  const [pdfCompressMode, setPdfCompressMode] = useState<'balanced' | 'strong'>(
+    slug.includes('200kb') || activePresetFromRoute?.maxBytes ? 'strong' : 'balanced',
+  );
+  const [pdfImageFormat, setPdfImageFormat] = useState<RasterOutputFormat>('jpg');
+
+  // Data/Text tools
+  const [textInput, setTextInput] = useState('');
+  const [textOutput, setTextOutput] = useState('');
+  const [dataDirection, setDataDirection] = useState<'forward' | 'reverse'>('forward');
+
+  // Cleanup generated object URLs when replaced/unmounted
+  useEffect(() => {
+    return () => {
+      for (const item of outputs) {
+        URL.revokeObjectURL(item.url);
+        if (item.beforeUrl) URL.revokeObjectURL(item.beforeUrl);
+      }
+    };
+  }, [outputs]);
+
+  // Sync preset when route changes
+  useEffect(() => {
+    if (activePresetFromRoute) {
+      setSelectedPresetId(activePresetFromRoute.id);
+      if (activePresetFromRoute.maxBytes) {
+        setUseTargetSize(true);
+        setTargetKb(Math.round(activePresetFromRoute.maxBytes / 1024));
+      }
+      if (activePresetFromRoute.width) {
+        setMaxWidth(String(activePresetFromRoute.width));
+      }
+      if (activePresetFromRoute.aspectRatio) {
+        setAspectRatio(activePresetFromRoute.aspectRatio);
+      }
+    }
+  }, [activePresetFromRoute]);
+
+  // Check for digital signatures / e-Meterai on PDFs
+  useEffect(() => {
+    let active = true;
+    const check = async () => {
+      if (!toolKind.startsWith('pdf')) {
+        setSignedWarning(false);
+        return;
+      }
+      for (const item of files) {
+        if (item.detected.id === 'pdf') {
+          const bytes = new Uint8Array(await item.file.slice(0, 512 * 1024).arrayBuffer());
+          if (pdfHasDigitalSignature(bytes)) {
+            if (active) setSignedWarning(true);
+            return;
+          }
+        }
+      }
+      if (active) setSignedWarning(false);
+    };
+    void check();
+    return () => {
+      active = false;
+    };
+  }, [files, toolKind]);
+
+  const handleApplyPreset = (presetId: string) => {
+    setSelectedPresetId(presetId);
+    const preset = getPresetById(presetId);
+    if (!preset) return;
+    if (preset.outputFormat === 'jpg' || preset.outputFormat === 'png' || preset.outputFormat === 'webp') {
+      setImgFormat(preset.outputFormat);
+    }
+    if (preset.maxBytes) {
+      setUseTargetSize(true);
+      setTargetKb(Math.round(preset.maxBytes / 1024));
+    }
+    setMaxWidth(preset.width ? String(preset.width) : '');
+    setAspectRatio(preset.aspectRatio ?? '');
+  };
+
+  const handleFilesSelected = useCallback(
+    async (selected: File[]) => {
+      setError(null);
+      const processed = await Promise.all(
+        selected.map(async (file) => ({
+          id: `${file.name}-${file.size}-${crypto.randomUUID()}`,
+          file,
+          detected: await detectFormat(file),
+          memory: assessDeviceMemory(file.size, 3),
+        })),
+      );
+      addFiles(processed);
+
+      if ((toolKind === 'json-csv' || toolKind === 'srt-vtt') && selected[0]) {
+        const text = await selected[0].text();
+        setTextInput(text);
+      }
+    },
+    [addFiles, toolKind],
+  );
+
+  const moveFile = (index: number, delta: -1 | 1) => {
+    const target = index + delta;
+    if (target < 0 || target >= files.length) return;
+    const reordered = [...files];
+    const [moved] = reordered.splice(index, 1);
+    if (!moved) return;
+    reordered.splice(target, 0, moved);
+    clearFiles();
+    addFiles(reordered);
+  };
+
+  const replaceOutputs = (next: OutputItem[]) => {
+    setOutputs((prev) => {
+      for (const item of prev) {
+        URL.revokeObjectURL(item.url);
+        if (item.beforeUrl) URL.revokeObjectURL(item.beforeUrl);
+      }
+      return next;
+    });
+  };
+
+  const handleRun = async () => {
+    setError(null);
+    setBusy(true);
+    setProgress(5);
+    const activePreset = selectedPresetId ? getPresetById(selectedPresetId) : undefined;
+
+    try {
+      if (toolKind === 'json-csv') {
+        const result = dataDirection === 'forward' ? jsonToCsv(textInput) : csvToJson(textInput);
+        setTextOutput(result);
+        setProgress(100);
+        return;
+      }
+      if (toolKind === 'srt-vtt') {
+        const result = dataDirection === 'forward' ? srtToVtt(textInput) : vttToSrt(textInput);
+        setTextOutput(result);
+        setProgress(100);
+        return;
+      }
+
+      if (files.length === 0) {
+        throw new Error(lang === 'id' ? 'Tambahkan minimal 1 file dulu.' : 'Add at least 1 file first.');
+      }
+
+      if (toolKind === 'image') {
+        const next: OutputItem[] = [];
+        for (let i = 0; i < files.length; i += 1) {
+          const item = files[i]!;
+          const result = await convertAndCompressImage(item.file, {
+            outputFormat: imgFormat,
+            quality: useTargetSize ? undefined : manualQuality / 100,
+            targetBytes: useTargetSize ? targetKb * 1024 : undefined,
+            maxWidth: maxWidth ? Number(maxWidth) : undefined,
+            aspectRatio: aspectRatio || undefined,
+          });
+          const base = item.file.name.replace(/\.[^.]+$/, '');
+          const validation = activePreset
+            ? validateFileAgainstPreset(
+                {
+                  format: imgFormat,
+                  bytes: result.outputBytes,
+                  width: result.width,
+                  height: result.height,
+                },
+                activePreset,
+              )
+            : undefined;
+          next.push({
+            name: `${base}.${imgFormat}`,
+            blob: result.blob,
+            url: URL.createObjectURL(result.blob),
+            beforeUrl: URL.createObjectURL(item.file),
+            originalBytes: result.originalBytes,
+            metTarget: result.metTarget,
+            validationIssues: validation?.issues,
+          });
+          setProgress(Math.round(((i + 1) / files.length) * 100));
+        }
+        replaceOutputs(next);
+        return;
+      }
+
+      if (toolKind === 'pdf-merge') {
+        const blob = await mergePdfs(files.map((f) => f.file));
+        replaceOutputs([{ name: 'merged.pdf', blob, url: URL.createObjectURL(blob) }]);
+        setProgress(100);
+        return;
+      }
+
+      if (toolKind === 'pdf-split') {
+        const parts = await splitPdf(files[0]!.file, splitMode, pageRange);
+        replaceOutputs(parts.map((p) => ({ name: p.name, blob: p.blob, url: URL.createObjectURL(p.blob) })));
+        setProgress(100);
+        return;
+      }
+
+      if (toolKind === 'pdf-rotate') {
+        const next: OutputItem[] = [];
+        for (let i = 0; i < files.length; i += 1) {
+          const f = files[i]!.file;
+          const blob = await rotatePdf(f, rotateAngle);
+          next.push({
+            name: f.name.replace(/\.pdf$/i, '-rotated.pdf'),
+            blob,
+            url: URL.createObjectURL(blob),
+            originalBytes: f.size,
+          });
+          setProgress(Math.round(((i + 1) / files.length) * 100));
+        }
+        replaceOutputs(next);
+        return;
+      }
+
+      if (toolKind === 'pdf-watermark') {
+        const next: OutputItem[] = [];
+        for (let i = 0; i < files.length; i += 1) {
+          const f = files[i]!.file;
+          const blob = await watermarkPdf(f, { text: watermarkText, stripMetadata });
+          next.push({
+            name: f.name.replace(/\.pdf$/i, '-watermarked.pdf'),
+            blob,
+            url: URL.createObjectURL(blob),
+            originalBytes: f.size,
+          });
+          setProgress(Math.round(((i + 1) / files.length) * 100));
+        }
+        replaceOutputs(next);
+        return;
+      }
+
+      if (toolKind === 'pdf-compress') {
+        const next: OutputItem[] = [];
+        for (let i = 0; i < files.length; i += 1) {
+          const f = files[i]!.file;
+          const res = await compressPdf(
+            f,
+            {
+              mode: pdfCompressMode,
+              targetBytes: useTargetSize ? targetKb * 1024 : undefined,
+            },
+            (p) => setProgress(Math.round(((i + p / 100) / files.length) * 100)),
+          );
+          next.push({
+            name: f.name.replace(/\.pdf$/i, '-compressed.pdf'),
+            blob: res.blob,
+            url: URL.createObjectURL(res.blob),
+            originalBytes: f.size,
+            metTarget: res.metTarget,
+          });
+        }
+        replaceOutputs(next);
+        setProgress(100);
+        return;
+      }
+
+      if (toolKind === 'pdf-to-image') {
+        const imgs = await pdfToImages(files[0]!.file, { format: pdfImageFormat }, setProgress);
+        replaceOutputs(imgs.map((img) => ({ name: img.name, blob: img.blob, url: URL.createObjectURL(img.blob) })));
+        return;
+      }
+
+      if (toolKind === 'image-to-pdf') {
+        const blob = await imagesToPdf(files.map((f) => f.file));
+        replaceOutputs([{ name: 'images.pdf', blob, url: URL.createObjectURL(blob) }]);
+        setProgress(100);
+        return;
+      }
+
+      if (toolKind === 'zip') {
+        const isSingleZip = files.length === 1 && files[0]!.detected.id === 'zip';
+        if (isSingleZip) {
+          const extracted = await extractZipBlob(files[0]!.file);
+          replaceOutputs(
+            extracted.map((e) => ({ name: e.name, blob: e.blob, url: URL.createObjectURL(e.blob) })),
+          );
+        } else {
+          const entries = await Promise.all(
+            files.map(async (f) => ({
+              name: f.file.name,
+              bytes: new Uint8Array(await f.file.arrayBuffer()),
+            })),
+          );
+          const blob = await createZipBlob(entries, setProgress);
+          replaceOutputs([{ name: 'archive.zip', blob, url: URL.createObjectURL(blob) }]);
+        }
+        setProgress(100);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unexpected error during processing.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDownloadAllZip = async () => {
+    const entries = await Promise.all(
+      outputs.map(async (item) => ({
+        name: item.name,
+        bytes: new Uint8Array(await item.blob.arrayBuffer()),
+      })),
+    );
+    const blob = await createZipBlob(entries);
+    const url = URL.createObjectURL(blob);
+    triggerDownload(url, 'convertkan-results.zip');
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const titleLabel = activePresetFromRoute
+    ? activePresetFromRoute.label[lang]
+    : slug.replaceAll('-', ' ');
+
+  const isTextTool = toolKind === 'json-csv' || toolKind === 'srt-vtt';
 
   return (
     <div className="mx-auto max-w-[1040px] px-4 py-8 sm:px-6">
@@ -38,9 +486,7 @@ export default function ToolPage() {
             <ArrowLeft className="size-3.5" aria-hidden="true" />
             {t('workspace.back')}
           </Link>
-          <h1 className="font-display text-2xl font-bold capitalize text-primary">
-            {slug.replaceAll('-', ' ')}
-          </h1>
+          <h1 className="font-display text-2xl font-bold capitalize text-primary">{titleLabel}</h1>
         </div>
         <div className="flex items-center gap-2">
           <Badge tone="privacy">{t('badges.local')}</Badge>
@@ -48,33 +494,516 @@ export default function ToolPage() {
         </div>
       </div>
 
-      <AlertBanner tone="info" title={t('workspace.scheduledTitle')} className="mb-6">
-        {t('workspace.scheduledBody')}
-      </AlertBanner>
+      {slug.includes('heic') ? (
+        <AlertBanner tone="warn" className="mb-5">
+          {lang === 'id'
+            ? 'Catatan: Dekode HEIC memakai dukungan native browser (lancar di Safari/macOS/iOS). Modul libheif-js untuk Chrome/Firefox dijadwalkan di pembaruan berikutnya.'
+            : 'Note: HEIC decoding currently uses native browser support (works best on Safari/macOS/iOS). Bundled libheif-js fallback for Chrome/Firefox is coming next.'}
+        </AlertBanner>
+      ) : null}
 
-      <div className="rounded-2xl border-[1.5px] border-ink bg-surface p-5">
-        <Dropzone
-          title={t('dropzone.title')}
-          dragTitle={t('dropzone.dragTitle')}
-          selectFilesLabel={t('dropzone.selectFiles')}
-          selectFolderLabel={t('dropzone.selectFolder')}
-          pasteHint={t('dropzone.pasteHint')}
-          formatsHint={t('dropzone.formatsHint')}
-          onFilesSelected={(selected) => {
-            void Promise.all(
-              selected.map(async (file) => `${file.name} → ${(await detectFormat(file)).id.toUpperCase()}`),
-            ).then(setDetectedList);
-          }}
-        />
-        {detectedList.length > 0 ? (
-          <ul className="mt-4 space-y-1.5 font-mono text-xs text-primary">
-            {detectedList.map((entry, idx) => (
-              <li key={`${entry}-${idx}`} className="rounded bg-subtle px-3 py-1.5">
-                {entry}
-              </li>
-            ))}
-          </ul>
-        ) : null}
+      {signedWarning ? (
+        <AlertBanner
+          tone="warn"
+          title={lang === 'id' ? 'Tanda tangan digital / e-Meterai terdeteksi' : 'Digital signature detected'}
+          className="mb-5"
+        >
+          {lang === 'id'
+            ? 'Mengompres atau memodifikasi PDF yang sudah memiliki e-Meterai/tanda tangan digital dapat merusak validitasnya. Sebaiknya kompres terlebih dahulu sebelum membubuhkan meterai.'
+            : 'Compressing or editing a signed PDF may invalidate its digital signature. Compress before signing whenever possible.'}
+        </AlertBanner>
+      ) : null}
+
+      <div className="grid gap-6 lg:grid-cols-12">
+        <div className="space-y-4 lg:col-span-7">
+          {isTextTool ? (
+            <div className="space-y-3 rounded-2xl border-[1.5px] border-ink bg-surface p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm font-bold text-primary">
+                  {toolKind === 'json-csv'
+                    ? dataDirection === 'forward'
+                      ? 'JSON → CSV'
+                      : 'CSV → JSON'
+                    : dataDirection === 'forward'
+                      ? 'SRT → VTT'
+                      : 'VTT → SRT'}
+                </span>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() =>
+                    setDataDirection((d) => (d === 'forward' ? 'reverse' : 'forward'))
+                  }
+                >
+                  {lang === 'id' ? 'Balik Arah' : 'Swap Direction'}
+                </Button>
+              </div>
+              <textarea
+                value={textInput}
+                onChange={(e) => setTextInput(e.target.value)}
+                rows={8}
+                placeholder={
+                  toolKind === 'json-csv'
+                    ? '[{"name":"Alice","role":"Dev"}]'
+                    : '1\n00:00:01,000 --> 00:00:03,000\nHello world'
+                }
+                className="w-full rounded-lg border border-ink bg-canvas p-3 font-mono text-xs text-primary focus-visible:outline-2 focus-visible:outline-focus"
+              />
+              {textOutput ? (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-secondary">Output</span>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        const ext =
+                          toolKind === 'json-csv'
+                            ? dataDirection === 'forward'
+                              ? 'csv'
+                              : 'json'
+                            : dataDirection === 'forward'
+                              ? 'vtt'
+                              : 'srt';
+                        const blob = new Blob([textOutput], { type: 'text/plain' });
+                        const url = URL.createObjectURL(blob);
+                        triggerDownload(url, `converted.${ext}`);
+                        setTimeout(() => URL.revokeObjectURL(url), 1000);
+                      }}
+                    >
+                      <Download className="size-3.5" aria-hidden="true" />
+                      Download
+                    </Button>
+                  </div>
+                  <pre className="max-h-64 overflow-auto rounded-lg border border-border-subtle bg-subtle p-3 font-mono text-xs text-primary">
+                    {textOutput}
+                  </pre>
+                </div>
+              ) : null}
+            </div>
+          ) : (
+            <div className="rounded-2xl border-[1.5px] border-ink bg-surface p-5">
+              <Dropzone
+                title={t('dropzone.title')}
+                dragTitle={t('dropzone.dragTitle')}
+                selectFilesLabel={t('dropzone.selectFiles')}
+                selectFolderLabel={t('dropzone.selectFolder')}
+                pasteHint={t('dropzone.pasteHint')}
+                formatsHint={
+                  toolKind.startsWith('pdf')
+                    ? 'PDF'
+                    : toolKind === 'zip'
+                      ? 'ZIP (extract) or any files (create ZIP)'
+                      : 'JPG · PNG · WebP · SVG · GIF · BMP'
+                }
+                onFilesSelected={(selected) => {
+                  void handleFilesSelected(selected);
+                }}
+              />
+
+              {files.length > 0 ? (
+                <div className="mt-5 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-primary">
+                      {t('dropzone.queuedTitle')} ({files.length})
+                    </span>
+                    <Button variant="ghost" size="sm" onClick={clearFiles}>
+                      {t('dropzone.clearQueue')}
+                    </Button>
+                  </div>
+                  <ul className="space-y-2">
+                    {files.map((item, idx) => (
+                      <li
+                        key={item.id}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-border-subtle bg-subtle px-3 py-2 text-xs"
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          <Badge tone="neutral">{item.detected.id.toUpperCase()}</Badge>
+                          <span className="truncate font-medium text-primary">{item.file.name}</span>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <span className="font-mono text-secondary">
+                            {formatBytes(item.file.size)}
+                          </span>
+                          {(toolKind === 'pdf-merge' || toolKind === 'image-to-pdf') &&
+                          files.length > 1 ? (
+                            <>
+                              <button
+                                type="button"
+                                aria-label="Move up"
+                                onClick={() => moveFile(idx, -1)}
+                                disabled={idx === 0}
+                                className="rounded p-1 hover:bg-surface disabled:opacity-30"
+                              >
+                                <ArrowUp className="size-3.5" aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label="Move down"
+                                onClick={() => moveFile(idx, 1)}
+                                disabled={idx === files.length - 1}
+                                className="rounded p-1 hover:bg-surface disabled:opacity-30"
+                              >
+                                <ArrowDown className="size-3.5" aria-hidden="true" />
+                              </button>
+                            </>
+                          ) : null}
+                          <button
+                            type="button"
+                            aria-label={`Remove ${item.file.name}`}
+                            onClick={() => removeFile(item.id)}
+                            className="rounded p-1 text-secondary hover:bg-surface hover:text-status-error"
+                          >
+                            <Trash2 className="size-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </div>
+          )}
+
+          {error ? <AlertBanner tone="error">{error}</AlertBanner> : null}
+
+          {outputs.length > 0 ? (
+            <div className="space-y-4 rounded-2xl border-[1.5px] border-ink bg-surface p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-display text-lg font-bold text-primary">
+                  {lang === 'id' ? 'Hasil Siap Unduh' : 'Ready to Download'} ({outputs.length})
+                </h2>
+                {outputs.length > 1 ? (
+                  <Button variant="primary" size="sm" onClick={() => void handleDownloadAllZip()}>
+                    <Archive className="size-3.5" aria-hidden="true" />
+                    {lang === 'id' ? 'Unduh Semua (.ZIP)' : 'Download All (.ZIP)'}
+                  </Button>
+                ) : null}
+              </div>
+
+              {outputs.map((item) => {
+                const savings =
+                  item.originalBytes && item.originalBytes > 0
+                    ? Math.round((1 - item.blob.size / item.originalBytes) * 100)
+                    : null;
+                return (
+                  <div
+                    key={item.url}
+                    className="space-y-3 rounded-xl border border-border-subtle bg-subtle p-4"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate font-mono text-xs font-semibold text-primary">
+                          {item.name}
+                        </p>
+                        <p className="font-mono text-xs text-secondary">
+                          {item.originalBytes ? `${formatBytes(item.originalBytes)} → ` : ''}
+                          <span className="font-semibold text-primary">
+                            {formatBytes(item.blob.size)}
+                          </span>
+                          {savings !== null ? ` (${savings >= 0 ? `-${savings}%` : `+${Math.abs(savings)}%`})` : ''}
+                        </p>
+                      </div>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() => triggerDownload(item.url, item.name)}
+                      >
+                        <Download className="size-3.5" aria-hidden="true" />
+                        Download
+                      </Button>
+                    </div>
+
+                    {item.metTarget === false ? (
+                      <AlertBanner tone="warn">
+                        {lang === 'id'
+                          ? 'Batas kualitas minimum tercapai; hasil di atas adalah ukuran terkecil yang masih layak.'
+                          : 'Minimum quality floor reached; this is the smallest reasonable output.'}
+                      </AlertBanner>
+                    ) : null}
+
+                    {item.validationIssues && item.validationIssues.length > 0 ? (
+                      <AlertBanner tone="warn" title="Preset check">
+                        {item.validationIssues.join(' ')}
+                      </AlertBanner>
+                    ) : null}
+
+                    {item.beforeUrl && item.blob.type.startsWith('image/') ? (
+                      <BeforeAfterSlider
+                        beforeUrl={item.beforeUrl}
+                        afterUrl={item.url}
+                        beforeLabel={
+                          item.originalBytes
+                            ? `Before: ${formatBytes(item.originalBytes)}`
+                            : 'Before'
+                        }
+                        afterLabel={`After: ${formatBytes(item.blob.size)}`}
+                      />
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
+
+        <aside className="space-y-4 lg:col-span-5">
+          <div className="space-y-4 rounded-2xl border-[1.5px] border-ink bg-surface p-5">
+            <h2 className="font-display text-lg font-bold text-primary">
+              {lang === 'id' ? 'Pengaturan' : 'Settings'}
+            </h2>
+
+            {toolKind === 'image' ? (
+              <div className="space-y-3 text-sm">
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-secondary">Preset</span>
+                  <select
+                    value={selectedPresetId}
+                    onChange={(e) => handleApplyPreset(e.target.value)}
+                    className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
+                  >
+                    <option value="">{lang === 'id' ? 'Manual (tanpa preset)' : 'Manual (no preset)'}</option>
+                    {PRESETS.filter((p) => ['jpg', 'png', 'webp'].includes(p.outputFormat)).map(
+                      (p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.label[lang]}
+                        </option>
+                      ),
+                    )}
+                  </select>
+                </label>
+
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-secondary">
+                    {lang === 'id' ? 'Format Output' : 'Output Format'}
+                  </span>
+                  <select
+                    value={imgFormat}
+                    onChange={(e) => setImgFormat(e.target.value as RasterOutputFormat)}
+                    className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
+                  >
+                    <option value="jpg">JPG (EXIF stripped)</option>
+                    <option value="webp">WebP (EXIF stripped)</option>
+                    <option value="png">PNG (Lossless)</option>
+                  </select>
+                </label>
+
+                <label className="flex items-center gap-2 text-xs font-semibold text-primary">
+                  <input
+                    type="checkbox"
+                    checked={useTargetSize}
+                    onChange={(e) => setUseTargetSize(e.target.checked)}
+                  />
+                  {lang === 'id' ? 'Kompres ke target ukuran (KB)' : 'Compress to target size (KB)'}
+                </label>
+
+                {useTargetSize ? (
+                  <label className="block space-y-1">
+                    <span className="text-xs font-semibold text-secondary">Target max (KB)</span>
+                    <input
+                      type="number"
+                      min={10}
+                      max={25000}
+                      value={targetKb}
+                      onChange={(e) => setTargetKb(Number(e.target.value) || 200)}
+                      className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 font-mono text-sm text-primary"
+                    />
+                  </label>
+                ) : (
+                  <label className="block space-y-1">
+                    <span className="text-xs font-semibold text-secondary">
+                      Quality ({manualQuality}%)
+                    </span>
+                    <input
+                      type="range"
+                      min={10}
+                      max={100}
+                      value={manualQuality}
+                      onChange={(e) => setManualQuality(Number(e.target.value))}
+                      className="w-full"
+                    />
+                  </label>
+                )}
+
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="block space-y-1">
+                    <span className="text-xs font-semibold text-secondary">Max width (px)</span>
+                    <input
+                      type="number"
+                      placeholder="Auto"
+                      value={maxWidth}
+                      onChange={(e) => setMaxWidth(e.target.value)}
+                      className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 font-mono text-sm text-primary"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-xs font-semibold text-secondary">Crop ratio</span>
+                    <select
+                      value={aspectRatio}
+                      onChange={(e) => setAspectRatio(e.target.value)}
+                      className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
+                    >
+                      <option value="">Original</option>
+                      <option value="1:1">1:1</option>
+                      <option value="3:4">3:4</option>
+                      <option value="4:5">4:5</option>
+                      <option value="16:9">16:9</option>
+                      <option value="35:45">35:45</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+            ) : null}
+
+            {toolKind === 'pdf-split' ? (
+              <div className="space-y-3 text-sm">
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-secondary">Mode</span>
+                  <select
+                    value={splitMode}
+                    onChange={(e) => setSplitMode(e.target.value as 'range' | 'each')}
+                    className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
+                  >
+                    <option value="range">
+                      {lang === 'id' ? 'Ekstrak rentang halaman' : 'Extract page range'}
+                    </option>
+                    <option value="each">
+                      {lang === 'id' ? 'Pecah tiap halaman (1 PDF/hal)' : 'Split every page'}
+                    </option>
+                  </select>
+                </label>
+                {splitMode === 'range' ? (
+                  <label className="block space-y-1">
+                    <span className="text-xs font-semibold text-secondary">
+                      Pages (e.g. 1-3, 5)
+                    </span>
+                    <input
+                      type="text"
+                      value={pageRange}
+                      onChange={(e) => setPageRange(e.target.value)}
+                      className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 font-mono text-sm text-primary"
+                    />
+                  </label>
+                ) : null}
+              </div>
+            ) : null}
+
+            {toolKind === 'pdf-rotate' ? (
+              <label className="block space-y-1 text-sm">
+                <span className="text-xs font-semibold text-secondary">Angle</span>
+                <select
+                  value={rotateAngle}
+                  onChange={(e) => setRotateAngle(Number(e.target.value) as 90 | 180 | 270)}
+                  className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
+                >
+                  <option value={90}>90° Clockwise</option>
+                  <option value={180}>180°</option>
+                  <option value={270}>270° (90° Counter-clockwise)</option>
+                </select>
+              </label>
+            ) : null}
+
+            {toolKind === 'pdf-watermark' ? (
+              <div className="space-y-3 text-sm">
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-secondary">Watermark text</span>
+                  <input
+                    type="text"
+                    value={watermarkText}
+                    onChange={(e) => setWatermarkText(e.target.value)}
+                    className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
+                  />
+                </label>
+                <label className="flex items-center gap-2 text-xs font-semibold text-primary">
+                  <input
+                    type="checkbox"
+                    checked={stripMetadata}
+                    onChange={(e) => setStripMetadata(e.target.checked)}
+                  />
+                  {lang === 'id' ? 'Hapus metadata penulis/title' : 'Strip author/title metadata'}
+                </label>
+              </div>
+            ) : null}
+
+            {toolKind === 'pdf-compress' ? (
+              <div className="space-y-3 text-sm">
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-secondary">Mode</span>
+                  <select
+                    value={pdfCompressMode}
+                    onChange={(e) => setPdfCompressMode(e.target.value as 'balanced' | 'strong')}
+                    className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
+                  >
+                    <option value="balanced">
+                      {lang === 'id' ? 'Seimbang (teks tetap tajam)' : 'Balanced (keeps selectable text)'}
+                    </option>
+                    <option value="strong">
+                      {lang === 'id' ? 'Kuat (target ukuran exact)' : 'Strong (raster target size)'}
+                    </option>
+                  </select>
+                </label>
+                <label className="flex items-center gap-2 text-xs font-semibold text-primary">
+                  <input
+                    type="checkbox"
+                    checked={useTargetSize}
+                    onChange={(e) => setUseTargetSize(e.target.checked)}
+                  />
+                  {lang === 'id' ? 'Aktifkan target ukuran (KB)' : 'Enable target size (KB)'}
+                </label>
+                {useTargetSize ? (
+                  <input
+                    type="number"
+                    min={50}
+                    max={50000}
+                    value={targetKb}
+                    onChange={(e) => setTargetKb(Number(e.target.value) || 200)}
+                    className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 font-mono text-sm text-primary"
+                  />
+                ) : null}
+              </div>
+            ) : null}
+
+            {toolKind === 'pdf-to-image' ? (
+              <label className="block space-y-1 text-sm">
+                <span className="text-xs font-semibold text-secondary">Image format</span>
+                <select
+                  value={pdfImageFormat}
+                  onChange={(e) => setPdfImageFormat(e.target.value as RasterOutputFormat)}
+                  className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
+                >
+                  <option value="jpg">JPG</option>
+                  <option value="png">PNG</option>
+                  <option value="webp">WebP</option>
+                </select>
+              </label>
+            ) : null}
+
+            {activePresetFromRoute ? (
+              <p className="rounded-lg border border-border-subtle bg-subtle p-3 text-xs text-secondary">
+                {activePresetFromRoute.description[lang]} · Verified:{' '}
+                <span className="font-mono">{activePresetFromRoute.verifiedAt}</span>
+              </p>
+            ) : null}
+
+            {busy ? (
+              <ProgressBar
+                value={progress}
+                label={lang === 'id' ? 'Memproses lokal…' : 'Processing locally…'}
+              />
+            ) : null}
+
+            <Button
+              variant="primary"
+              size="lg"
+              className="w-full"
+              disabled={busy}
+              onClick={() => void handleRun()}
+            >
+              <Play className="size-4" aria-hidden="true" />
+              {lang === 'id' ? 'Proses Sekarang (Lokal)' : 'Process Locally'}
+            </Button>
+          </div>
+        </aside>
       </div>
 
       <section className="mt-10 rounded-xl border border-border-subtle bg-surface p-6">

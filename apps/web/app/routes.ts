@@ -12,6 +12,7 @@ export default [
     route('convert/:pair', 'routes/tool.tsx', { id: 'route-convert' }),
     route('compress/:slug', 'routes/tool.tsx', { id: 'route-compress' }),
     route('pdf/:tool', 'routes/tool.tsx', { id: 'route-pdf' }),
+    route('tools/:tool', 'routes/tool.tsx', { id: 'route-tools' }),
     route('presets/:slug', 'routes/tool.tsx', { id: 'route-preset' }),
   ]),
 ] satisfies RouteConfig;

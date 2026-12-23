@@ -16,3 +16,5 @@ export {
   type CategoryTone,
 } from './CategoryCard';
 export { AlertBanner, type AlertBannerProps, type AlertTone } from './AlertBanner';
+export { BeforeAfterSlider, type BeforeAfterSliderProps } from './BeforeAfterSlider';
+export { ProgressBar, type ProgressBarProps } from './ProgressBar';

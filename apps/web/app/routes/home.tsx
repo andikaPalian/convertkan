@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Andika Palian
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
+  Archive,
+  ArrowRight,
   FileText,
   Film,
-  FileSpreadsheet,
   Image as ImageIcon,
   ShieldCheck,
   Trash2,
-  Archive,
 } from 'lucide-react';
 import { assessDeviceMemory, detectFormat } from '@convertkan/core';
 import { createZipBlob } from '@convertkan/converters';
@@ -38,11 +38,36 @@ export function meta({ params }: { params: { lang?: string } }) {
     {
       name: 'description',
       content: isId
-        ? 'Konversi dan kompres PDF, gambar, video, audio, dan dokumen langsung di browser tanpa upload.'
-        : 'Convert and compress PDF, images, video, audio, and documents locally in your browser with zero uploads.',
+        ? 'Konversi dan kompres PDF, gambar, arsip ZIP, dan data langsung di browser tanpa upload.'
+        : 'Convert and compress PDF, images, ZIP archives, and data locally in your browser with zero uploads.',
     },
   ];
 }
+
+type HomeTabId = 'all' | 'pdf' | 'image' | 'archive' | 'preset';
+
+const TAB_CONFIG: Record<HomeTabId, { accept?: string; hint: string }> = {
+  all: {
+    accept: undefined,
+    hint: 'PDF · JPG · PNG · WebP · SVG · ZIP · JSON · CSV · SRT · VTT',
+  },
+  pdf: {
+    accept: 'application/pdf,.pdf',
+    hint: 'PDF (Merge, Split, Rotate, Watermark, Compress, PDF → JPG)',
+  },
+  image: {
+    accept: 'image/*,.heic,.heif,.svg',
+    hint: 'JPG · PNG · WebP · SVG · GIF · BMP · HEIC*',
+  },
+  archive: {
+    accept: '.zip,.json,.csv,.srt,.vtt,application/zip,application/json,text/csv',
+    hint: 'ZIP (Create / Extract) · JSON ↔ CSV · SRT ↔ VTT',
+  },
+  preset: {
+    accept: 'image/*,application/pdf,.pdf',
+    hint: 'SSCASN / CPNS · WhatsApp · Instagram · Passport · Marketplace',
+  },
+};
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -54,7 +79,7 @@ export default function HomePage() {
   const params = useParams();
   const lang: SupportedLang = isSupportedLang(params.lang) ? params.lang : 'en';
   const { t } = useTranslation();
-  const [activeTab, setActiveTab] = useState('all');
+  const [activeTab, setActiveTab] = useState<HomeTabId>('all');
   const [zipStatus, setZipStatus] = useState<string | null>(null);
   const { files, addFiles, removeFile, clearFiles } = useWorkspaceStore();
 
@@ -103,12 +128,91 @@ export default function HomePage() {
     setZipStatus(t('dropzone.zipSuccess'));
   };
 
+  const smartSuggestions = useMemo(() => {
+    if (files.length === 0) return [];
+    const formats = new Set(files.map((item) => item.detected.id));
+    const list: Array<{ label: string; to: string }> = [];
+    if (formats.has('pdf')) {
+      list.push(
+        { label: lang === 'id' ? 'Kompres PDF' : 'Compress PDF', to: `/${lang}/compress/pdf` },
+        { label: lang === 'id' ? 'Gabung PDF' : 'Merge PDF', to: `/${lang}/pdf/merge` },
+        { label: lang === 'id' ? 'Pisah PDF' : 'Split PDF', to: `/${lang}/pdf/split` },
+        { label: 'PDF → JPG', to: `/${lang}/convert/pdf-to-jpg` },
+        { label: 'Watermark', to: `/${lang}/pdf/watermark` },
+      );
+    }
+    if (
+      formats.has('jpg') ||
+      formats.has('png') ||
+      formats.has('webp') ||
+      formats.has('avif') ||
+      formats.has('heic') ||
+      formats.has('svg') ||
+      formats.has('bmp') ||
+      formats.has('gif')
+    ) {
+      list.push(
+        {
+          label: lang === 'id' ? 'Kompres Target KB' : 'Compress to Target KB',
+          to: `/${lang}/compress/image`,
+        },
+        { label: lang === 'id' ? 'Ubah Format' : 'Convert Format', to: `/${lang}/convert/image` },
+        { label: 'Images → PDF', to: `/${lang}/convert/image-to-pdf` },
+        { label: 'SSCASN ≤ 200 KB', to: `/${lang}/presets/id-sscasn-photo` },
+      );
+    }
+    if (formats.has('zip')) {
+      list.push({ label: lang === 'id' ? 'Ekstrak ZIP' : 'Extract ZIP', to: `/${lang}/tools/zip` });
+    }
+    if (formats.has('json') || formats.has('csv')) {
+      list.push({ label: 'JSON ↔ CSV', to: `/${lang}/convert/json-to-csv` });
+    }
+    if (formats.has('srt') || formats.has('vtt')) {
+      list.push({ label: 'SRT ↔ VTT', to: `/${lang}/convert/srt-to-vtt` });
+    }
+    return list;
+  }, [files, lang]);
+
+  const tabShortcuts = useMemo(() => {
+    switch (activeTab) {
+      case 'pdf':
+        return [
+          { label: 'Merge PDF', to: `/${lang}/pdf/merge` },
+          { label: 'Split PDF', to: `/${lang}/pdf/split` },
+          { label: 'Compress PDF', to: `/${lang}/compress/pdf` },
+          { label: 'PDF → JPG', to: `/${lang}/convert/pdf-to-jpg` },
+          { label: 'Rotate', to: `/${lang}/pdf/rotate` },
+          { label: 'Watermark', to: `/${lang}/pdf/watermark` },
+        ];
+      case 'image':
+        return [
+          { label: 'Compress Image', to: `/${lang}/compress/image` },
+          { label: 'Convert JPG/PNG/WebP', to: `/${lang}/convert/image` },
+          { label: 'Images → PDF', to: `/${lang}/convert/image-to-pdf` },
+          { label: 'HEIC → JPG', to: `/${lang}/convert/heic-to-jpg` },
+        ];
+      case 'archive':
+        return [
+          { label: 'ZIP Create / Extract', to: `/${lang}/tools/zip` },
+          { label: 'JSON ↔ CSV', to: `/${lang}/convert/json-to-csv` },
+          { label: 'SRT ↔ VTT', to: `/${lang}/convert/srt-to-vtt` },
+        ];
+      case 'preset':
+        return PRESETS.slice(0, 6).map((p) => ({
+          label: p.label[lang],
+          to: `/${lang}/presets/${p.id}`,
+        }));
+      default:
+        return [];
+    }
+  }, [activeTab, lang]);
+
   const hasHighRisk = files.some((item) => item.memory.level !== 'safe');
+  const activeTabConfig = TAB_CONFIG[activeTab];
 
   return (
     <div className="mx-auto max-w-[1120px] px-4 py-10 sm:px-6 sm:py-14">
       <section className="relative text-center">
-        {/* Lightweight editorial SVG accents (desktop only) */}
         <svg
           className="pointer-events-none absolute -top-2 left-4 hidden size-14 lg:block"
           viewBox="0 0 64 64"
@@ -142,20 +246,36 @@ export default function HomePage() {
             { id: 'all', label: t('dropzone.tabAll') },
             { id: 'pdf', label: t('dropzone.tabPdf') },
             { id: 'image', label: t('dropzone.tabImage') },
-            { id: 'media', label: t('dropzone.tabMedia') },
+            { id: 'archive', label: lang === 'id' ? 'Arsip & Data' : 'Archive & Data' },
             { id: 'preset', label: t('dropzone.tabPreset') },
           ]}
           activeTabId={activeTab}
-          onTabChange={setActiveTab}
+          onTabChange={(id) => setActiveTab(id as HomeTabId)}
           privacyLabel={t('badges.local')}
         >
+          {tabShortcuts.length > 0 ? (
+            <div className="mb-4 flex flex-wrap gap-2">
+              {tabShortcuts.map((shortcut) => (
+                <Link
+                  key={shortcut.to}
+                  to={shortcut.to}
+                  className="inline-flex min-h-8 items-center gap-1 rounded-full border border-ink bg-subtle px-3 py-1 text-xs font-semibold text-primary hover:bg-highlight hover:text-[#111111]"
+                >
+                  {shortcut.label}
+                  <ArrowRight className="size-3" aria-hidden="true" />
+                </Link>
+              ))}
+            </div>
+          ) : null}
+
           <Dropzone
             title={t('dropzone.title')}
             dragTitle={t('dropzone.dragTitle')}
             selectFilesLabel={t('dropzone.selectFiles')}
             selectFolderLabel={t('dropzone.selectFolder')}
             pasteHint={t('dropzone.pasteHint')}
-            formatsHint={t('dropzone.formatsHint')}
+            formatsHint={activeTabConfig.hint}
+            accept={activeTabConfig.accept}
             onFilesSelected={(selected) => {
               void handleFilesSelected(selected);
             }}
@@ -177,6 +297,24 @@ export default function HomePage() {
                   </Button>
                 </div>
               </div>
+
+              {smartSuggestions.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-ink bg-cat-image/40 p-3">
+                  <span className="text-xs font-semibold text-primary">
+                    {lang === 'id' ? 'Aksi cepat:' : 'Quick actions:'}
+                  </span>
+                  {smartSuggestions.map((action) => (
+                    <Link
+                      key={action.to}
+                      to={action.to}
+                      className="inline-flex min-h-8 items-center gap-1 rounded-full border border-ink bg-surface px-3 py-1 text-xs font-semibold text-primary hover:bg-cta hover:text-cta-text"
+                    >
+                      {action.label}
+                      <ArrowRight className="size-3" aria-hidden="true" />
+                    </Link>
+                  ))}
+                </div>
+              ) : null}
 
               {hasHighRisk ? (
                 <AlertBanner tone="warn">{t('dropzone.memoryWarn')}</AlertBanner>
@@ -231,7 +369,11 @@ export default function HomePage() {
             description={t('categories.pdf.desc')}
             links={[
               { label: 'Merge PDF', href: `/${lang}/pdf/merge` },
-              { label: 'Compress ≤ 200 KB', href: `/${lang}/compress/pdf-200kb` },
+              { label: 'Split PDF', href: `/${lang}/pdf/split` },
+              { label: 'Compress PDF', href: `/${lang}/compress/pdf` },
+              { label: 'PDF → JPG', href: `/${lang}/convert/pdf-to-jpg` },
+              { label: 'Rotate', href: `/${lang}/pdf/rotate` },
+              { label: 'Watermark', href: `/${lang}/pdf/watermark` },
             ]}
           />
           <CategoryCard
@@ -240,35 +382,51 @@ export default function HomePage() {
             title={t('categories.image.title')}
             description={t('categories.image.desc')}
             links={[
-              { label: 'HEIC → JPG', href: `/${lang}/convert/heic-to-jpg` },
-              { label: 'SSCASN Photo', href: `/${lang}/presets/sscasn-cpns` },
-            ]}
-          />
-          <CategoryCard
-            tone="media"
-            icon={<Film className="size-5" aria-hidden="true" />}
-            title={t('categories.media.title')}
-            description={t('categories.media.desc')}
-            links={[
-              { label: 'MP4 Compress', href: `/${lang}/compress/pdf-200kb` },
+              { label: 'Compress Target KB', href: `/${lang}/compress/image` },
+              { label: 'Convert JPG/PNG/WebP', href: `/${lang}/convert/image` },
+              { label: 'Images → PDF', href: `/${lang}/convert/image-to-pdf` },
+              { label: 'SSCASN ≤ 200 KB', href: `/${lang}/presets/id-sscasn-photo` },
             ]}
           />
           <CategoryCard
             tone="office"
-            icon={<FileSpreadsheet className="size-5" aria-hidden="true" />}
-            title={t('categories.office.title')}
-            description={t('categories.office.desc')}
+            icon={<Archive className="size-5" aria-hidden="true" />}
+            title={lang === 'id' ? 'Arsip & Data' : 'Archive & Data'}
+            description={
+              lang === 'id'
+                ? 'Buat & ekstrak arsip ZIP (anti zip-bomb), konversi JSON ↔ CSV dan SRT ↔ VTT.'
+                : 'Create & safely extract ZIP archives (zip-bomb guard), convert JSON ↔ CSV and SRT ↔ VTT.'
+            }
             links={[
-              { label: 'Privacy Policy', href: `/${lang}/privacy` },
+              { label: 'ZIP Create / Extract', href: `/${lang}/tools/zip` },
+              { label: 'JSON ↔ CSV', href: `/${lang}/convert/json-to-csv` },
+              { label: 'SRT ↔ VTT', href: `/${lang}/convert/srt-to-vtt` },
             ]}
           />
+          <article className="flex flex-col rounded-xl border-[1.5px] border-ink bg-cat-media p-5">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-3">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border-[1.5px] border-ink bg-surface text-primary">
+                  <Film className="size-5" aria-hidden="true" />
+                </div>
+                <h3 className="font-display text-lg font-bold text-primary">
+                  {t('categories.media.title')}
+                </h3>
+              </div>
+              <Badge tone="beta">{lang === 'id' ? 'Fase 2' : 'Phase 2'}</Badge>
+            </div>
+            <p className="text-sm leading-relaxed text-secondary">{t('categories.media.desc')}</p>
+            <p className="mt-4 font-mono text-xs text-secondary">
+              WebCodecs (Mediabunny) + ffmpeg.wasm
+            </p>
+          </article>
           <CategoryCard
             tone="preset"
             icon={<ShieldCheck className="size-5" aria-hidden="true" />}
             title={t('categories.preset.title')}
             description={t('categories.preset.desc')}
             className="md:col-span-2"
-            links={PRESETS.slice(0, 5).map((preset) => ({
+            links={PRESETS.filter((p) => p.outputFormat !== 'mp4').slice(0, 6).map((preset) => ({
               label: preset.label[lang],
               href: `/${lang}/presets/${preset.id}`,
             }))}
@@ -281,7 +439,7 @@ export default function HomePage() {
           {t('presetsSection.heading')}
         </h2>
         <div className="flex flex-wrap gap-2">
-          {PRESETS.map((preset) => (
+          {PRESETS.filter((p) => p.outputFormat !== 'mp4').map((preset) => (
             <Link
               key={preset.id}
               to={`/${lang}/presets/${preset.id}`}

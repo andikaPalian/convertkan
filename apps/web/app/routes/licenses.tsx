@@ -5,18 +5,17 @@ import { useTranslation } from 'react-i18next';
 import { Badge } from '@convertkan/ui';
 
 const ENGINES = [
-  { name: 'fflate', purpose: 'ZIP archive creation & extraction', license: 'MIT' },
+  { name: 'fflate', purpose: 'ZIP archive creation & safe extraction (anti zip-bomb)', license: 'MIT' },
+  { name: 'pdf-lib', purpose: 'PDF merge, split, rotate, watermark, metadata strip, images → PDF', license: 'MIT' },
+  { name: 'pdfjs-dist', purpose: 'PDF rendering (PDF → images & strong target-size compression)', license: 'Apache-2.0' },
   { name: 'comlink', purpose: 'Web Worker RPC wrapper', license: 'Apache-2.0' },
-  { name: 'pdf-lib (planned)', purpose: 'PDF manipulation', license: 'MIT' },
-  { name: '@embedpdf/pdfium (planned)', purpose: 'PDF rendering', license: 'MIT / Apache-2.0' },
-  { name: 'Ghostscript WASM (planned)', purpose: 'PDF compression', license: 'AGPL-3.0' },
-  { name: 'MuPDF WASM (planned)', purpose: 'PDF / EPUB rendering', license: 'AGPL-3.0' },
-  { name: 'qpdf-wasm (planned)', purpose: 'PDF encryption', license: 'Apache-2.0' },
-  { name: 'jSquash / magick-wasm (planned)', purpose: 'Image conversion & compression', license: 'Apache-2.0' },
-  { name: 'libheif-js (planned)', purpose: 'HEIC decoding', license: 'LGPL-3.0' },
-  { name: 'Mediabunny (planned)', purpose: 'WebCodecs media toolkit', license: 'MPL-2.0' },
-  { name: 'Pandoc WASM (planned)', purpose: 'Document conversion', license: 'GPL-2.0-or-later' },
-  { name: 'ffmpeg.wasm (planned)', purpose: 'Fallback media transcoding', license: 'GPL-3.0 / LGPL' },
+  { name: 'Ghostscript WASM (planned)', purpose: 'High-efficiency vector PDF compression', license: 'AGPL-3.0' },
+  { name: 'MuPDF WASM (planned)', purpose: 'PDF / EPUB rendering & structured text', license: 'AGPL-3.0' },
+  { name: 'qpdf-wasm (planned)', purpose: 'PDF encryption & password unlock', license: 'Apache-2.0' },
+  { name: 'libheif-js (planned)', purpose: 'HEIC decoding on non-Safari browsers', license: 'LGPL-3.0' },
+  { name: 'Mediabunny (planned)', purpose: 'WebCodecs media toolkit (Phase 2)', license: 'MPL-2.0' },
+  { name: 'Pandoc WASM (planned)', purpose: 'Document conversion (Phase 3)', license: 'GPL-2.0-or-later' },
+  { name: 'ffmpeg.wasm (planned)', purpose: 'Fallback media transcoding (Phase 2)', license: 'GPL-3.0 / LGPL' },
 ];
 
 export function meta() {
