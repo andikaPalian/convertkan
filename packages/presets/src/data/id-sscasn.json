@@ -8,16 +8,15 @@
       "id": "Pas Foto SSCASN / CPNS"
     },
     "description": {
-      "en": "Formal portrait in JPG format between 80 KB and 200 KB.",
-      "id": "Pas foto formal format JPG antara 80 KB hingga 200 KB."
+      "en": "JPG portrait targeting 200 KB. Check the limit for your application.",
+      "id": "Pas foto JPG dengan target 200 KB. Periksa batas pada formasi Anda."
     },
     "outputFormat": "jpg",
-    "minBytes": 81920,
     "maxBytes": 204800,
     "aspectRatio": "3:4",
     "stripMetadata": true,
     "verifiedAt": "2026-12-23",
-    "sourceUrl": "https://sscasn.bkn.go.id/"
+    "sourceUrl": "https://sscasn.bkn.go.id/assets/dokumen/buku_panduan_pendaftaran_sscasn_v1_1.pdf"
   },
   {
     "id": "id-sscasn-document-pdf",
@@ -28,13 +27,12 @@
       "id": "Dokumen PDF SSCASN / CPNS"
     },
     "description": {
-      "en": "Scanned diploma, transcript, or letter in PDF format (100 KB–1 MB).",
-      "id": "Scan ijazah, transkrip, atau surat lamaran format PDF (100 KB–1 MB)."
+      "en": "PDF target of 1 MB. Limits vary by document and agency.",
+      "id": "Target PDF 1 MB. Batas berbeda menurut dokumen dan instansi."
     },
     "outputFormat": "pdf",
-    "minBytes": 102400,
     "maxBytes": 1048576,
     "verifiedAt": "2026-12-23",
-    "sourceUrl": "https://sscasn.bkn.go.id/"
+    "sourceUrl": "https://sscasn.bkn.go.id/assets/dokumen/buku_panduan_pendaftaran_sscasn_v1_1.pdf"
   }
 ]

@@ -4,6 +4,25 @@
 import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 
+const requests = new WeakMap<object, string[]>();
+
+test.beforeEach(async ({ context, baseURL }) => {
+  const unexpected: string[] = [];
+  context.on('request', (request) => {
+    const url = new URL(request.url());
+    if (!['http:', 'https:'].includes(url.protocol)) return;
+    if (url.origin !== baseURL || !['GET', 'HEAD'].includes(request.method()) ||
+        request.postDataBuffer() || url.href.includes('local-only-canary')) {
+      unexpected.push(request.method() + ' ' + url.href);
+    }
+  });
+  requests.set(context, unexpected);
+});
+
+test.afterEach(async ({ context }) => {
+  expect(requests.get(context)).toEqual([]);
+});
+
 const FIXTURE_PDF = resolve(
   import.meta.dirname,
   '../../../packages/converters/__fixtures__/pdf/sample-multi-page.pdf',
@@ -12,17 +31,10 @@ const FIXTURE_PDF = resolve(
 test('home page hydrates cleanly under CSP and never uploads files', async ({ page }) => {
   const pageErrors: string[] = [];
   const consoleErrors: string[] = [];
-  const uploadRequests: string[] = [];
 
   page.on('pageerror', (err) => pageErrors.push(String(err)));
   page.on('console', (msg) => {
     if (msg.type() === 'error') consoleErrors.push(msg.text());
-  });
-  page.on('request', (request) => {
-    const method = request.method();
-    if (method === 'POST' || method === 'PUT' || method === 'PATCH') {
-      uploadRequests.push(`${method} ${request.url()}`);
-    }
   });
 
   await page.goto('/en', { waitUntil: 'networkidle' });
@@ -44,24 +56,16 @@ test('home page hydrates cleanly under CSP and never uploads files', async ({ pa
   });
 
   await expect(page.getByText('sample.txt')).toBeVisible();
-  expect(uploadRequests).toEqual([]);
   expect(pageErrors).toEqual([]);
   expect(consoleErrors).toEqual([]);
 });
 
 test('extracts PDF text locally from fixture without uploading', async ({ page }) => {
-  const uploadRequests: string[] = [];
-  page.on('request', (req) => {
-    if (['POST', 'PUT', 'PATCH'].includes(req.method())) {
-      uploadRequests.push(`${req.method()} ${req.url()}`);
-    }
-  });
 
   await page.goto('/en/convert/pdf-to-txt', { waitUntil: 'networkidle' });
   await page.locator('input[type="file"]').first().setInputFiles(FIXTURE_PDF);
   await page.getByRole('button', { name: 'Process Locally' }).click();
   await expect(page.locator('pre')).toContainText('Convertkan Page 1');
-  expect(uploadRequests).toEqual([]);
 });
 
 test('converts JSON to CSV locally', async ({ page }) => {
@@ -86,5 +90,125 @@ test('exposes static compliance, PWA, and SEO endpoints', async ({ request, page
   }
 
   await page.goto('/en', { waitUntil: 'networkidle' });
-  await expect(page.locator('footer a', { hasText: 'Source code' })).toBeVisible();
+  const source = page.locator('footer a', { hasText: 'Source code' });
+  await expect(source).toBeVisible();
+  await expect(source).toHaveAttribute('href', /\/tree\/[0-9a-f]{7,40}$/);
+  const origin = new URL((await page.locator('link[rel=canonical]').getAttribute('href'))!).origin;
+  const robots = await (await request.get('/robots.txt')).text();
+  expect(robots).toContain('Sitemap: ' + origin + '/sitemap.xml');
+  const sitemap = await (await request.get('/sitemap.xml')).text();
+  expect(sitemap).toContain('<loc>' + origin + '/id/compress/image</loc>');
+  expect(sitemap).not.toContain('<loc>' + origin + '/</loc>');
+});
+
+test('converts a batch of 30 PNGs, downloads ZIP and reuses the image codec offline', async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/en', { waitUntil: 'networkidle' });
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await page.goto('/en/convert/image', { waitUntil: 'networkidle' });
+  const images = Array.from({ length: 30 }, (_, index) => ({
+    name: 'local-only-canary-' + index + '.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2P4//8/AwAI/AL+KDvEeAAAAABJRU5ErkJggg==', 'base64'),
+  }));
+  const input = page.locator('input[type=file]').first();
+  const run = page.getByRole('button', { name: 'Process Locally' });
+  await input.setInputFiles(images);
+  await run.click();
+  await expect(page.getByText(/Ready to Download/)).toContainText('30', { timeout: 15000 });
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download All (.ZIP)' }).click();
+  const archive = await download;
+  expect(archive.suggestedFilename()).toBe('convertkan-results.zip');
+  expect(await archive.failure()).toBeNull();
+  expect(await page.evaluate(async () => {
+    const keys = await (await caches.open((await caches.keys()).find((key) => key.startsWith('convertkan-'))!)).keys();
+    return keys.some((key) => key.url.includes('mozjpeg_enc') && key.url.endsWith('.wasm'));
+  })).toBe(true);
+  await context.setOffline(true);
+  await page.reload({ waitUntil: 'networkidle' });
+  await input.setInputFiles(images[0]!);
+  await expect(page.getByRole('button', { name: 'Remove local-only-canary-0.png' })).toBeVisible();
+  await run.click();
+  await expect(page.getByText(/Ready to Download/)).toContainText('1');
+});
+
+test('creates and extracts a batch ZIP locally', async ({ page }) => {
+  await page.goto('/en/tools/zip', { waitUntil: 'networkidle' });
+  const input = page.locator('input[type=file]').first();
+  await input.setInputFiles(Array.from({ length: 30 }, (_, i) => ({
+    name: 'local-only-canary-' + i + '.txt', mimeType: 'text/plain', buffer: Buffer.from('local-only-canary'),
+  })));
+  await page.getByRole('button', { name: 'Process Locally' }).click();
+  await expect(page.getByText('archive.zip')).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download', exact: true }).click();
+  const path = await (await download).path();
+  await page.reload({ waitUntil: 'networkidle' });
+  await input.setInputFiles(path);
+  await expect(page.getByText('ZIP', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Process Locally' }).click();
+  await expect(page.getByText(/Ready to Download/)).toContainText('30', { timeout: 15000 });
+});
+
+test('warns about a signature after the first 512 KiB', async ({ page }) => {
+  await page.goto('/en/compress/pdf', { waitUntil: 'networkidle' });
+  await page.locator('input[type=file]').first().setInputFiles({
+    name: 'signed.pdf', mimeType: 'application/pdf',
+    buffer: Buffer.concat([Buffer.from('%PDF-1.7'), Buffer.alloc(524276), Buffer.from('/ByteRange [0 1 2 3] /SubFilter /adbe.pkcs7.detached')]),
+  });
+  await expect(page.getByText('Digital signature detected')).toBeVisible();
+  await page.getByRole('button', { name: 'Clear', exact: true }).click();
+  await expect(page.getByText('Digital signature detected')).toHaveCount(0);
+  await page.locator('input[type=file]').first().setInputFiles(FIXTURE_PDF);
+  await expect(page.getByRole('button', { name: 'Process Locally' })).toBeEnabled();
+  await expect(page.getByText('Digital signature detected')).toHaveCount(0);
+});
+
+test('reloads a visited tool and processes data offline', async ({ page, context }) => {
+  await page.goto('/en', { waitUntil: 'networkidle' });
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await page.goto('/en/convert/json-to-csv', { waitUntil: 'networkidle' });
+  await context.setOffline(true);
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.locator('textarea').fill('[{"name":"local-only-canary"}]');
+  await page.getByRole('button', { name: 'Process Locally' }).click();
+  await expect(page.locator('pre')).toContainText('local-only-canary');
+  await page.goto('/id', { waitUntil: 'networkidle' });
+  await expect(page.locator('html')).toHaveAttribute('lang', 'id');
+  await expect(page.locator('input[type=file]').first()).toBeAttached();
+  await page.goto('/id/privacy', { waitUntil: 'networkidle' });
+  await expect(page.locator('html')).toHaveAttribute('lang', 'id');
+  await expect(page.locator('h1')).toContainText(/privasi/i);
+});
+
+test('mobile pages have named controls, localized SEO and no horizontal overflow', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  for (const path of ['/id', '/id/compress/image', '/id/licenses', '/id/privacy']) {
+    await page.goto(path, { waitUntil: 'networkidle' });
+    await expect(page.locator('h1')).toHaveCount(1);
+    await expect(page.locator('meta[name=description]')).toHaveAttribute('content', /.+/);
+    const canonical = await page.locator('link[rel=canonical]').getAttribute('href');
+    expect(new URL(canonical!).pathname).toBe(path);
+    await expect(page.locator('link[hreflang=en]')).toHaveAttribute('href', canonical!.replace('/id', '/en'));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), path).toBe(true);
+    for (const button of await page.getByRole('button').all()) {
+      await expect(button).toHaveAccessibleName(/.+/);
+    }
+  }
+});
+
+test('converts subtitles without sending text to the network', async ({ page }) => {
+  await page.goto('/en/convert/srt-to-vtt', { waitUntil: 'networkidle' });
+  await page.locator('textarea').fill('1\n00:00:01,000 --> 00:00:03,000\nlocal-only-canary');
+  await page.getByRole('button', { name: 'Process Locally' }).click();
+  await expect(page.locator('pre')).toContainText('WEBVTT');
+  await expect(page.locator('pre')).toContainText('local-only-canary');
+});
+
+test('renders each page through the PDF registry adapter', async ({ page }) => {
+  await page.goto('/en/convert/pdf-to-jpg', { waitUntil: 'networkidle' });
+  await page.locator('input[type=file]').first().setInputFiles(FIXTURE_PDF);
+  await page.getByRole('button', { name: 'Process Locally' }).click();
+  await expect(page.getByText('sample-multi-page-page-3.jpg')).toBeVisible({ timeout: 15000 });
 });

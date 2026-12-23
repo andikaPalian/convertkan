@@ -2,13 +2,24 @@
 // Copyright (C) 2026 Andika Palian
 
 import { create } from 'zustand';
-import type { DetectedFormat, DeviceMemoryAssessment } from '@convertkan/core';
+import { assessDeviceMemory, type DetectedFormat, type DeviceMemoryAssessment } from '@convertkan/core';
+import { runLocal } from '@convertkan/converters';
 
 export interface QueuedFileItem {
   id: string;
   file: File;
   detected: DetectedFormat;
   memory: DeviceMemoryAssessment;
+}
+
+export async function prepareFiles(files: File[]): Promise<QueuedFileItem[]> {
+  const formats = await runLocal((api) => api.detect(files));
+  return files.map((file, index) => ({
+    id: crypto.randomUUID(),
+    file,
+    detected: formats[index]!,
+    memory: assessDeviceMemory(file.size, 3),
+  }));
 }
 
 interface WorkspaceStore {

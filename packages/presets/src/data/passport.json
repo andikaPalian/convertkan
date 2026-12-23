@@ -8,8 +8,8 @@
       "id": "Foto Paspor AS (2×2 inci)"
     },
     "description": {
-      "en": "Square 600×600 px JPG under 240 KB for online submission.",
-      "id": "Foto persegi 600×600 px JPG di bawah 240 KB untuk unggah online."
+      "en": "Square 600×600 JPG for print layout. Use the original photo for online renewal.",
+      "id": "JPG persegi 600×600 untuk tata letak cetak. Gunakan foto asli untuk perpanjangan online."
     },
     "outputFormat": "jpg",
     "width": 600,
@@ -18,7 +18,7 @@
     "maxBytes": 245760,
     "stripMetadata": true,
     "verifiedAt": "2026-12-23",
-    "sourceUrl": "https://travel.state.gov/content/travel/en/passports/how-apply/photos.html"
+    "sourceUrl": "https://travel.state.gov/en/passports/renew-replace/online/upload-digital-photo.html"
   },
   {
     "id": "schengen-visa-photo",
@@ -37,6 +37,6 @@
     "maxBytes": 512000,
     "stripMetadata": true,
     "verifiedAt": "2026-12-23",
-    "sourceUrl": "https://home-affairs.ec.europa.eu/"
+    "sourceUrl": "https://home-affairs.ec.europa.eu/document/download/71052552-a6e7-4581-9857-04fb5ace6bc5_en"
   }
 ]

@@ -7,9 +7,11 @@ import { describe, expect, it } from 'vitest';
 import { PDFDocument } from 'pdf-lib';
 import {
   addPageNumbersToPdf,
+  createDefaultRegistry,
   compressPdfWithGhostscript,
   organizePdfPages,
   pdfHasDigitalSignature,
+  scanPdfSignature,
   protectPdf,
   unlockPdf,
 } from '../src';
@@ -80,6 +82,23 @@ describe('Slice 1B PDF fixtures & engines', () => {
     const unlocked = await unlockPdf(encrypted, 'test123', { wasmUrl: QPDF_WASM_PATH });
     const doc = await PDFDocument.load(await unlocked.arrayBuffer());
     expect(doc.getPageCount()).toBe(3);
+  });
+
+  it('detects separated signature markers across chunks without carrying state between files', async () => {
+    const signed = new Blob(['/ByteRange', new Uint8Array(524275), '/SubFilter /ETSI.CAdES']);
+    expect(await scanPdfSignature(signed)).toBe(true);
+    expect(await scanPdfSignature(new Blob(['/SubFilter']))).toBe(false);
+  });
+
+  it('runs the Ghostscript registry adapter with a PDF fixture', async () => {
+    const converter = await createDefaultRegistry().load('pdf.compress.ghostscript');
+    const file = new File([loadFixtureBlob('sample-multi-page.pdf')], 'sample.pdf');
+    const progress: number[] = [];
+    const [output] = await converter.run([file], {
+      wasmBinary: readFileSync(GS_WASM_PATH),
+    }, (value) => progress.push(value));
+    expect((await PDFDocument.load(await output!.arrayBuffer())).getPageCount()).toBe(3);
+    expect(progress.at(-1)).toBe(100);
   });
 
   it('compresses PDFs cleanly using Ghostscript WASM', async () => {

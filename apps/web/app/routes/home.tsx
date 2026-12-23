@@ -13,8 +13,8 @@ import {
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
-import { assessDeviceMemory, detectFormat } from '@convertkan/core';
-import { createZipBlob } from '@convertkan/converters';
+import { prepareFiles, useWorkspaceStore } from '../lib/store';
+import { runLocal } from '@convertkan/converters';
 import { PRESETS } from '@convertkan/presets';
 import {
   AlertBanner,
@@ -25,7 +25,6 @@ import {
   Dropzone,
 } from '@convertkan/ui';
 import { isSupportedLang, type SupportedLang } from '../lib/i18n';
-import { useWorkspaceStore } from '../lib/store';
 
 export function meta({ params }: { params: { lang?: string } }) {
   const isId = params.lang === 'id';
@@ -86,15 +85,11 @@ export default function HomePage() {
   const handleFilesSelected = useCallback(
     async (selected: File[]) => {
       setZipStatus(null);
-      const processed = await Promise.all(
-        selected.map(async (file) => ({
-          id: `${file.name}-${file.size}-${crypto.randomUUID()}`,
-          file,
-          detected: await detectFormat(file),
-          memory: assessDeviceMemory(file.size, 3),
-        })),
-      );
-      addFiles(processed);
+      try {
+        addFiles(await prepareFiles(selected));
+      } catch (error) {
+        setZipStatus(String(error));
+      }
     },
     [addFiles],
   );
@@ -110,15 +105,28 @@ export default function HomePage() {
     return () => window.removeEventListener('paste', onPaste);
   }, [handleFilesSelected]);
 
+  useEffect(() => {
+    const token = new URLSearchParams(location.hash.slice(1)).get('share');
+    if (!token) return;
+    history.replaceState(history.state, '', location.pathname + location.search);
+    const channel = new MessageChannel();
+    const fail = () => {
+      channel.port1.close();
+      setZipStatus(lang === 'id' ? 'Bagikan ulang file atau pilih dari perangkat.' : 'Share again or select files from your device.');
+    };
+    const timer = window.setTimeout(fail, 5000);
+    channel.port1.onmessage = ({ data }: MessageEvent<File[]>) => {
+      clearTimeout(timer);
+      channel.port1.close();
+      if (data.length) void handleFilesSelected(data);
+      else fail();
+    };
+    navigator.serviceWorker?.controller?.postMessage({ type: 'take-share', token }, [channel.port2]);
+  }, [handleFilesSelected, lang]);
+
   const handleDownloadZip = async () => {
     if (files.length === 0) return;
-    const entries = await Promise.all(
-      files.map(async (item) => ({
-        name: item.file.name,
-        bytes: new Uint8Array(await item.file.arrayBuffer()),
-      })),
-    );
-    const blob = await createZipBlob(entries);
+    const blob = await runLocal((api) => api.zip(files.map((item) => item.file)));
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -207,7 +215,7 @@ export default function HomePage() {
           { label: 'SRT ↔ VTT', to: `/${lang}/convert/srt-to-vtt` },
         ];
       case 'preset':
-        return PRESETS.slice(0, 6).map((p) => ({
+        return PRESETS.filter((preset) => preset.outputFormat !== 'mp4').slice(0, 6).map((p) => ({
           label: p.label[lang],
           to: `/${lang}/presets/${p.id}`,
         }));
@@ -297,7 +305,7 @@ export default function HomePage() {
                   {t('dropzone.queuedTitle')} ({files.length})
                 </h2>
                 <div className="flex items-center gap-2">
-                  <Button variant="primary" size="sm" onClick={() => void handleDownloadZip()}>
+                  <Button variant="primary" size="sm" onClick={() => void handleDownloadZip().catch((error) => setZipStatus(String(error)))}>
                     <Archive className="size-3.5" aria-hidden="true" />
                     {t('dropzone.downloadZip')}
                   </Button>

@@ -1,13 +1,46 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Andika Palian
 
-import { ConverterRegistry, type Converter } from '@convertkan/core';
+import type { RasterOutputFormat } from './image-engine';
+import { ConverterRegistry, type Converter, type ConverterRegistration } from '@convertkan/core';
 
-function plannedConverter(id: string, phase: number): () => Promise<Converter> {
-  return async () => {
-    throw new Error(`Converter "${id}" is scheduled for Phase ${phase}.`);
-  };
+function registerEngine(
+  registry: ConverterRegistry,
+  entry: Omit<ConverterRegistration, 'factory'>,
+  run: Converter['run'],
+) {
+  registry.register({
+    ...entry,
+    factory: async () => ({
+      ...entry,
+      async load() {},
+      async run(files, options, progress) {
+        if (!files.length) throw new Error('Select at least one file.');
+        const outputFormat = options.outputFormat ?? options.format ?? options.to ?? entry.to[0];
+        if (!entry.to.some((format) => format === outputFormat)) {
+          throw new Error('Unsupported output format.');
+        }
+        const output = await run(files, { ...options, outputFormat }, progress);
+        progress(100);
+        return output;
+      },
+    }),
+  });
 }
+
+const convertImages: Converter['run'] = async (files, options, progress) => {
+  const { convertAndCompressImage } = await import('./image-engine');
+  const output: Blob[] = [];
+  for (const file of files) {
+    const { blob } = await convertAndCompressImage(file, {
+      ...options,
+      outputFormat: options.outputFormat as RasterOutputFormat,
+    });
+    output.push(blob);
+    progress(Math.round(100 * output.length / files.length));
+  }
+  return output;
+};
 
 export function createDefaultRegistry(): ConverterRegistry {
   const registry = new ConverterRegistry();
@@ -23,7 +56,7 @@ export function createDefaultRegistry(): ConverterRegistry {
   });
 
   // Phase 1 — PDF & Images
-  registry.register({
+  registerEngine(registry, {
     id: 'pdf.compress.ghostscript',
     from: ['pdf'],
     to: ['pdf'],
@@ -31,77 +64,61 @@ export function createDefaultRegistry(): ConverterRegistry {
     quality: 'high',
     wasmBytesHint: 18_000_000,
     phase: 1,
-    factory: plannedConverter('pdf.compress.ghostscript', 1),
+  }, async (files, options, progress) => {
+    const { compressPdfWithGhostscript } = await import('./pdf-ghostscript');
+    const results: Blob[] = [];
+    for (const file of files) {
+      const { blob } = await compressPdfWithGhostscript(file, options, (value) =>
+        progress(Math.round((results.length * 100 + value) / files.length)));
+      results.push(blob);
+    }
+    return results;
   });
-  registry.register({
+  registerEngine(registry, {
     id: 'pdf.to-image',
     from: ['pdf'],
     to: ['jpg', 'png', 'webp'],
     engine: 'local',
     quality: 'high',
     phase: 1,
-    factory: plannedConverter('pdf.to-image', 1),
+  }, async (files, options, progress) => {
+    const { pdfToImages } = await import('./pdf-engine');
+    const results: Blob[] = [];
+    for (const [index, file] of files.entries()) {
+      const pages = await pdfToImages(file, {
+        ...options, format: options.outputFormat as 'jpg' | 'png' | 'webp',
+      }, (value) => progress(Math.round((index * 100 + value) / files.length)));
+      results.push(...pages.map(({ name, blob }) => new File([blob], name, { type: blob.type })));
+    }
+    return results;
   });
-  registry.register({
+  registerEngine(registry, {
     id: 'image.to-pdf',
     from: ['jpg', 'png', 'webp'],
     to: ['pdf'],
     engine: 'local',
     quality: 'lossless',
     phase: 1,
-    factory: plannedConverter('image.to-pdf', 1),
+  }, async (files) => {
+    const { imagesToPdf } = await import('./pdf-engine');
+    return [await imagesToPdf(files)];
   });
-  registry.register({
+  registerEngine(registry, {
     id: 'image.heic-to-raster',
     from: ['heic'],
     to: ['jpg', 'png', 'webp'],
     engine: 'local',
     quality: 'high',
     phase: 1,
-    factory: plannedConverter('image.heic-to-raster', 1),
-  });
-  registry.register({
+  }, convertImages);
+  registerEngine(registry, {
     id: 'image.convert',
-    from: ['jpg', 'png', 'webp', 'avif', 'gif', 'bmp', 'tiff', 'svg'],
-    to: ['jpg', 'png', 'webp', 'avif', 'ico'],
+    from: ['jpg', 'png', 'webp', 'avif', 'gif', 'bmp', 'svg'],
+    to: ['jpg', 'png', 'webp', 'avif'],
     engine: 'local',
     quality: 'high',
     phase: 1,
-    factory: plannedConverter('image.convert', 1),
-  });
-
-  // Phase 2 — Video & Audio
-  registry.register({
-    id: 'media.webcodecs',
-    from: ['mp4', 'webm', 'mov', 'mkv'],
-    to: ['mp4', 'webm', 'gif', 'mp3', 'wav', 'ogg'],
-    engine: 'local',
-    quality: 'high',
-    phase: 2,
-    factory: plannedConverter('media.webcodecs', 2),
-  });
-
-  // Phase 3 — Office, Ebook & Documents
-  registry.register({
-    id: 'doc.pandoc',
-    from: ['docx', 'md', 'txt', 'epub'],
-    to: ['docx', 'md', 'txt', 'epub'],
-    engine: 'local',
-    quality: 'high',
-    wasmBytesHint: 30_000_000,
-    phase: 3,
-    factory: plannedConverter('doc.pandoc', 3),
-  });
-  registry.register({
-    id: 'office.to-pdf-experimental',
-    from: ['docx', 'xlsx', 'pptx'],
-    to: ['pdf'],
-    engine: 'local',
-    quality: 'experimental',
-    wasmBytesHint: 60_000_000,
-    phase: 3,
-    factory: plannedConverter('office.to-pdf-experimental', 3),
-  });
+  }, convertImages);
 
   return registry;
 }

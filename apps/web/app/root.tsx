@@ -7,12 +7,21 @@ import {
   Meta,
   Outlet,
   Scripts,
+  useLocation,
   ScrollRestoration,
   isRouteErrorResponse,
 } from 'react-router';
+import { APP_ENV } from './lib/env';
 import './app.css';
 
 export function Layout({ children }: { children: React.ReactNode }) {
+  const { pathname } = useLocation();
+  const lang = pathname.split('/')[1] === 'id' ? 'id' : 'en';
+  const suffix = pathname.replace(/^\/(en|id)\b/, '').replace(/\/$/, '');
+  // Offline SPA fallback HTML is shared by both locales.
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
   useEffect(() => {
     if ('serviceWorker' in navigator && import.meta.env.PROD) {
       navigator.serviceWorker.register('/sw.js').catch(() => {
@@ -22,7 +31,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <html lang="en">
+    <html lang={lang}>
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -30,6 +39,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <link rel="icon" type="image/svg+xml" href="/icon.svg" />
         <link rel="manifest" href="/manifest.webmanifest" />
         <script src="/theme-init.js" />
+        <link rel="canonical" href={APP_ENV.siteUrl + '/' + lang + suffix} />
+        {['en', 'id', 'x-default'].map((code) => (
+          <link key={code} rel="alternate" hrefLang={code}
+            href={APP_ENV.siteUrl + '/' + (code === 'x-default' ? 'en' : code) + suffix} />
+        ))}
         <Meta />
         <Links />
       </head>

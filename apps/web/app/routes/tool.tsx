@@ -18,28 +18,21 @@ import {
   RotateCw,
   Trash2,
 } from 'lucide-react';
-import { assessDeviceMemory, detectFormat } from '@convertkan/core';
+import { prepareFiles, useWorkspaceStore } from '../lib/store';
 import {
   addPageNumbersToPdf,
   compressPdf,
   convertAndCompressImage,
-  createZipBlob,
-  csvToJson,
+  runLocal,
   extractPdfText,
-  extractZipBlob,
-  imagesToPdf,
-  jsonToCsv,
   mergePdfs,
   organizePdfPages,
-  pdfHasDigitalSignature,
-  pdfToImages,
+  createDefaultRegistry,
   protectPdf,
   renderPdfThumbnails,
   rotatePdf,
   splitPdf,
-  srtToVtt,
   unlockPdf,
-  vttToSrt,
   watermarkPdf,
   type ImageCodecMode,
   type PageNumberOptions,
@@ -56,7 +49,8 @@ import {
   ProgressBar,
 } from '@convertkan/ui';
 import { isSupportedLang, type SupportedLang } from '../lib/i18n';
-import { useWorkspaceStore } from '../lib/store';
+
+const registry = createDefaultRegistry();
 
 type ToolKind =
   | 'image'
@@ -120,12 +114,16 @@ function resolveToolKind(pathname: string, presetOutput?: string): ToolKind {
 }
 
 export function meta({ params }: { params: Record<string, string | undefined> }) {
-  const label = params.pair || params.slug || params.tool || 'tool';
+  const lang = params.lang === 'id' ? 'id' : 'en';
+  const slug = params.pair || params.slug || params.tool || 'tool';
+  const label = getPresetById(slug)?.label[lang] ?? slug.replaceAll('-', ' ');
   return [
     { title: `${label} — Convertkan` },
     {
       name: 'description',
-      content: `Process ${label} locally in your browser with Convertkan. Zero uploads, no accounts.`,
+      content: lang === 'id'
+        ? `Proses ${label} langsung di browser dengan Convertkan, tanpa unggah file atau membuat akun.`
+        : `Process ${label} locally in your browser with Convertkan. Zero uploads, no accounts.`,
     },
   ];
 }
@@ -146,11 +144,18 @@ export default function ToolPage() {
   const { files, addFiles, removeFile, clearFiles } = useWorkspaceStore();
 
   // Shared execution state
+  const [preparing, setPreparing] = useState(0);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [outputs, setOutputs] = useState<OutputItem[]>([]);
-  const [signedWarning, setSignedWarning] = useState(false);
+  const [signatureScan, setSignatureScan] = useState<{
+    files: typeof files;
+    signed: boolean;
+  }>();
+  const scanRequired = toolKind.startsWith('pdf') && files.some((item) => item.detected.id === 'pdf');
+  const scanning = scanRequired && signatureScan?.files !== files;
+  const signedWarning = scanRequired && !scanning && signatureScan?.signed;
 
   // Image options
   const [selectedPresetId, setSelectedPresetId] = useState<string>(
@@ -266,28 +271,21 @@ export default function ToolPage() {
 
   // Check for digital signatures / e-Meterai on PDFs
   useEffect(() => {
-    let active = true;
-    const check = async () => {
-      if (!toolKind.startsWith('pdf')) {
-        setSignedWarning(false);
-        return;
-      }
-      for (const item of files) {
-        if (item.detected.id === 'pdf') {
-          const bytes = new Uint8Array(await item.file.slice(0, 512 * 1024).arrayBuffer());
-          if (pdfHasDigitalSignature(bytes)) {
-            if (active) setSignedWarning(true);
-            return;
-          }
-        }
-      }
-      if (active) setSignedWarning(false);
+    if (!scanRequired) return;
+    const worker = new Worker(new URL('../lib/signature.worker.ts', import.meta.url), { type: 'module' });
+    const finish = (signed: boolean) => {
+      setSignatureScan({ files, signed });
+      worker.terminate();
     };
-    void check();
-    return () => {
-      active = false;
+    const failed = () => {
+      setError(lang === 'id' ? 'Gagal memeriksa tanda tangan PDF.' : 'Could not check PDF signatures.');
+      finish(false);
     };
-  }, [files, toolKind]);
+    worker.onmessage = ({ data }: MessageEvent<boolean | null>) => data === null ? failed() : finish(data);
+    worker.onerror = failed;
+    worker.postMessage(files.filter((item) => item.detected.id === 'pdf').map((item) => item.file));
+    return () => worker.terminate();
+  }, [files, scanRequired, lang]);
 
   const handleApplyPreset = (presetId: string) => {
     setSelectedPresetId(presetId);
@@ -307,19 +305,16 @@ export default function ToolPage() {
   const handleFilesSelected = useCallback(
     async (selected: File[]) => {
       setError(null);
-      const processed = await Promise.all(
-        selected.map(async (file) => ({
-          id: `${file.name}-${file.size}-${crypto.randomUUID()}`,
-          file,
-          detected: await detectFormat(file),
-          memory: assessDeviceMemory(file.size, 3),
-        })),
-      );
-      addFiles(processed);
-
-      if ((toolKind === 'json-csv' || toolKind === 'srt-vtt') && selected[0]) {
-        const text = await selected[0].text();
-        setTextInput(text);
+      setPreparing((count) => count + 1);
+      try {
+        addFiles(await prepareFiles(selected));
+        if ((toolKind === 'json-csv' || toolKind === 'srt-vtt') && selected[0]) {
+          setTextInput(await selected[0].text());
+        }
+      } catch (error) {
+        setError(String(error));
+      } finally {
+        setPreparing((count) => count - 1);
       }
     },
     [addFiles, toolKind],
@@ -354,13 +349,13 @@ export default function ToolPage() {
 
     try {
       if (toolKind === 'json-csv') {
-        const result = dataDirection === 'forward' ? jsonToCsv(textInput) : csvToJson(textInput);
+        const result = await runLocal((api) => dataDirection === 'forward' ? api.jsonToCsv(textInput) : api.csvToJson(textInput));
         setTextOutput(result);
         setProgress(100);
         return;
       }
       if (toolKind === 'srt-vtt') {
-        const result = dataDirection === 'forward' ? srtToVtt(textInput) : vttToSrt(textInput);
+        const result = await runLocal((api) => dataDirection === 'forward' ? api.srtToVtt(textInput) : api.vttToSrt(textInput));
         setTextOutput(result);
         setProgress(100);
         return;
@@ -575,13 +570,20 @@ export default function ToolPage() {
       }
 
       if (toolKind === 'pdf-to-image') {
-        const imgs = await pdfToImages(files[0]!.file, { format: pdfImageFormat }, setProgress);
-        replaceOutputs(imgs.map((img) => ({ name: img.name, blob: img.blob, url: URL.createObjectURL(img.blob) })));
+        const converter = await registry.load('pdf.to-image');
+        const pages = await converter.run([files[0]!.file], { outputFormat: pdfImageFormat }, setProgress);
+        replaceOutputs(pages.map((blob, index) => ({
+          name: blob instanceof File ? blob.name : `page-${index + 1}.${pdfImageFormat}`,
+          blob,
+          url: URL.createObjectURL(blob),
+        })));
         return;
       }
 
       if (toolKind === 'image-to-pdf') {
-        const blob = await imagesToPdf(files.map((f) => f.file));
+        const converter = await registry.load('image.to-pdf');
+        const [blob] = await converter.run(files.map((f) => f.file), {}, setProgress);
+        if (!blob) throw new Error('PDF output is missing.');
         replaceOutputs([{ name: 'images.pdf', blob, url: URL.createObjectURL(blob) }]);
         setProgress(100);
         return;
@@ -590,18 +592,12 @@ export default function ToolPage() {
       if (toolKind === 'zip') {
         const isSingleZip = files.length === 1 && files[0]!.detected.id === 'zip';
         if (isSingleZip) {
-          const extracted = await extractZipBlob(files[0]!.file);
+          const extracted = await runLocal((api) => api.extractZipBlob(files[0]!.file));
           replaceOutputs(
             extracted.map((e) => ({ name: e.name, blob: e.blob, url: URL.createObjectURL(e.blob) })),
           );
         } else {
-          const entries = await Promise.all(
-            files.map(async (f) => ({
-              name: f.file.name,
-              bytes: new Uint8Array(await f.file.arrayBuffer()),
-            })),
-          );
-          const blob = await createZipBlob(entries, setProgress);
+          const blob = await runLocal((api) => api.zip(files.map((f) => f.file)));
           replaceOutputs([{ name: 'archive.zip', blob, url: URL.createObjectURL(blob) }]);
         }
         setProgress(100);
@@ -614,13 +610,9 @@ export default function ToolPage() {
   };
 
   const handleDownloadAllZip = async () => {
-    const entries = await Promise.all(
-      outputs.map(async (item) => ({
-        name: item.name,
-        bytes: new Uint8Array(await item.blob.arrayBuffer()),
-      })),
+    const blob = await runLocal((api) =>
+      api.zip(outputs.map((item) => new File([item.blob], item.name))),
     );
-    const blob = await createZipBlob(entries);
     const url = URL.createObjectURL(blob);
     triggerDownload(url, 'convertkan-results.zip');
     setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -696,6 +688,7 @@ export default function ToolPage() {
                 </Button>
               </div>
               <textarea
+                aria-label={lang === 'id' ? 'Teks masukan' : 'Input text'}
                 value={textInput}
                 onChange={(e) => setTextInput(e.target.value)}
                 rows={8}
@@ -946,7 +939,7 @@ export default function ToolPage() {
                   {lang === 'id' ? 'Hasil Siap Unduh' : 'Ready to Download'} ({outputs.length})
                 </h2>
                 {outputs.length > 1 ? (
-                  <Button variant="primary" size="sm" onClick={() => void handleDownloadAllZip()}>
+                  <Button variant="primary" size="sm" onClick={() => void handleDownloadAllZip().catch((error) => setError(String(error)))}>
                     <Archive className="size-3.5" aria-hidden="true" />
                     {lang === 'id' ? 'Unduh Semua (.ZIP)' : 'Download All (.ZIP)'}
                   </Button>
@@ -1368,8 +1361,10 @@ export default function ToolPage() {
 
             {activePresetFromRoute ? (
               <p className="rounded-lg border border-border-subtle bg-subtle p-3 text-xs text-secondary">
-                {activePresetFromRoute.description[lang]} · Verified:{' '}
-                <span className="font-mono">{activePresetFromRoute.verifiedAt}</span>
+                {activePresetFromRoute.description[lang]}{' '}
+                <a href={activePresetFromRoute.sourceUrl} target="_blank" rel="noreferrer" className="underline">
+                  {lang === 'id' ? 'Periksa ketentuan terbaru' : 'Check current requirements'}
+                </a>
               </p>
             ) : null}
 
@@ -1384,7 +1379,7 @@ export default function ToolPage() {
               variant="primary"
               size="lg"
               className="w-full"
-              disabled={busy}
+              disabled={busy || preparing > 0 || scanning || (!isTextTool && files.length === 0)}
               onClick={() => void handleRun()}
             >
               <Play className="size-4" aria-hidden="true" />

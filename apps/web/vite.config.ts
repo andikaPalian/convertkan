@@ -7,7 +7,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
 
 function resolveCommitSha(): string {
-  const fromEnv = process.env.CF_PAGES_COMMIT_SHA;
+  const fromEnv = process.env.CF_PAGES_COMMIT_SHA || process.env.WORKERS_CI_COMMIT_SHA || process.env.GITHUB_SHA;
   if (fromEnv) return fromEnv.slice(0, 7);
   try {
     return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] })
@@ -19,6 +19,7 @@ function resolveCommitSha(): string {
 }
 
 export default defineConfig({
+  worker: { format: 'es' },
   plugins: [tailwindcss(), reactRouter()],
   define: {
     __COMMIT_SHA__: JSON.stringify(resolveCommitSha()),

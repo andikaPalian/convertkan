@@ -28,16 +28,6 @@ export interface PageNumberOptions {
   fontSize?: number;
 }
 
-export function pdfHasDigitalSignature(bytes: Uint8Array): boolean {
-  const sample = new TextDecoder('latin1').decode(bytes);
-  const hasByteRange = sample.includes('/ByteRange');
-  const hasSigMarker =
-    sample.includes('/SubFilter') ||
-    sample.includes('/adbe.pkcs7') ||
-    sample.includes('/ETSI.CAdES');
-  return hasByteRange && hasSigMarker;
-}
-
 export function parsePageRange(expr: string, pageCount: number): number[] {
   const trimmed = expr.trim().toLowerCase();
   if (!trimmed || trimmed === 'all') {

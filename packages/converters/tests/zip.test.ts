@@ -18,6 +18,17 @@ describe('createZipBlob', () => {
 });
 
 describe('createDefaultRegistry', () => {
+  it('loads only implemented converters and rejects invalid raster output', async () => {
+    const registry = createDefaultRegistry();
+    for (const entry of registry.getAll()) {
+      expect((await registry.load(entry.id)).id).toBe(entry.id);
+    }
+    expect(findConversionRoute(registry, 'mp4', 'wav')).toBeNull();
+    const image = await registry.load('image.convert');
+    await expect(image.run([new File([], 'a.png')], { outputFormat: 'ico' }, () => {}))
+      .rejects.toThrow('Unsupported output format');
+  });
+
   it('routes HEIC -> PDF automatically through raster -> PDF', () => {
     const registry = createDefaultRegistry();
     const route = findConversionRoute(registry, 'heic', 'pdf');

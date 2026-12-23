@@ -4,7 +4,7 @@
 declare const __COMMIT_SHA__: string;
 
 export const APP_ENV = {
-  siteUrl: (import.meta.env.VITE_SITE_URL as string | undefined) || 'https://convertkan.com',
+  siteUrl: ((import.meta.env.VITE_SITE_URL as string | undefined) || 'https://convertkan.com').replace(/\/+$/, ''),
   wasmCdnUrl:
     (import.meta.env.VITE_WASM_CDN_URL as string | undefined) || 'https://assets.convertkan.com',
   repoUrl:

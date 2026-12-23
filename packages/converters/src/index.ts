@@ -9,7 +9,7 @@ export {
   type ExtractZipLimits,
   type ExtractedZipEntry,
 } from './archive-zip';
-export { createManagedWorker, type ManagedWorker } from './worker-host';
+export { runLocal, createManagedWorker, type ManagedWorker } from './worker-host';
 export {
   convertAndCompressImage,
   type ImageCodecMode,
@@ -34,7 +34,6 @@ export {
   mergePdfs,
   organizePdfPages,
   parsePageRange,
-  pdfHasDigitalSignature,
   pdfToImages,
   renderPdfThumbnails,
   rotatePdf,
@@ -44,6 +43,7 @@ export {
   type PagePlanItem,
   type PdfThumbnailItem,
 } from './pdf-engine';
+export { pdfHasDigitalSignature, scanPdfSignature } from './pdf-signature';
 export { protectPdf, unlockPdf, type QpdfLoadOptions } from './pdf-qpdf';
 export {
   compressPdfWithGhostscript,

@@ -38,8 +38,8 @@ jobs:
       - name: Check Cloudflare Pages 25 MiB asset limit
         run: pnpm check:size
 
-      - name: Install Playwright Chromium
-        run: pnpm --filter @convertkan/web exec playwright install --with-deps chromium
+      - name: Install Playwright browsers
+        run: pnpm --filter @convertkan/web exec playwright install --with-deps chromium firefox webkit
 
       - name: Run Playwright E2E (CSP + zero-upload)
-        run: pnpm --filter @convertkan/web exec playwright test --project=chromium
+        run: pnpm --filter @convertkan/web exec playwright test

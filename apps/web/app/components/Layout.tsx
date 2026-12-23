@@ -67,14 +67,14 @@ export function Layout({ lang, children }: LayoutProps) {
             <Link
               to={switchedPath || `/${otherLang}`}
               className="inline-flex min-h-9 items-center rounded-lg border-[1.5px] border-ink bg-surface px-2.5 py-1 font-mono text-xs font-semibold text-primary hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-              aria-label={`Switch language to ${otherLang.toUpperCase()}`}
+              aria-label={lang === 'en' ? 'EN | ID — Switch to Indonesian' : 'ID | EN — Ganti ke bahasa Inggris'}
             >
               {lang.toUpperCase()} | {otherLang.toUpperCase()}
             </Link>
             <button
               type="button"
               onClick={toggleTheme}
-              aria-label="Toggle color theme"
+              aria-label={lang === 'en' ? 'Toggle color theme' : 'Ubah tema warna'}
               className="inline-flex size-9 items-center justify-center rounded-lg border-[1.5px] border-ink bg-surface text-primary hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
             >
               {isDark ? <Sun className="size-4" aria-hidden="true" /> : <Moon className="size-4" aria-hidden="true" />}

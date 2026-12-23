@@ -2,10 +2,15 @@
 // Copyright (C) 2026 Andika Palian
 
 import { useTranslation } from 'react-i18next';
+import { getI18nInstance } from '../lib/i18n';
 import { Badge } from '@convertkan/ui';
 
-export function meta() {
-  return [{ title: 'Privacy & Zero-Upload Guarantee — Convertkan' }];
+export function meta({ params }: { params: { lang?: string } }) {
+  const { t } = getI18nInstance(params.lang === 'id' ? 'id' : 'en');
+  return [
+    { title: t('privacy.title') + ' — Convertkan' },
+    { name: 'description', content: t('privacy.lead') },
+  ];
 }
 
 export default function PrivacyPage() {

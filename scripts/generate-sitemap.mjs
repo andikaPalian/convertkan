@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Andika Palian
 
-import { existsSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readFileSync, existsSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
 const clientDir = resolve(process.cwd(), 'build', 'client');
-const siteUrl = (process.env.VITE_SITE_URL || 'https://convertkan.com').replace(/\/+$/, '');
 
 if (!existsSync(clientDir)) {
   console.error(`Build output directory not found: ${clientDir}`);
@@ -28,7 +28,32 @@ function collectHtmlRoutes(dir, out = []) {
   return out;
 }
 
-const routes = collectHtmlRoutes(clientDir).sort();
+const routes = collectHtmlRoutes(clientDir).filter((route) => route !== '/').sort();
+// Read the built origin so Vite's .env and CI overrides also apply to static files.
+const home = readFileSync(join(clientDir, 'en', 'index.html'), 'utf8');
+const canonical = home.match(/<link rel="canonical" href="([^"]+)"/)?.[1];
+if (!canonical) throw new Error('Missing canonical URL on the English home page.');
+const siteUrl = new URL(canonical).origin;
+const robots = join(clientDir, 'robots.txt');
+writeFileSync(robots, readFileSync(robots, 'utf8').replace(/^Sitemap: .*$/m, 'Sitemap: ' + siteUrl + '/sitemap.xml'));
+
+// Precache prerendered route entry points. Large engines stay lazy until first use.
+const assets = new Set(readdirSync(join(clientDir, 'assets'))
+  .filter((name) => /^(local|signature)\.worker-.*\.js$/.test(name))
+  .map((name) => '/assets/' + name));
+const hash = createHash('sha256');
+for (const route of routes) {
+  const html = readFileSync(join(clientDir, route, 'index.html'), 'utf8');
+  hash.update(html);
+  for (const match of html.matchAll(/["'](\/assets\/[^"' ]+\.(?:css|js|woff2))["']/g)) {
+    assets.add(match[1]);
+  }
+}
+const worker = join(clientDir, 'sw.js');
+const source = readFileSync(worker, 'utf8');
+writeFileSync(worker, source
+  .replace('__BUILD_ID__', hash.update(source).digest('hex').slice(0, 16))
+  .replace('/* generated assets */', '...' + JSON.stringify([...assets])));
 const lastmod = new Date().toISOString().slice(0, 10);
 
 const xml = [

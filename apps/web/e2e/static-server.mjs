@@ -57,6 +57,10 @@ function parseGlobalHeaders() {
 const globalHeaders = parseGlobalHeaders();
 
 const server = createServer((req, res) => {
+  if (!['GET', 'HEAD'].includes(req.method)) {
+    res.writeHead(405).end();
+    return;
+  }
   const urlPath = (req.url || '/').split('?')[0];
   let filePath = join(ROOT, urlPath === '/' ? 'index.html' : urlPath);
 

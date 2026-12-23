@@ -17,7 +17,7 @@
     "maxBytes": 2097152,
     "stripMetadata": true,
     "verifiedAt": "2026-12-23",
-    "sourceUrl": "https://help.instagram.com/"
+    "sourceUrl": "https://help.instagram.com/1631821640426723/"
   },
   {
     "id": "youtube-thumbnail",
@@ -27,8 +27,8 @@
       "id": "Thumbnail YouTube"
     },
     "description": {
-      "en": "1280×720 JPG strictly under YouTube's 2 MB limit.",
-      "id": "1280×720 JPG di bawah batas maksimal 2 MB YouTube."
+      "en": "1280×720 JPG targeting the 2 MB mobile upload limit.",
+      "id": "JPG 1280×720 dengan target 2 MB untuk unggahan dari HP."
     },
     "outputFormat": "jpg",
     "width": 1280,

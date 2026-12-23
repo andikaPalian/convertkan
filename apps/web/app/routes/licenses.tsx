@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Andika Palian
 
 import { useTranslation } from 'react-i18next';
+import { getI18nInstance } from '../lib/i18n';
 import { Badge } from '@convertkan/ui';
 
 const ENGINES = [
@@ -20,8 +21,12 @@ const ENGINES = [
   { name: 'ffmpeg.wasm (planned)', purpose: 'Fallback media transcoding (Phase 2)', license: 'GPL-3.0 / LGPL' },
 ];
 
-export function meta() {
-  return [{ title: 'Open Source Licenses — Convertkan' }];
+export function meta({ params }: { params: { lang?: string } }) {
+  const { t } = getI18nInstance(params.lang === 'id' ? 'id' : 'en');
+  return [
+    { title: t('licenses.title') + ' — Convertkan' },
+    { name: 'description', content: t('licenses.lead') },
+  ];
 }
 
 export default function LicensesPage() {

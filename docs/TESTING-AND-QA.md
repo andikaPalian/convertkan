@@ -52,6 +52,20 @@ Gunakan file sintetis atau bebas hak cipta (CC0/buatan sendiri) dengan ukuran se
 - [ ] Batch 30 gambar + unduh ZIP berjalan lancar di desktop dan HP.
 - [ ] Test Playwright zero-upload dan offline lulus di Chromium, Firefox, dan WebKit.
 
+### Fase 1C — Verifikasi sebelum publikasi
+
+Jalankan `pnpm build` lalu `pnpm test:e2e`. Playwright memakai hasil build dengan CSP dari `_headers`. Skenario otomatis mencakup Chromium, Firefox, dan WebKit. Pengujian Share Target mensimulasikan pengiriman formulir multipart saat offline setelah service worker aktif.
+
+Untuk verifikasi perangkat fisik, gunakan file contoh tanpa data pribadi.
+
+- [ ] Instal PWA di Android. Bagikan dua file dari aplikasi Files lewat menu Bagikan, termasuk setelah memperbarui PWA dari versi lama. Pastikan keduanya masuk antrean dan tidak muncul lagi setelah halaman dimuat ulang.
+- [ ] Ulangi saat online sambil memantau jaringan dan log origin. Pastikan tidak ada isi file yang mencapai server melalui `/share-local` atau `/en`. Uji juga kondisi service worker yang sudah dihentikan.
+- [ ] Di Android dan Safari iOS, konversi gambar sekali saat online, aktifkan mode pesawat, lalu ulangi dengan 30 gambar dan buka ZIP hasil unduhan. Codec yang belum pernah dimuat memerlukan koneksi awal.
+- [ ] Uji urutan fokus, pengumuman status dan peringatan PDF dengan pembaca layar. Penanda tanda tangan pada PDF hanya memicu peringatan. Aplikasi tidak memvalidasi sertifikat.
+- [ ] Setelah deploy, cocokkan domain pada sitemap, robots.txt, canonical dan hreflang, lalu cocokkan tautan kode sumber dengan commit yang benar-benar dipublikasikan.
+
+Ukuran preset merupakan target pemrosesan. Periksa ketentuan tiap formasi di [panduan SSCASN](https://sscasn.bkn.go.id/assets/dokumen/buku_panduan_pendaftaran_sscasn_v1_1.pdf), terutama untuk berkas yang batasnya berbeda antarinstansi. Untuk perpanjangan paspor AS secara online, ikuti [petunjuk foto asli](https://travel.state.gov/en/passports/renew-replace/online/upload-digital-photo.html). Target foto produk Shopee mengikuti [anjuran rasio persegi](https://iklan.shopee.co.id/learn/faq/573/5). Batas byte preset foto produk merupakan pilihan pengoptimalan Convertkan.
+
 ### Fase 2 — Video & Audio
 - [ ] Video `100 MB` selesai dikompres tanpa *crash* tab pada laptop RAM `8 GB`.
 - [ ] *Fallback* otomatis ke `ffmpeg.wasm` berjalan saat browser tidak mendukung WebCodecs.
