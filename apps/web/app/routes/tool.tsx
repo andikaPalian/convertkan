@@ -41,6 +41,7 @@ import {
   unlockPdf,
   vttToSrt,
   watermarkPdf,
+  type ImageCodecMode,
   type PageNumberOptions,
   type PdfThumbnailItem,
   type RasterOutputFormat,
@@ -162,6 +163,7 @@ export default function ToolPage() {
         ? 'webp'
         : 'jpg',
   );
+  const [imgCodec, setImgCodec] = useState<ImageCodecMode>('pro');
   const [useTargetSize, setUseTargetSize] = useState<boolean>(
     Boolean(activePresetFromRoute?.maxBytes || slug.includes('compress') || slug.includes('200kb')),
   );
@@ -189,7 +191,7 @@ export default function ToolPage() {
   const [pdfCompressMode, setPdfCompressMode] = useState<'vector' | 'balanced' | 'strong'>(
     slug.includes('200kb') || activePresetFromRoute?.maxBytes ? 'strong' : 'vector',
   );
-  const [pdfImageFormat, setPdfImageFormat] = useState<RasterOutputFormat>('jpg');
+  const [pdfImageFormat, setPdfImageFormat] = useState<Exclude<RasterOutputFormat, 'avif'>>('jpg');
   const [thumbnails, setThumbnails] = useState<Array<PdfThumbnailItem & { rotationDelta: 0 | 90 | 180 | 270 }>>([]);
   const [loadingThumbs, setLoadingThumbs] = useState(false);
   const [pageNumberPos, setPageNumberPos] = useState<PageNumberOptions['position']>('bottom-center');
@@ -374,6 +376,7 @@ export default function ToolPage() {
           const item = files[i]!;
           const result = await convertAndCompressImage(item.file, {
             outputFormat: imgFormat,
+            codec: imgCodec,
             quality: useTargetSize ? undefined : manualQuality / 100,
             targetBytes: useTargetSize ? targetKb * 1024 : undefined,
             maxWidth: maxWidth ? Number(maxWidth) : undefined,
@@ -395,7 +398,9 @@ export default function ToolPage() {
             name: `${base}.${imgFormat}`,
             blob: result.blob,
             url: URL.createObjectURL(result.blob),
-            beforeUrl: URL.createObjectURL(item.file),
+            beforeUrl: result.beforePreviewBlob
+              ? URL.createObjectURL(result.beforePreviewBlob)
+              : URL.createObjectURL(item.file),
             originalBytes: result.originalBytes,
             metTarget: result.metTarget,
             validationIssues: validation?.issues,
@@ -647,10 +652,10 @@ export default function ToolPage() {
       </div>
 
       {slug.includes('heic') ? (
-        <AlertBanner tone="warn" className="mb-5">
+        <AlertBanner tone="info" className="mb-5">
           {lang === 'id'
-            ? 'Catatan: Dekode HEIC memakai dukungan native browser (lancar di Safari/macOS/iOS). Modul libheif-js untuk Chrome/Firefox dijadwalkan di pembaruan berikutnya.'
-            : 'Note: HEIC decoding currently uses native browser support (works best on Safari/macOS/iOS). Bundled libheif-js fallback for Chrome/Firefox is coming next.'}
+            ? 'Dekode HEIC/HEIF berjalan 100% lokal di semua browser modern memakai libheif-js WASM (dimuat hanya saat dibutuhkan).'
+            : 'HEIC/HEIF decoding runs 100% locally in all modern browsers via lazy-loaded libheif-js WASM.'}
         </AlertBanner>
       ) : null}
 
@@ -746,7 +751,7 @@ export default function ToolPage() {
                     ? 'PDF'
                     : toolKind === 'zip'
                       ? 'ZIP (extract) or any files (create ZIP)'
-                      : 'JPG · PNG · WebP · SVG · GIF · BMP'
+                      : 'JPG · PNG · WebP · AVIF · HEIC · SVG · GIF · BMP'
                 }
                 onFilesSelected={(selected) => {
                   void handleFilesSelected(selected);
@@ -1051,7 +1056,30 @@ export default function ToolPage() {
                   >
                     <option value="jpg">JPG (EXIF stripped)</option>
                     <option value="webp">WebP (EXIF stripped)</option>
+                    <option value="avif">AVIF (Smallest modern format)</option>
                     <option value="png">PNG (Lossless)</option>
+                  </select>
+                </label>
+
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-secondary">
+                    {lang === 'id' ? 'Mesin Kompresi' : 'Compression Engine'}
+                  </span>
+                  <select
+                    value={imgCodec}
+                    onChange={(e) => setImgCodec(e.target.value as ImageCodecMode)}
+                    className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
+                  >
+                    <option value="pro">
+                      {lang === 'id'
+                        ? 'Pro — MozJPEG / OxiPNG / AVIF (WASM)'
+                        : 'Pro — MozJPEG / OxiPNG / AVIF (WASM)'}
+                    </option>
+                    <option value="fast">
+                      {lang === 'id'
+                        ? 'Cepat — Canvas Bawaan Browser'
+                        : 'Fast — Native Browser Canvas'}
+                    </option>
                   </select>
                 </label>
 
@@ -1326,7 +1354,9 @@ export default function ToolPage() {
                 <span className="text-xs font-semibold text-secondary">Image format</span>
                 <select
                   value={pdfImageFormat}
-                  onChange={(e) => setPdfImageFormat(e.target.value as RasterOutputFormat)}
+                  onChange={(e) =>
+                    setPdfImageFormat(e.target.value as Exclude<RasterOutputFormat, 'avif'>)
+                  }
                   className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
                 >
                   <option value="jpg">JPG</option>

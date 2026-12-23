@@ -28,4 +28,7 @@ export default defineConfig({
       '~': new URL('./app', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'),
     },
   },
+  optimizeDeps: {
+    exclude: ['@jsquash/avif', '@jsquash/jpeg', '@jsquash/oxipng', 'libheif-js'],
+  },
 });

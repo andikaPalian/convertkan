@@ -17,8 +17,10 @@ Convertkan bundles and loads open-source libraries and WebAssembly modules to pr
 | `@jspawn/ghostscript-wasm` | High-efficiency vector PDF compression (active, 16.2 MB lazy WASM) | AGPL-3.0 |
 | `MuPDF WASM` (planned) | PDF/EPUB rendering & structured text extraction | AGPL-3.0 |
 | `@neslinesli93/qpdf-wasm` | PDF AES-256 encryption & password management (active, 1.3 MB lazy WASM) | ISC / Apache-2.0 |
-| `jSquash` / `magick-wasm` | Image conversion & compression | Apache-2.0 |
-| `libheif-js` | HEIC/HEIF decoding | LGPL-3.0 |
+| `@jsquash/jpeg` | MozJPEG single-thread WASM encoder (active, ~0.25 MB lazy WASM) | Apache-2.0 |
+| `@jsquash/oxipng` | OxiPNG single-thread lossless PNG optimizer (active, ~0.16 MB lazy WASM) | Apache-2.0 |
+| `@jsquash/avif` | AVIF single-thread WASM encoder/decoder (active, ~3.5 MB enc / ~1.2 MB dec lazy WASM) | Apache-2.0 |
+| `libheif-js` | HEIC/HEIF cross-browser decoding (active, ~2.0 MB lazy ESM WASM bundle) | LGPL-3.0 |
 | `Mediabunny` | Hardware-accelerated video/audio via WebCodecs | MPL-2.0 |
 | `ffmpeg.wasm` | Fallback video/audio transcoding | GPL-3.0 / LGPL |
 | `SheetJS CE` / `mammoth` / `docx` / `Pandoc WASM` | Office & document conversion | Apache-2.0 / BSD-2 / MIT / GPL-2.0-or-later |

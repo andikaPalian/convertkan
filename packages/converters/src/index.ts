@@ -12,10 +12,20 @@ export {
 export { createManagedWorker, type ManagedWorker } from './worker-host';
 export {
   convertAndCompressImage,
+  type ImageCodecMode,
   type ImageProcessOptions,
   type ImageProcessResult,
   type RasterOutputFormat,
 } from './image-engine';
+export {
+  decodeAvifToRgba,
+  encodeAvif,
+  encodeMozJpeg,
+  optimizePngOxiPng,
+  type CodecInitOptions,
+  type RgbaImageInput,
+} from './image-codecs';
+export { decodeHeicToRgba, isHeicBytes } from './image-heic';
 export {
   addPageNumbersToPdf,
   compressPdf,

@@ -368,7 +368,7 @@ export async function extractPdfText(
 
 export async function pdfToImages(
   file: Blob & { name?: string },
-  options: { format: RasterOutputFormat; scale?: number; quality?: number },
+  options: { format: Exclude<RasterOutputFormat, 'avif'>; scale?: number; quality?: number },
   onProgress?: (progress: number) => void,
 ): Promise<Array<{ name: string; blob: Blob }>> {
   const pdfjsLib = await loadPdfJs();
