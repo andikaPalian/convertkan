@@ -20,12 +20,16 @@ import {
 } from 'lucide-react';
 import { prepareFiles, useWorkspaceStore } from '../lib/store';
 import {
+  MediaError,
   addPageNumbersToPdf,
   compressPdf,
   convertAndCompressImage,
   convertMedia,
+  convertMediaWithFfmpeg,
   getMediaCapabilities,
   inspectMedia,
+  isFfmpegWasmCached,
+  requiresFfmpegEngine,
   runLocal,
   extractPdfText,
   mergePdfs,
@@ -37,6 +41,7 @@ import {
   splitPdf,
   unlockPdf,
   watermarkPdf,
+  type FfmpegStage,
   type ImageCodecMode,
   type MediaCapabilities,
   type MediaMetadata,
@@ -45,6 +50,7 @@ import {
   type PdfThumbnailItem,
   type RasterOutputFormat,
 } from '@convertkan/converters';
+import { APP_ENV } from '../lib/env';
 import {
   MediaInputPreview,
   MediaSettingsPanel,
@@ -195,6 +201,9 @@ export default function ToolPage() {
   const [mediaSettings, setMediaSettings] = useState<MediaSettingsState>(() =>
     defaultMediaSettings(isMediaTool ? toolKind : 'video-convert', activePresetFromRoute),
   );
+  const [ffmpegCached, setFfmpegCached] = useState(false);
+  const [ffmpegStage, setFfmpegStage] = useState<FfmpegStage | null>(null);
+  const [forceFfmpegFallback, setForceFfmpegFallback] = useState(false);
   const [signatureScan, setSignatureScan] = useState<{
     files: typeof files;
     signed: boolean;
@@ -284,6 +293,8 @@ export default function ToolPage() {
     if (isMediaToolKind(toolKind)) {
       setMediaSettings(defaultMediaSettings(toolKind, activePresetFromRoute));
       setSelectedPresetId(activePresetFromRoute?.id ?? '');
+      setForceFfmpegFallback(false);
+      setFfmpegStage(null);
     }
     if (activePresetFromRoute) {
       setSelectedPresetId(activePresetFromRoute.id);
@@ -300,9 +311,18 @@ export default function ToolPage() {
     }
   }, [activePresetFromRoute, toolKind]);
 
-  // Lazy-probe WebCodecs capabilities once when entering a media tool
+  // Lazy-probe WebCodecs capabilities and ffmpeg.wasm cache state once when entering a media tool
   useEffect(() => {
-    if (!isMediaTool || mediaCapabilities) return;
+    if (!isMediaTool) return;
+    let active = true;
+    void isFfmpegWasmCached(APP_ENV.ffmpegWasmUrl).then((cached) => {
+      if (active) setFfmpegCached(cached);
+    });
+    if (mediaCapabilities) {
+      return () => {
+        active = false;
+      };
+    }
     const controller = new AbortController();
     void getMediaCapabilities(controller.signal)
       .then((caps) => {
@@ -311,7 +331,10 @@ export default function ToolPage() {
       .catch(() => {
         // Ignore abort / probe failures; conversion will still report exact errors.
       });
-    return () => controller.abort();
+    return () => {
+      active = false;
+      controller.abort();
+    };
   }, [isMediaTool, mediaCapabilities]);
 
   // Inspect the first queued media file locally inside the media worker
@@ -705,7 +728,8 @@ export default function ToolPage() {
         const next: OutputItem[] = [];
         try {
           for (let i = 0; i < files.length; i += 1) {
-            const f = files[i]!.file;
+            const item = files[i]!;
+            const f = item.file;
             const outFormat = mediaSettings.outputFormat;
             const parsedStart = mediaSettings.start.trim() ? Number(mediaSettings.start) : undefined;
             const parsedEnd = mediaSettings.end.trim() ? Number(mediaSettings.end) : undefined;
@@ -728,16 +752,63 @@ export default function ToolPage() {
               gifFps: toolKind === 'video-to-gif' ? mediaSettings.gifFps : undefined,
               gifMaxWidth: toolKind === 'video-to-gif' ? mediaSettings.gifMaxWidth : undefined,
               audioBitrate:
-                toolKind === 'audio' && outFormat !== 'wav' && mediaSettings.audioBitrate
+                toolKind === 'audio' &&
+                outFormat !== 'wav' &&
+                outFormat !== 'flac' &&
+                mediaSettings.audioBitrate
                   ? Number(mediaSettings.audioBitrate)
                   : undefined,
             };
-            const res = await convertMedia(
-              f,
-              options,
-              (p) => setProgress(Math.round(((i + p / 100) / files.length) * 100)),
-              controller.signal,
-            );
+            const useFfmpegForFile =
+              forceFfmpegFallback ||
+              requiresFfmpegEngine(item.detected.id, outFormat, mediaCapabilities);
+            const runFfmpeg = async () => {
+              const ffmpegRes = await convertMediaWithFfmpeg(
+                f,
+                options,
+                (p, stage) => {
+                  setFfmpegStage(stage);
+                  setProgress(Math.round(((i + p / 100) / files.length) * 100));
+                },
+                { wasmUrl: APP_ENV.ffmpegWasmUrl, signal: controller.signal },
+              );
+              setFfmpegCached(true);
+              return ffmpegRes;
+            };
+            let res;
+            if (useFfmpegForFile) {
+              res = await runFfmpeg();
+            } else {
+              setFfmpegStage(null);
+              try {
+                res = await convertMedia(
+                  f,
+                  options,
+                  (p) => setProgress(Math.round(((i + p / 100) / files.length) * 100)),
+                  controller.signal,
+                );
+              } catch (err) {
+                if (
+                  err instanceof MediaError &&
+                  (err.code === 'UNSUPPORTED_CODEC' ||
+                    err.code === 'UNSUPPORTED_MP3' ||
+                    err.code === 'GIF_DECODE_UNSUPPORTED')
+                ) {
+                  if (ffmpegCached) {
+                    res = await runFfmpeg();
+                  } else {
+                    setForceFfmpegFallback(true);
+                    throw new Error(
+                      lang === 'id'
+                        ? 'Format/codec ini memerlukan fallback ffmpeg.wasm (~7 MB, terverifikasi SHA-256). Klik tombol "Unduh ffmpeg.wasm (~7 MB) & Proses" untuk melanjutkan secara lokal.'
+                        : 'This format/codec needs the ffmpeg.wasm fallback (~7 MB, SHA-256 verified). Click "Download ffmpeg.wasm (~7 MB) & Process" to continue locally.',
+                    );
+                  }
+                } else {
+                  throw err;
+                }
+              }
+            }
             const base = f.name.replace(/\.[^.]+$/, '');
             const validation =
               activePreset && activePreset.outputFormat === outFormat
@@ -759,6 +830,7 @@ export default function ToolPage() {
           setProgress(100);
           return;
         } finally {
+          setFfmpegStage(null);
           if (abortRef.current === controller) abortRef.current = null;
         }
       }
@@ -811,14 +883,35 @@ export default function ToolPage() {
   const hasMediaRamWarning = isMediaTool && files.some((item) => item.memory.level !== 'safe');
   const activeMediaMeta =
     files[0] && mediaMetadata?.file === files[0].file ? mediaMetadata.data : undefined;
+  const firstMediaFormat = activeMediaMeta?.format ?? files[0]?.detected.id;
+  const needsFfmpeg =
+    isMediaTool &&
+    (forceFfmpegFallback ||
+      requiresFfmpegEngine(firstMediaFormat, mediaSettings.outputFormat, mediaCapabilities));
+  const progressLabel =
+    ffmpegStage === 'downloading'
+      ? lang === 'id'
+        ? 'Mengunduh ffmpeg.wasm…'
+        : 'Downloading ffmpeg.wasm…'
+      : ffmpegStage === 'verifying'
+        ? lang === 'id'
+          ? 'Memverifikasi SHA-256…'
+          : 'Verifying SHA-256…'
+        : ffmpegStage === 'processing'
+          ? lang === 'id'
+            ? 'Memproses lokal (ffmpeg.wasm)…'
+            : 'Processing locally (ffmpeg.wasm)…'
+          : lang === 'id'
+            ? 'Memproses lokal…'
+            : 'Processing locally…';
   const dropzoneAccept = toolKind.startsWith('pdf')
     ? 'application/pdf,.pdf'
     : toolKind === 'gif-to-video'
       ? 'image/gif,.gif'
       : toolKind === 'video-to-gif' || toolKind === 'video-convert' || toolKind === 'video-compress'
-        ? 'video/*,.mp4,.webm,.mov,.mkv'
+        ? 'video/*,.mp4,.webm,.mov,.mkv,.avi,.wmv,.flv,.3gp'
         : toolKind === 'audio'
-          ? 'audio/*,video/*,.mp4,.webm,.mov,.mkv,.m4a,.aac,.ogg,.wav,.mp3,.flac'
+          ? 'audio/*,video/*,.mp4,.webm,.mov,.mkv,.avi,.wmv,.flv,.3gp,.m4a,.aac,.ogg,.wav,.mp3,.flac'
           : undefined;
   const dropzoneHint = toolKind.startsWith('pdf')
     ? 'PDF'
@@ -827,9 +920,9 @@ export default function ToolPage() {
       : toolKind === 'gif-to-video'
         ? 'GIF (animated)'
         : toolKind === 'video-to-gif' || toolKind === 'video-convert' || toolKind === 'video-compress'
-          ? 'MP4 · WebM · MOV · MKV'
+          ? 'MP4 · WebM · MOV · MKV · AVI · WMV · FLV · 3GP'
           : toolKind === 'audio'
-            ? 'MP4 · WebM · MOV · MKV · M4A · AAC · OGG · WAV · MP3 · FLAC'
+            ? 'MP4 · WebM · MOV · MKV · AVI · WMV · FLV · 3GP · M4A · AAC · OGG · WAV · MP3 · FLAC'
             : 'JPG · PNG · WebP · AVIF · HEIC · SVG · GIF · BMP';
 
   return (
@@ -1601,11 +1694,14 @@ export default function ToolPage() {
               <MediaSettingsPanel
                 toolKind={toolKind}
                 settings={mediaSettings}
-                onChange={(patch) => setMediaSettings((prev) => ({ ...prev, ...patch }))}
+                onChange={(patch) => {
+                  setForceFfmpegFallback(false);
+                  setMediaSettings((prev) => ({ ...prev, ...patch }));
+                }}
                 selectedPresetId={selectedPresetId}
                 onPresetChange={handleApplyPreset}
-                capabilities={mediaCapabilities}
-                inputFormat={activeMediaMeta?.format ?? files[0]?.detected.id}
+                needsFfmpeg={needsFfmpeg}
+                ffmpegCached={ffmpegCached}
                 lang={lang}
               />
             ) : null}
@@ -1619,12 +1715,7 @@ export default function ToolPage() {
               </p>
             ) : null}
 
-            {busy ? (
-              <ProgressBar
-                value={progress}
-                label={lang === 'id' ? 'Memproses lokal…' : 'Processing locally…'}
-              />
-            ) : null}
+            {busy ? <ProgressBar value={progress} label={progressLabel} /> : null}
 
             {busy && isMediaTool ? (
               <Button
@@ -1645,7 +1736,13 @@ export default function ToolPage() {
               onClick={() => void handleRun()}
             >
               <Play className="size-4" aria-hidden="true" />
-              {lang === 'id' ? 'Proses Sekarang (Lokal)' : 'Process Locally'}
+              {needsFfmpeg && !ffmpegCached
+                ? lang === 'id'
+                  ? 'Unduh ffmpeg.wasm (~7 MB) & Proses'
+                  : 'Download ffmpeg.wasm (~7 MB) & Process'
+                : lang === 'id'
+                  ? 'Proses Sekarang (Lokal)'
+                  : 'Process Locally'}
             </Button>
           </div>
         </aside>

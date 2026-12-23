@@ -4,7 +4,20 @@
 import { execSync } from 'node:child_process';
 import { reactRouter } from '@react-router/dev/vite';
 import tailwindcss from '@tailwindcss/vite';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
+
+// Prevent Vite from bundling the 32 MiB ffmpeg-core.wasm into Cloudflare Pages output;
+// ffmpeg.worker.ts fetches it lazily from APP_ENV.ffmpegWasmUrl with SHA-256 verification.
+function stripFfmpegWasmUrlPlugin(): Plugin {
+  return {
+    name: 'strip-ffmpeg-wasm-url',
+    transform(code, id) {
+      const normalized = id.replaceAll('\\', '/');
+      if (!normalized.endsWith('/@ffmpeg/core/dist/esm/ffmpeg-core.js')) return null;
+      return code.replace('new URL("ffmpeg-core.wasm",import.meta.url).href', '""');
+    },
+  };
+}
 
 function resolveCommitSha(): string {
   const fromEnv = process.env.CF_PAGES_COMMIT_SHA || process.env.WORKERS_CI_COMMIT_SHA || process.env.GITHUB_SHA;
@@ -19,8 +32,11 @@ function resolveCommitSha(): string {
 }
 
 export default defineConfig({
-  worker: { format: 'es' },
-  plugins: [tailwindcss(), reactRouter()],
+  worker: {
+    format: 'es',
+    plugins: () => [stripFfmpegWasmUrlPlugin()],
+  },
+  plugins: [stripFfmpegWasmUrlPlugin(), tailwindcss(), reactRouter()],
   define: {
     __COMMIT_SHA__: JSON.stringify(resolveCommitSha()),
   },
@@ -30,6 +46,6 @@ export default defineConfig({
     },
   },
   optimizeDeps: {
-    exclude: ['@jsquash/avif', '@jsquash/jpeg', '@jsquash/oxipng', 'libheif-js'],
+    exclude: ['@jsquash/avif', '@jsquash/jpeg', '@jsquash/oxipng', 'libheif-js', '@ffmpeg/core'],
   },
 });

@@ -44,18 +44,41 @@ const convertImages: Converter['run'] = async (files, options, progress) => {
 };
 
 const convertMediaFiles: Converter['run'] = async (files, options, progress) => {
-  const { convertMedia } = await import('./media');
+  const { detectFormat } = await import('@convertkan/core');
+  const { convertMedia, MediaError } = await import('./media');
+  const { convertMediaWithFfmpeg, requiresFfmpegEngine } = await import('./media-ffmpeg');
   const output: Blob[] = [];
+  const wasmUrl = typeof options.wasmUrl === 'string' ? options.wasmUrl : undefined;
   for (let index = 0; index < files.length; index += 1) {
     const file = files[index]!;
-    const result = await convertMedia(
-      file,
-      {
-        ...(options as unknown as MediaOptions),
-        outputFormat: options.outputFormat as MediaFormat,
-      },
-      (value) => progress(Math.round((index * 100 + value) / files.length)),
-    );
+    const outFormat = options.outputFormat as MediaFormat;
+    const mediaOptions: MediaOptions = {
+      ...(options as unknown as MediaOptions),
+      outputFormat: outFormat,
+    };
+    const detected = await detectFormat(file);
+    const onFileProgress = (value: number) =>
+      progress(Math.round((index * 100 + value) / files.length));
+
+    let result;
+    if (requiresFfmpegEngine(detected.id, outFormat)) {
+      result = await convertMediaWithFfmpeg(file, mediaOptions, onFileProgress, { wasmUrl });
+    } else {
+      try {
+        result = await convertMedia(file, mediaOptions, onFileProgress);
+      } catch (err) {
+        if (
+          err instanceof MediaError &&
+          (err.code === 'UNSUPPORTED_CODEC' ||
+            err.code === 'UNSUPPORTED_MP3' ||
+            err.code === 'GIF_DECODE_UNSUPPORTED')
+        ) {
+          result = await convertMediaWithFfmpeg(file, mediaOptions, onFileProgress, { wasmUrl });
+        } else {
+          throw err;
+        }
+      }
+    }
     output.push(result.blob);
     progress(Math.round((100 * output.length) / files.length));
   }
@@ -140,10 +163,10 @@ export function createDefaultRegistry(): ConverterRegistry {
     phase: 1,
   }, convertImages);
 
-  // Phase 2A — Media Native (Mediabunny WebCodecs + gifenc)
+  // Phase 2A/2B — Media Native (Mediabunny WebCodecs + gifenc) + ffmpeg.wasm fallback
   registerEngine(registry, {
     id: 'media.video',
-    from: ['mp4', 'webm', 'mov', 'mkv'],
+    from: ['mp4', 'webm', 'mov', 'mkv', 'avi', 'wmv', 'flv', '3gp'],
     to: ['mp4', 'webm', 'mov', 'mkv'],
     engine: 'local',
     quality: 'high',
@@ -151,7 +174,7 @@ export function createDefaultRegistry(): ConverterRegistry {
   }, convertMediaFiles);
   registerEngine(registry, {
     id: 'media.video-to-gif',
-    from: ['mp4', 'webm', 'mov', 'mkv'],
+    from: ['mp4', 'webm', 'mov', 'mkv', 'avi', 'wmv', 'flv', '3gp'],
     to: ['gif'],
     engine: 'local',
     quality: 'high',
@@ -167,8 +190,8 @@ export function createDefaultRegistry(): ConverterRegistry {
   }, convertMediaFiles);
   registerEngine(registry, {
     id: 'media.audio',
-    from: ['mp4', 'webm', 'mov', 'mkv', 'm4a', 'aac', 'ogg', 'wav', 'mp3', 'flac'],
-    to: ['m4a', 'aac', 'ogg', 'wav', 'mp3'],
+    from: ['mp4', 'webm', 'mov', 'mkv', 'avi', 'wmv', 'flv', '3gp', 'm4a', 'aac', 'ogg', 'wav', 'mp3', 'flac'],
+    to: ['m4a', 'aac', 'ogg', 'wav', 'mp3', 'flac'],
     engine: 'local',
     quality: 'high',
     phase: 2,

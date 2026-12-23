@@ -4,10 +4,17 @@
 import type { FormatId } from '@convertkan/core';
 
 export const videoFormats = ['mp4', 'webm', 'mov', 'mkv'] as const;
-export const audioFormats = ['m4a', 'aac', 'ogg', 'wav', 'mp3'] as const;
-export const mediaInputs: FormatId[] = [...videoFormats, ...audioFormats, 'flac', 'gif'];
+export const legacyVideoFormats = ['avi', 'wmv', 'flv', '3gp'] as const;
+export const audioFormats = ['m4a', 'aac', 'ogg', 'wav', 'mp3', 'flac'] as const;
+export const mediaInputs: FormatId[] = [
+  ...videoFormats,
+  ...legacyVideoFormats,
+  ...audioFormats,
+  'gif',
+];
 
 export type VideoFormat = (typeof videoFormats)[number];
+export type LegacyVideoFormat = (typeof legacyVideoFormats)[number];
 export type AudioFormat = (typeof audioFormats)[number];
 export type MediaFormat = VideoFormat | AudioFormat | 'gif';
 export type MediaQualityPreset = 'very-low' | 'low' | 'medium' | 'high' | 'very-high';
@@ -22,6 +29,8 @@ export type MediaErrorCode =
   | 'UNSUPPORTED_CODEC'
   | 'UNSUPPORTED_MP3'
   | 'GIF_DECODE_UNSUPPORTED'
+  | 'INTEGRITY'
+  | 'DOWNLOAD_FAILED'
   | 'WORKER';
 
 const KNOWN_ERROR_CODES = new Set<MediaErrorCode>([
@@ -34,6 +43,8 @@ const KNOWN_ERROR_CODES = new Set<MediaErrorCode>([
   'UNSUPPORTED_CODEC',
   'UNSUPPORTED_MP3',
   'GIF_DECODE_UNSUPPORTED',
+  'INTEGRITY',
+  'DOWNLOAD_FAILED',
   'WORKER',
 ]);
 
@@ -73,6 +84,7 @@ export interface MediaMetadata {
   videoCodec?: string | null;
   audioCodec?: string | null;
   frameCount?: number;
+  legacyFallback?: boolean;
 }
 
 export interface MediaResult {
@@ -81,6 +93,7 @@ export interface MediaResult {
   outputBytes: number;
   metTarget?: boolean;
   durationSeconds: number;
+  engine?: 'webcodecs' | 'ffmpeg';
 }
 
 export interface MediaCapabilities {

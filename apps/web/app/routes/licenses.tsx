@@ -19,7 +19,7 @@ const ENGINES = [
   { name: 'Mediabunny (mediabunny)', purpose: 'WebCodecs video/audio conversion, trim, rotate & target-size compression (active, lazy worker)', license: 'MPL-2.0' },
   { name: 'gifenc', purpose: 'Video → GIF palette quantization & encoding (active, lazy worker)', license: 'MIT' },
   { name: 'Pandoc WASM (planned)', purpose: 'Document conversion (Phase 3)', license: 'GPL-2.0-or-later' },
-  { name: 'ffmpeg.wasm (planned)', purpose: 'Fallback media transcoding (Phase 2B)', license: 'GPL-3.0 / LGPL' },
+  { name: 'ffmpeg.wasm (@ffmpeg/core@0.12.10)', purpose: 'Single-thread fallback transcoding for MP3, FLAC & legacy video formats (active, lazy worker, SHA-256 verified)', license: 'GPL-2.0-or-later' },
 ];
 
 export function meta({ params }: { params: { lang?: string } }) {

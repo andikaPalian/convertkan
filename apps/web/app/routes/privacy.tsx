@@ -34,6 +34,15 @@ export default function PrivacyPage() {
           <li>{t('privacy.step3')}</li>
         </ol>
       </section>
+
+      <section className="mt-6 rounded-xl border-[1.5px] border-ink bg-surface p-6">
+        <h2 className="font-display text-xl font-bold text-primary">
+          {t('privacy.wasmHeading')}
+        </h2>
+        <p className="mt-3 text-sm leading-relaxed text-secondary">
+          {t('privacy.wasmBody')}
+        </p>
+      </section>
     </article>
   );
 }

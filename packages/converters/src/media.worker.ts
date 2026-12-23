@@ -37,6 +37,7 @@ import { assessDeviceMemory, detectFormat } from '@convertkan/core';
 import {
   MediaError,
   audioFormats,
+  legacyVideoFormats,
   mediaInputs,
   mediaRange,
   planTargetBitrates,
@@ -63,6 +64,16 @@ const containers = {
   ogg: OggOutputFormat,
   mp3: Mp3OutputFormat,
 } as const;
+
+type NativeOutputFormat = keyof typeof containers;
+
+function isNativeOutputFormat(format: MediaFormat): format is NativeOutputFormat {
+  return format in containers;
+}
+
+function isLegacyVideoFormat(format: string): boolean {
+  return (legacyVideoFormats as readonly string[]).includes(format);
+}
 
 const emitProgress = (fraction: number) =>
   self.postMessage({ progress: Math.max(0, Math.min(99, Math.floor(99 * fraction))) });
@@ -108,6 +119,7 @@ async function getCapabilities(): Promise<MediaCapabilities> {
       m4a: aac || opus,
       aac,
       mp3,
+      flac: false,
     },
   };
 }
@@ -116,6 +128,16 @@ async function inspect(file: File): Promise<MediaMetadata> {
   const detected = await detectFormat(file);
   if (detected.confidence !== 'magic' || !mediaInputs.includes(detected.id)) {
     throw new MediaError('FORMAT');
+  }
+
+  if (isLegacyVideoFormat(detected.id)) {
+    return {
+      format: detected.id,
+      duration: 0,
+      hasVideo: true,
+      hasAudio: true,
+      legacyFallback: true,
+    };
   }
 
   if (detected.id === 'gif') {
@@ -234,6 +256,7 @@ async function toGif(
     originalBytes,
     outputBytes: blob.size,
     durationSeconds: end - start,
+    engine: 'webcodecs',
   };
 }
 
@@ -325,6 +348,7 @@ async function fromGif(file: File, options: MediaOptions): Promise<MediaResult> 
       originalBytes: file.size,
       outputBytes: blob.size,
       durationSeconds: time,
+      engine: 'webcodecs',
     };
   } finally {
     decoder.close();
@@ -342,6 +366,12 @@ async function processMedia(file: File, options: MediaOptions): Promise<MediaRes
   }
   if (detected.id === 'gif') {
     return fromGif(file, options);
+  }
+  if (isLegacyVideoFormat(detected.id)) {
+    throw new MediaError('UNSUPPORTED_CODEC');
+  }
+  if (format !== 'gif' && !isNativeOutputFormat(format)) {
+    throw new MediaError('UNSUPPORTED_CODEC');
   }
 
   const input = new Input({ source: new BlobSource(file), formats: STANDALONE_FORMATS });
@@ -393,10 +423,11 @@ async function processMedia(file: File, options: MediaOptions): Promise<MediaRes
 
     const attempts = targetBytes ? 3 : 1;
     let best: Blob | undefined;
+    const outputContainer = containers[format as NativeOutputFormat];
 
     for (let attempt = 0; attempt < attempts; attempt += 1) {
       const target = new BufferTarget();
-      const output = new Output({ format: new containers[format](), target });
+      const output = new Output({ format: new outputContainer(), target });
       const videoQuality = bitrate
         ? new Quality({ bitrate })
         : options.quality
@@ -459,6 +490,7 @@ async function processMedia(file: File, options: MediaOptions): Promise<MediaRes
       outputBytes: best!.size,
       metTarget: targetBytes ? best!.size <= targetBytes : undefined,
       durationSeconds: seconds,
+      engine: 'webcodecs',
     };
   } finally {
     input.dispose();

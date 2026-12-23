@@ -6,7 +6,6 @@ import {
   MediaError,
   audioFormats,
   videoFormats,
-  type MediaCapabilities,
   type MediaFormat,
   type MediaMetadata,
   type MediaQualityPreset,
@@ -150,16 +149,24 @@ export function formatMediaError(err: unknown, lang: SupportedLang): string {
           : 'Target size is too small for this clip duration. Increase target MB, trim shorter, or mute audio.';
       case 'UNSUPPORTED_MP3':
         return isId
-          ? 'Browser ini belum mendukung encoding MP3 secara native. Pilih M4A, OGG, atau WAV (fallback ffmpeg.wasm akan hadir di Fase 2B).'
-          : 'This browser does not support native MP3 encoding yet. Try M4A, OGG, or WAV (ffmpeg.wasm fallback arrives in Phase 2B).';
+          ? 'Browser ini belum mendukung encoding MP3 secara native. Gunakan fallback ffmpeg.wasm untuk membuat MP3 secara lokal.'
+          : 'This browser does not support native MP3 encoding. Use the ffmpeg.wasm fallback to encode MP3 locally.';
       case 'GIF_DECODE_UNSUPPORTED':
         return isId
-          ? 'Browser ini belum mendukung API ImageDecoder untuk membaca GIF animasi secara native.'
-          : 'This browser does not support ImageDecoder for native animated GIF decoding.';
+          ? 'Browser ini belum mendukung API ImageDecoder native. Gunakan fallback ffmpeg.wasm untuk memproses GIF ini.'
+          : 'This browser does not support native ImageDecoder. Use the ffmpeg.wasm fallback to process this GIF.';
       case 'UNSUPPORTED_CODEC':
         return isId
-          ? 'Browser ini belum mendukung kombinasi codec tersebut secara native lewat WebCodecs. Coba format lain seperti WebM, OGG, atau WAV (fallback ffmpeg.wasm hadir di Fase 2B).'
-          : 'This browser cannot natively encode/decode that codec combination via WebCodecs. Try WebM, OGG, or WAV (ffmpeg.wasm fallback arrives in Phase 2B).';
+          ? 'Browser ini belum mendukung kombinasi codec tersebut secara native lewat WebCodecs. Gunakan fallback ffmpeg.wasm atau pilih WebM/OGG/WAV.'
+          : 'This browser cannot natively encode/decode that codec via WebCodecs. Use the ffmpeg.wasm fallback or try WebM/OGG/WAV.';
+      case 'INTEGRITY':
+        return isId
+          ? 'Verifikasi integritas SHA-256 untuk ffmpeg.wasm gagal. Eksekusi diblokir demi keamanan.'
+          : 'SHA-256 integrity verification failed for ffmpeg.wasm. Execution was blocked for security.';
+      case 'DOWNLOAD_FAILED':
+        return isId
+          ? 'Gagal mengunduh mesin ffmpeg.wasm. Periksa koneksi internet Anda lalu coba lagi.'
+          : 'Could not download ffmpeg.wasm. Check your internet connection and try again.';
       case 'WORKER':
         return isId
           ? 'Worker pemroses media berhenti tak terduga. Muat ulang halaman atau coba klip lebih pendek.'
@@ -228,10 +235,21 @@ export function MediaInputPreview({
           {metadata.videoCodec ? (
             <Badge tone="neutral">{`V: ${metadata.videoCodec.toUpperCase()}`}</Badge>
           ) : null}
+          {metadata.legacyFallback ? (
+            <Badge tone="beta">LEGACY → FFMPEG.WASM</Badge>
+          ) : null}
           {metadata.audioCodec ? (
             <Badge tone="neutral">{`A: ${metadata.audioCodec.toUpperCase()}`}</Badge>
           ) : null}
         </div>
+      ) : null}
+
+      {metadata?.legacyFallback ? (
+        <p className="text-xs text-secondary">
+          {isId
+            ? 'Format lawas terdeteksi. Pratinjau browser mungkin tidak tersedia, tetapi konversi berjalan 100% lokal lewat ffmpeg.wasm.'
+            : 'Legacy format detected. Browser preview may be unavailable, but conversion runs 100% locally via ffmpeg.wasm.'}
+        </p>
       ) : null}
 
       {previewUrl && showVideo ? (
@@ -265,8 +283,8 @@ export function MediaSettingsPanel({
   onChange,
   selectedPresetId,
   onPresetChange,
-  capabilities,
-  inputFormat,
+  needsFfmpeg,
+  ffmpegCached,
   lang,
 }: {
   toolKind: MediaToolKind;
@@ -274,18 +292,11 @@ export function MediaSettingsPanel({
   onChange: (patch: Partial<MediaSettingsState>) => void;
   selectedPresetId: string;
   onPresetChange: (presetId: string) => void;
-  capabilities?: MediaCapabilities;
-  inputFormat?: string;
+  needsFfmpeg: boolean;
+  ffmpegCached: boolean;
   lang: SupportedLang;
 }) {
   const isId = lang === 'id';
-  const inputSameAsOutput = Boolean(inputFormat && inputFormat === settings.outputFormat);
-  const formatUnsupported =
-    capabilities !== undefined &&
-    !capabilities.formats[settings.outputFormat] &&
-    !(toolKind === 'audio' && inputSameAsOutput);
-  const gifInputUnsupported =
-    toolKind === 'gif-to-video' && capabilities !== undefined && !capabilities.imageDecoder;
 
   return (
     <div className="space-y-3 text-sm">
@@ -342,36 +353,30 @@ export function MediaSettingsPanel({
               <option key={fmt} value={fmt}>
                 {fmt === 'wav'
                   ? 'WAV (PCM Lossless)'
-                  : fmt === 'm4a'
-                    ? 'M4A (AAC / Opus)'
-                    : fmt === 'ogg'
-                      ? 'OGG (Opus)'
-                      : fmt === 'aac'
-                        ? 'AAC (ADTS)'
-                        : 'MP3'}
+                  : fmt === 'flac'
+                    ? 'FLAC (Lossless · ffmpeg.wasm)'
+                    : fmt === 'm4a'
+                      ? 'M4A (AAC / Opus)'
+                      : fmt === 'ogg'
+                        ? 'OGG (Opus)'
+                        : fmt === 'aac'
+                          ? 'AAC (ADTS)'
+                          : 'MP3 (ffmpeg.wasm)'}
               </option>
             ))}
           </select>
         </label>
       ) : null}
 
-      {gifInputUnsupported ? (
-        <AlertBanner tone="warn">
-          {isId
-            ? 'Browser ini belum mendukung ImageDecoder untuk membaca GIF animasi secara native.'
-            : 'This browser does not support ImageDecoder for decoding animated GIFs natively.'}
-        </AlertBanner>
-      ) : null}
-
-      {formatUnsupported ? (
-        <AlertBanner tone="warn">
-          {settings.outputFormat === 'mp3'
+      {needsFfmpeg ? (
+        <AlertBanner tone="info">
+          {ffmpegCached
             ? isId
-              ? 'Encoding MP3 native belum didukung di browser ini. Coba M4A, OGG, atau WAV (fallback ffmpeg.wasm hadir di Fase 2B).'
-              : 'Native MP3 encoding is unavailable in this browser. Try M4A, OGG, or WAV (ffmpeg.wasm fallback arrives in Phase 2B).'
+              ? 'Menggunakan mesin lokal ffmpeg.wasm (sudah di-cache untuk offline, terverifikasi SHA-256).'
+              : 'Uses the local ffmpeg.wasm engine (cached offline and SHA-256 verified).'
             : isId
-              ? `Format ${settings.outputFormat.toUpperCase()} belum didukung encoder WebCodecs browser ini. Coba ${toolKind === 'audio' ? 'OGG atau WAV' : 'WebM'} (fallback ffmpeg.wasm hadir di Fase 2B).`
-              : `${settings.outputFormat.toUpperCase()} encoding is unavailable via WebCodecs in this browser. Try ${toolKind === 'audio' ? 'OGG or WAV' : 'WebM'} (ffmpeg.wasm fallback arrives in Phase 2B).`}
+              ? 'Konversi ini memakai mesin single-thread ffmpeg.wasm (unduhan sekali ~7 MB, ~31 MB terkompresi terbuka, terverifikasi SHA-256, lalu di-cache untuk offline). File Anda tetap 100% di perangkat.'
+              : 'This conversion uses single-thread ffmpeg.wasm (one-time ~7 MB download, ~31 MB unpacked, SHA-256 verified, cached offline). Your files never leave your device.'}
         </AlertBanner>
       ) : null}
 
@@ -513,7 +518,7 @@ export function MediaSettingsPanel({
         </>
       ) : null}
 
-      {toolKind === 'audio' && settings.outputFormat !== 'wav' ? (
+      {toolKind === 'audio' && settings.outputFormat !== 'wav' && settings.outputFormat !== 'flac' ? (
         <label className="block space-y-1">
           <span className="text-xs font-semibold text-secondary">
             {isId ? 'Bitrate Audio' : 'Audio Bitrate'}

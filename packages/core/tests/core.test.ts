@@ -41,6 +41,30 @@ describe('detectFormatFromBytes', () => {
     expect(detectFormatFromBytes(new TextEncoder().encode('....ftypqt  '), 'clip.mp4').id).toBe('mov');
   });
 
+  it('detects legacy video formats (AVI, WMV, FLV, 3GP) independently of extensions', () => {
+    expect(
+      detectFormatFromBytes(
+        new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x41, 0x56, 0x49, 0x20]),
+        'video.mp4',
+      ),
+    ).toMatchObject({ id: 'avi', confidence: 'magic' });
+    expect(
+      detectFormatFromBytes(
+        new Uint8Array([
+          0x30, 0x26, 0xb2, 0x75, 0x8e, 0x66, 0xcf, 0x11,
+          0xa6, 0xd9, 0x00, 0xaa, 0x00, 0x62, 0xce, 0x6c,
+        ]),
+        'video.mov',
+      ),
+    ).toMatchObject({ id: 'wmv', confidence: 'magic' });
+    expect(
+      detectFormatFromBytes(new Uint8Array([0x46, 0x4c, 0x56, 0x01, 0x05]), 'video.bin'),
+    ).toMatchObject({ id: 'flv', confidence: 'magic' });
+    expect(
+      detectFormatFromBytes(new TextEncoder().encode('....ftyp3gp4'), 'video.mp4'),
+    ).toMatchObject({ id: '3gp', confidence: 'magic' });
+  });
+
   it('detects JPEG even when renamed to .txt', () => {
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
     const detected = detectFormatFromBytes(bytes, 'fake.txt');

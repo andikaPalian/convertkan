@@ -76,7 +76,9 @@
     "verifyHeading": "Verify it yourself",
     "step1": "Open this page and wait until the tool finishes loading.",
     "step2": "Turn off Wi-Fi or enable Airplane Mode — cached local tools keep working.",
-    "step3": "Open DevTools (F12) → Network tab while dropping files. Zero POST/PUT file payloads leave your device."
+    "step3": "Open DevTools (F12) → Network tab while dropping files. Zero POST/PUT file payloads leave your device.",
+    "wasmHeading": "Optional large WASM engines (ffmpeg.wasm)",
+    "wasmBody": "MP3 encoding, FLAC, legacy video formats (AVI, WMV, FLV, 3GP), and browsers without WebCodecs optionally use the single-thread ffmpeg.wasm engine. It is fetched read-only on demand from cdn.jsdelivr.net (or self-hosted assets.convertkan.com), verified against a pinned SHA-256 hash before execution, and cached locally for offline use. That CDN only sees the initial read request (IP/User-Agent); your files are never uploaded."
   },
   "licenses": {
     "title": "Open Source Licenses",

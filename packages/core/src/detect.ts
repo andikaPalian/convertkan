@@ -21,6 +21,10 @@ const FORMAT_META: Record<FormatId, { mime: string; extension: string }> = {
   webm: { mime: 'video/webm', extension: 'webm' },
   mov: { mime: 'video/quicktime', extension: 'mov' },
   mkv: { mime: 'video/x-matroska', extension: 'mkv' },
+  avi: { mime: 'video/x-msvideo', extension: 'avi' },
+  wmv: { mime: 'video/x-ms-wmv', extension: 'wmv' },
+  flv: { mime: 'video/x-flv', extension: 'flv' },
+  '3gp': { mime: 'video/3gpp', extension: '3gp' },
   aac: { mime: 'audio/aac', extension: 'aac' },
   m4a: { mime: 'audio/mp4', extension: 'm4a' },
   mp3: { mime: 'audio/mpeg', extension: 'mp3' },
@@ -151,14 +155,15 @@ export function detectFormatFromBytes(
     return makeResult('tiff', 'magic');
   }
 
-  // RIFF containers (WebP, WAV)
+  // RIFF containers (WebP, WAV, AVI)
   if (matchBytes(bytes, [0x52, 0x49, 0x46, 0x46])) {
     const riffType = asciiAt(bytes, 8, 4);
     if (riffType === 'WEBP') return makeResult('webp', 'magic');
     if (riffType === 'WAVE') return makeResult('wav', 'magic');
+    if (riffType === 'AVI ') return makeResult('avi', 'magic');
   }
 
-  // ISO BMFF ftyp box (HEIC, AVIF, MP4, MOV)
+  // ISO BMFF ftyp box (HEIC, AVIF, M4A, MOV, 3GP, MP4)
   if (asciiAt(bytes, 4, 4) === 'ftyp') {
     const brand = asciiAt(bytes, 8, 4);
     if (['heic', 'heix', 'hevc', 'hevx', 'mif1', 'msf1'].includes(brand)) {
@@ -167,7 +172,19 @@ export function detectFormatFromBytes(
     if (['avif', 'avis'].includes(brand)) return makeResult('avif', 'magic');
     if (brand === 'M4A ' || brand === 'M4B ') return makeResult('m4a', 'magic');
     if (brand === 'qt  ') return makeResult('mov', 'magic');
+    if (brand.startsWith('3gp') || brand.startsWith('3g2')) return makeResult('3gp', 'magic');
     return makeResult('mp4', 'magic');
+  }
+
+  // Legacy video signatures (FLV, ASF/WMV)
+  if (matchBytes(bytes, [0x46, 0x4c, 0x56, 0x01])) return makeResult('flv', 'magic');
+  if (
+    matchBytes(bytes, [
+      0x30, 0x26, 0xb2, 0x75, 0x8e, 0x66, 0xcf, 0x11,
+      0xa6, 0xd9, 0x00, 0xaa, 0x00, 0x62, 0xce, 0x6c,
+    ])
+  ) {
+    return makeResult('wmv', 'magic');
   }
 
   // EBML containers (WebM / MKV)

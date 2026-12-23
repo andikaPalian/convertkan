@@ -59,8 +59,8 @@ const TAB_CONFIG: Record<HomeTabId, { accept?: string; hint: string }> = {
     hint: 'JPG · PNG · WebP · SVG · GIF · BMP · HEIC*',
   },
   media: {
-    accept: 'video/*,audio/*,.mp4,.webm,.mov,.mkv,.m4a,.aac,.ogg,.wav,.mp3,.flac,.gif',
-    hint: 'MP4 · WebM · MOV · MKV · GIF · M4A · AAC · OGG · WAV · MP3 · FLAC',
+    accept: 'video/*,audio/*,.mp4,.webm,.mov,.mkv,.avi,.wmv,.flv,.3gp,.m4a,.aac,.ogg,.wav,.mp3,.flac,.gif',
+    hint: 'MP4 · WebM · MOV · MKV · AVI · WMV · FLV · 3GP · GIF · M4A · AAC · OGG · WAV · MP3 · FLAC',
   },
   archive: {
     accept: '.zip,.json,.csv,.srt,.vtt,application/zip,application/json,text/csv',
@@ -184,7 +184,11 @@ export default function HomePage() {
       formats.has('mp4') ||
       formats.has('webm') ||
       formats.has('mov') ||
-      formats.has('mkv')
+      formats.has('mkv') ||
+      formats.has('avi') ||
+      formats.has('wmv') ||
+      formats.has('flv') ||
+      formats.has('3gp')
     ) {
       list.push(
         { label: lang === 'id' ? 'Kompres Video' : 'Compress Video', to: `/${lang}/compress/video` },

@@ -1,8 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Andika Palian
 
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
+
+const FFMPEG_WASM_URL =
+  'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm/ffmpeg-core.wasm';
+const FFMPEG_WASM_PATH = resolve(
+  import.meta.dirname,
+  '../../../packages/converters/node_modules/@ffmpeg/core/dist/esm/ffmpeg-core.wasm',
+);
 
 interface GifEncModule {
   GIFEncoder(): {
@@ -31,8 +40,9 @@ test.beforeEach(async ({ context, baseURL }) => {
   context.on('request', (request) => {
     const url = new URL(request.url());
     if (!['http:', 'https:'].includes(url.protocol)) return;
+    const isPinnedFfmpegWasm = url.href === FFMPEG_WASM_URL && request.method() === 'GET';
     if (
-      url.origin !== baseURL ||
+      (!isPinnedFfmpegWasm && url.origin !== baseURL) ||
       !['GET', 'HEAD'].includes(request.method()) ||
       request.postDataBuffer() ||
       url.href.includes('local-only-canary')
@@ -141,9 +151,104 @@ test('trims WAV audio locally and offline without uploading', async ({ page, con
   await expect(page.getByText(/Ready to Download/)).toBeVisible({ timeout: 15000 });
 });
 
-test('reports unsupported native MP3 encoding honestly with zero page errors', async ({ page }) => {
+test('opt-in downloads ffmpeg.wasm once, encodes MP3, and encodes FLAC offline from cache', async ({
+  page,
+  context,
+  browserName,
+}) => {
   const pageErrors: string[] = [];
   page.on('pageerror', (err) => pageErrors.push(String(err)));
+
+  const wasmBytes = readFileSync(FFMPEG_WASM_PATH);
+  let wasmFetchCount = 0;
+  await context.route(FFMPEG_WASM_URL, async (route) => {
+    wasmFetchCount += 1;
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/wasm',
+      headers: {
+        'Access-Control-Allow-Origin': '*',
+        'Cross-Origin-Resource-Policy': 'cross-origin',
+      },
+      body: wasmBytes,
+    });
+  });
+
+  await page.goto('/en', { waitUntil: 'networkidle' });
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await page.goto('/en/convert/audio', { waitUntil: 'networkidle' });
+  await page.locator('input[type=file]').first().setInputFiles({
+    name: 'local-only-canary.wav',
+    mimeType: 'audio/wav',
+    buffer: makeWavBuffer(1.0, 8000),
+  });
+  await expect(page.getByText('0:01.0')).toBeVisible({ timeout: 10000 });
+  await page.getByLabel('Audio Format').selectOption('mp3');
+
+  const optInBtn = page.getByRole('button', { name: 'Download ffmpeg.wasm (~7 MB) & Process' });
+  await expect(optInBtn).toBeVisible();
+  expect(wasmFetchCount).toBe(0);
+
+  await optInBtn.click();
+  await expect(page.getByText(/Ready to Download/)).toBeVisible({ timeout: 30000 });
+  if (browserName !== 'webkit') {
+    expect(wasmFetchCount).toBe(1);
+  }
+  await expect(page.getByText('local-only-canary.mp3', { exact: false }).last()).toBeVisible();
+  await expect(page.locator('audio')).toHaveCount(2);
+
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download', exact: true }).click();
+  const dl = await download;
+  expect(dl.suggestedFilename()).toBe('local-only-canary.mp3');
+  expect(await dl.failure()).toBeNull();
+
+  // Remove route mocks before going offline so Firefox keeps serving through its Service Worker.
+  await context.unrouteAll({ behavior: 'wait' });
+  await context.setOffline(true);
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.locator('input[type=file]').first().setInputFiles({
+    name: 'local-only-canary.wav',
+    mimeType: 'audio/wav',
+    buffer: makeWavBuffer(1.0, 8000),
+  });
+  await expect(page.getByText('0:01.0')).toBeVisible({ timeout: 10000 });
+  await page.getByLabel('Audio Format').selectOption('flac');
+  const cachedBtn = page.getByRole('button', { name: 'Process Locally' });
+  await expect(cachedBtn).toBeVisible();
+  await cachedBtn.click();
+  await expect(page.getByText('local-only-canary.flac', { exact: false }).last()).toBeVisible({
+    timeout: 30000,
+  });
+  if (browserName !== 'webkit') {
+    expect(wasmFetchCount).toBe(1);
+  }
+  expect(pageErrors).toEqual([]);
+});
+
+test('blocks tampered ffmpeg.wasm bytes via SHA-256 integrity verification', async ({
+  page,
+  context,
+  browserName,
+}) => {
+  test.skip(
+    browserName === 'webkit',
+    'Playwright WebKit does not intercept dedicated Web Worker fetch() via context.route.',
+  );
+  const pageErrors: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(String(err)));
+
+  await context.route(FFMPEG_WASM_URL, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/wasm',
+      headers: {
+        'Access-Control-Allow-Origin': '*',
+        'Cross-Origin-Resource-Policy': 'cross-origin',
+      },
+      body: Buffer.from('tampered-wasm-bytes'),
+    });
+  });
 
   await page.goto('/en/convert/audio', { waitUntil: 'networkidle' });
   await page.locator('input[type=file]').first().setInputFiles({
@@ -151,11 +256,11 @@ test('reports unsupported native MP3 encoding honestly with zero page errors', a
     mimeType: 'audio/wav',
     buffer: makeWavBuffer(1.0, 8000),
   });
+  await expect(page.getByText('0:01.0')).toBeVisible({ timeout: 10000 });
   await page.getByLabel('Audio Format').selectOption('mp3');
-  await expect(page.getByText(/MP3/i).first()).toBeVisible();
-  await page.getByRole('button', { name: 'Process Locally' }).click();
+  await page.getByRole('button', { name: 'Download ffmpeg.wasm (~7 MB) & Process' }).click();
 
-  await expect(page.getByRole('alert')).toContainText(/MP3|ffmpeg\.wasm/i, { timeout: 15000 });
+  await expect(page.getByRole('alert')).toContainText(/SHA-256|verifikasi/i, { timeout: 15000 });
   expect(pageErrors).toEqual([]);
 });
 
@@ -193,13 +298,16 @@ test('runs GIF -> Video -> GIF and target-size video compression when WebCodecs 
     buffer: gif,
   });
   await page.getByLabel('Output Format').selectOption('webm');
-  await page.getByRole('button', { name: 'Process Locally' }).click();
 
   if (!supportsGifToWebm) {
-    await expect(page.getByRole('alert')).toBeVisible({ timeout: 15000 });
+    await expect(
+      page.getByRole('button', { name: 'Download ffmpeg.wasm (~7 MB) & Process' }),
+    ).toBeVisible();
     expect(pageErrors).toEqual([]);
     return;
   }
+
+  await page.getByRole('button', { name: 'Process Locally' }).click();
 
   await expect(page.getByText(/Ready to Download/)).toBeVisible({ timeout: 25000 });
   await expect(page.locator('video')).toHaveCount(1);
