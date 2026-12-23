@@ -1,0 +1,47 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+
+# Dependencies & caches
+node_modules/
+.pnpm-store/
+.vite/
+.cache/
+.turbo/
+*.tsbuildinfo
+
+# Build outputs
+dist/
+build/
+.react-router/
+.wrangler/
+
+# Testing & reports
+coverage/
+playwright-report/
+test-results/
+.playwright/
+
+# Logs, OS & IDE
+*.log
+npm-debug.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+*.swp
+*.swo
+
+# Local AI agent skills & tool state (keep AGENTS.md tracked, ignore local skill copies)
+.agent/
+.agents/
+.impeccable/
+.antislop-pixel/
+skills-lock.json
