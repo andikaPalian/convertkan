@@ -9,6 +9,6 @@ export const APP_ENV = {
     (import.meta.env.VITE_WASM_CDN_URL as string | undefined) || 'https://assets.convertkan.com',
   repoUrl:
     (import.meta.env.VITE_REPO_URL as string | undefined) ||
-    'https://github.com/andikapalian/convertkan',
+    'https://github.com/andikaPalian/convertkan',
   commitSha: typeof __COMMIT_SHA__ !== 'undefined' ? __COMMIT_SHA__ : 'dev',
 } as const;

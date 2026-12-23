@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '12.30.1'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: License policy check (AGPL-3.0-or-later)
+        run: pnpm check:licenses
+
+      - name: Lint and typecheck
+        run: pnpm lint
+
+      - name: Unit & converter tests
+        run: pnpm test
+
+      - name: Build & prerender static app
+        run: pnpm build
+
+      - name: Check Cloudflare Pages 25 MiB asset limit
+        run: pnpm check:size
+
+      - name: Install Playwright Chromium
+        run: pnpm --filter @convertkan/web exec playwright install --with-deps chromium
+
+      - name: Run Playwright E2E (CSP + zero-upload)
+        run: pnpm --filter @convertkan/web exec playwright test --project=chromium

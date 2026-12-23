@@ -28,6 +28,12 @@ Start at the [documentation index](docs/README.md):
 - **PWA & Storage:** `vite-plugin-pwa`, IndexedDB (`idb-keyval`), `i18next` (EN + ID)
 - **Monorepo & Hosting:** `pnpm` workspaces, Cloudflare Pages (static) + Cloudflare R2 (WASM > 25 MiB)
 
+## Cloudflare Pages Deployment
+- **Framework preset:** None (static output)
+- **Build command:** `pnpm build`
+- **Build output directory:** `apps/web/build/client`
+- **Environment variables:** `NODE_VERSION=24`, `VITE_SITE_URL=https://convertkan.com`, `VITE_REPO_URL=https://github.com/andikaPalian/convertkan`
+
 ## License & Trademark
 Copyright (C) 2026 Andika Palian
 

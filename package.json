@@ -12,7 +12,8 @@
     "test": "vitest run",
     "test:e2e": "pnpm --filter @convertkan/web test:e2e",
     "lint": "eslint . && pnpm -r typecheck",
-    "check:licenses": "node scripts/check-licenses.mjs"
+    "check:licenses": "node scripts/check-licenses.mjs",
+    "check:size": "node scripts/check-bundle-size.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.25.0",

@@ -6,7 +6,7 @@
   "license": "AGPL-3.0-or-later",
   "scripts": {
     "dev": "react-router dev",
-    "build": "react-router build",
+    "build": "react-router build && node ../../scripts/generate-sitemap.mjs",
     "typecheck": "react-router typegen && tsc --noEmit",
     "test:e2e": "playwright test"
   },
