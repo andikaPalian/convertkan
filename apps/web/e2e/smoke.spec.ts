@@ -96,9 +96,11 @@ test('home tool search filters live, handles empty results, and expands FAQ', as
   await page.getByRole('button', { name: 'Reset search' }).click();
   await expect(page.getByRole('heading', { name: 'Popular tasks' })).toBeVisible();
 
-  const faqSummary = page.locator('details summary').first();
-  await faqSummary.click();
-  await expect(page.locator('details').first()).toHaveAttribute('open', '');
+  const faqButton = page.locator('#faq button[aria-expanded]').first();
+  await expect(faqButton).toHaveAttribute('aria-expanded', 'false');
+  await faqButton.click();
+  await expect(faqButton).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('#faq-panel-0')).toBeVisible();
 
   const expandPdf = page.getByRole('button', { name: /Show 7 more PDF tools/i });
   await expect(expandPdf).toHaveAttribute('aria-expanded', 'false');

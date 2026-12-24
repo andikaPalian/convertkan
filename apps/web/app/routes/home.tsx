@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { AnimatePresence, LazyMotion, MotionConfig, domMax } from 'motion/react';
 import * as m from 'motion/react-m';
 import {
+  AirplaneTilt,
   ArrowClockwise,
   ArrowRight,
   ArrowsLeftRight,
@@ -14,7 +15,6 @@ import {
   Camera,
   CaretDown,
   ChatCircleDots,
-  CheckCircle,
   FileArrowUp,
   FileDoc,
   FilePdf,
@@ -24,6 +24,7 @@ import {
   FilmSlate,
   FolderOpen,
   Gif,
+  GitBranch,
   Heart,
   IdentificationCard,
   ImageSquare,
@@ -41,6 +42,7 @@ import {
   Storefront,
   Subtitles,
   Table,
+  TerminalWindow,
   Trash,
   TrayArrowUp,
   VideoCamera,
@@ -169,21 +171,6 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-function formatPresetSpec(preset: (typeof PRESETS)[number]): string {
-  const parts: string[] = [preset.outputFormat.toUpperCase()];
-  if (preset.maxBytes) {
-    if (preset.maxBytes >= 1024 * 1024) {
-      parts.push(`<= ${Math.round(preset.maxBytes / (1024 * 1024))} MB`);
-    } else {
-      parts.push(`<= ${Math.round(preset.maxBytes / 1024)} KB`);
-    }
-  }
-  if (preset.width && preset.height) {
-    parts.push(`${preset.width}x${preset.height} px`);
-  }
-  return parts.join(' · ');
-}
-
 function ToolLinkCard({ tool, lang }: { tool: HomeToolItem; lang: SupportedLang }) {
   return (
     <Link
@@ -210,6 +197,57 @@ function ToolLinkCard({ tool, lang }: { tool: HomeToolItem; lang: SupportedLang 
   );
 }
 
+type PresetFilterTabId = 'all' | 'official' | 'messaging' | 'social' | 'marketplace';
+
+function getPresetVisual(category: (typeof PRESETS)[number]['category']) {
+  switch (category) {
+    case 'government-portal':
+    case 'passport':
+      return {
+        tint: 'bg-cat-preset/80',
+        icon: <IdentificationCard weight="duotone" className="size-4" aria-hidden="true" />,
+      };
+    case 'messaging':
+      return {
+        tint: 'bg-cat-media/80',
+        icon: <ChatCircleDots weight="duotone" className="size-4" aria-hidden="true" />,
+      };
+    case 'social':
+      return {
+        tint: 'bg-cat-image/80',
+        icon: <ShareNetwork weight="duotone" className="size-4" aria-hidden="true" />,
+      };
+    case 'marketplace':
+      return {
+        tint: 'bg-cat-office/80',
+        icon: <Storefront weight="duotone" className="size-4" aria-hidden="true" />,
+      };
+  }
+}
+
+function formatPresetLimit(preset: (typeof PRESETS)[number]): string {
+  const parts: string[] = [preset.outputFormat.toUpperCase()];
+  if (preset.maxBytes) {
+    if (preset.maxBytes >= 1024 * 1024) {
+      parts.push(`≤ ${Math.round(preset.maxBytes / (1024 * 1024))} MB`);
+    } else {
+      parts.push(`≤ ${Math.round(preset.maxBytes / 1024)} KB`);
+    }
+  }
+  return parts.join(' ');
+}
+
+function formatPresetDimensions(preset: (typeof PRESETS)[number]): string | null {
+  const parts: string[] = [];
+  if (preset.width && preset.height) {
+    parts.push(`${preset.width}×${preset.height} px`);
+  }
+  if (preset.aspectRatio) {
+    parts.push(preset.aspectRatio);
+  }
+  return parts.length > 0 ? parts.join(' · ') : null;
+}
+
 const EXAMPLE_SEARCH_CHIPS = ['PDF', '200KB', 'KTP', 'OCR', 'MP3', 'Excel'];
 const EASE_OUT: [number, number, number, number] = [0.22, 1, 0.36, 1];
 const VIEWPORT_ONCE = { once: true, amount: 0.12 } as const;
@@ -221,6 +259,8 @@ export default function HomePage() {
   const { t } = useTranslation();
 
   const [activeTab, setActiveTab] = useState<HomeTabId>('all');
+  const [presetTab, setPresetTab] = useState<PresetFilterTabId>('all');
+  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [isDragging, setIsDragging] = useState(false);
   const [zipStatus, setZipStatus] = useState<string | null>(null);
@@ -460,6 +500,24 @@ export default function HomePage() {
 
   const hasHighRisk = files.some((item) => item.memory.level !== 'safe');
   const hasDonateLinks = Boolean(APP_ENV.donateSaweriaUrl || APP_ENV.donateYappUrl);
+
+  const presetTabs: Array<{ id: PresetFilterTabId; label: string }> = [
+    { id: 'all', label: isId ? 'Semua preset' : 'All presets' },
+    { id: 'official', label: isId ? 'Portal & Visa' : 'Portals & Visa' },
+    { id: 'messaging', label: 'Chat & Email' },
+    { id: 'social', label: isId ? 'Medsos' : 'Social Media' },
+    { id: 'marketplace', label: isId ? 'Toko Online' : 'Marketplace' },
+  ];
+
+  const filteredPresets = useMemo(() => {
+    if (presetTab === 'all') return PRESETS;
+    if (presetTab === 'official') {
+      return PRESETS.filter(
+        (preset) => preset.category === 'government-portal' || preset.category === 'passport',
+      );
+    }
+    return PRESETS.filter((preset) => preset.category === presetTab);
+  }, [presetTab]);
 
   return (
     <MotionConfig reducedMotion="user">
@@ -1120,28 +1178,125 @@ export default function HomePage() {
 
       <m.section
         id="presets"
-        className="mt-14"
+        className="mt-16"
         initial={{ opacity: 0.72, y: 18 }}
         whileInView={{ opacity: 1, y: 0 }}
         viewport={VIEWPORT_ONCE}
         transition={{ duration: 0.38, ease: EASE_OUT }}
       >
-        <h2 className="mb-4 font-display text-2xl font-bold tracking-tight text-primary">
-          {t('presetsSection.heading')}
-        </h2>
-        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-          {PRESETS.map((preset) => (
-            <Link
-              key={preset.id}
-              to={`/${lang}/presets/${preset.id}`}
-              className="flex flex-col gap-1 rounded-xl border border-ink bg-surface px-4 py-3 text-sm transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-            >
-              <span className="font-semibold leading-snug text-primary">{preset.label[lang]}</span>
-              <span className="font-mono text-[11px] text-secondary">
-                {formatPresetSpec(preset)}
-              </span>
-            </Link>
-          ))}
+        <div className="mb-5 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div>
+            <h2 className="font-display text-2xl font-bold tracking-tight text-primary sm:text-[28px]">
+              {t('presetsSection.heading')}
+            </h2>
+            <p className="mt-1.5 max-w-xl text-sm text-secondary">
+              {isId
+                ? 'Pilih kebutuhan unggah Anda. Format, dimensi, dan batas ukuran file langsung terisi otomatis.'
+                : 'Pick your upload target. Output format, dimensions, and max file size are pre-filled automatically.'}
+            </p>
+          </div>
+          <div
+            className="flex flex-wrap items-center gap-1.5 lg:shrink-0 lg:flex-nowrap"
+            role="group"
+            aria-label={isId ? 'Filter kategori preset' : 'Filter preset categories'}
+          >
+            {presetTabs.map((tab) => {
+              const isActive = tab.id === presetTab;
+              return (
+                <m.button
+                  key={tab.id}
+                  type="button"
+                  aria-pressed={isActive}
+                  whileTap={{ scale: 0.985 }}
+                  transition={{ duration: 0.12, ease: EASE_OUT }}
+                  onClick={() => setPresetTab(tab.id)}
+                  className={`relative inline-flex min-h-10 items-center overflow-hidden rounded-lg border-[1.5px] border-ink px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:min-h-8 ${
+                    isActive
+                      ? 'bg-transparent text-cta-text'
+                      : 'bg-surface text-primary hover:bg-subtle'
+                  }`}
+                >
+                  {isActive ? (
+                    <m.span
+                      layoutId="preset-active-tab"
+                      transition={{ type: 'spring', stiffness: 460, damping: 36 }}
+                      className="absolute inset-0 rounded-[6px] bg-cta"
+                      aria-hidden="true"
+                    />
+                  ) : null}
+                  <span className="relative z-10">{tab.label}</span>
+                </m.button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <AnimatePresence mode="popLayout" initial={false}>
+            {filteredPresets.map((preset, index) => {
+              const visual = getPresetVisual(preset.category);
+              const dims = formatPresetDimensions(preset);
+              const stagger = Math.min(index * 0.025, 0.16);
+              return (
+                <m.div
+                  key={preset.id}
+                  layout="position"
+                  initial={{ opacity: 0, y: 10, scale: 0.97 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{
+                    opacity: 0,
+                    scale: 0.96,
+                    transition: { duration: 0.14, ease: EASE_OUT },
+                  }}
+                  transition={{
+                    layout: { type: 'spring', stiffness: 420, damping: 34 },
+                    opacity: { duration: 0.22, delay: stagger, ease: EASE_OUT },
+                    y: { duration: 0.24, delay: stagger, ease: EASE_OUT },
+                    scale: { duration: 0.22, delay: stagger, ease: EASE_OUT },
+                  }}
+                  className="flex"
+                >
+                  <Link
+                    to={`/${lang}/presets/${preset.id}`}
+                    className="group flex w-full flex-col rounded-2xl border-[1.5px] border-border-subtle bg-surface p-4 transition-all duration-150 ease-out hover:-translate-y-0.5 hover:border-ink hover:shadow-card-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`flex size-9 shrink-0 items-center justify-center rounded-xl border border-border-subtle text-primary ${visual.tint}`}
+                      >
+                        {visual.icon}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="rounded-full border border-border-subtle bg-subtle px-2.5 py-0.5 font-mono text-[11px] font-medium text-primary">
+                          {formatPresetLimit(preset)}
+                        </span>
+                        <ArrowRight
+                          weight="bold"
+                          className="size-3.5 shrink-0 text-secondary transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-primary"
+                          aria-hidden="true"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="mt-3 flex-1">
+                      <h3 className="font-display text-sm font-bold leading-snug text-primary">
+                        {preset.label[lang]}
+                      </h3>
+                      <p className="mt-1 text-xs leading-relaxed text-secondary">
+                        {preset.description[lang]}
+                      </p>
+                    </div>
+
+                    {dims ? (
+                      <div className="mt-3 border-t border-border-subtle pt-2.5">
+                        <span className="font-mono text-[11px] text-secondary">{dims}</span>
+                      </div>
+                    ) : null}
+                  </Link>
+                </m.div>
+              );
+            })}
+          </AnimatePresence>
         </div>
       </m.section>
 
@@ -1153,44 +1308,53 @@ export default function HomePage() {
         viewport={VIEWPORT_ONCE}
         transition={{ duration: 0.38, ease: EASE_OUT }}
       >
-        <div className="grid gap-8 lg:grid-cols-12">
+        <div className="grid items-start gap-8 lg:grid-cols-12">
           <div className="lg:col-span-5">
             <h2
               id="verify-local-heading"
-              className="font-display text-2xl font-bold tracking-tight text-primary"
+              className="font-display text-2xl font-bold tracking-tight text-primary sm:text-[28px]"
             >
               {isId ? 'Mengapa 100% lokal bisa dibuktikan sendiri?' : 'Why 100% local is verifiable'}
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-secondary">
               {isId
-                ? 'Convertkan tidak memiliki server penerima file. Semua konversi berjalan memakai Web Worker, WebAssembly, dan WebCodecs di perangkat Anda.'
-                : 'Convertkan has no file upload servers. Every conversion runs through Web Workers, WebAssembly, and WebCodecs directly on your device.'}
+                ? 'File Anda tidak pernah melewati server siapa pun. Semua proses konversi dan kompresi berjalan langsung di dalam browser perangkat Anda.'
+                : 'Your files never pass through an upload server. Every conversion and compression runs directly inside your browser.'}
             </p>
-            <div className="mt-4 flex flex-wrap gap-3 text-xs font-semibold">
+            <div className="mt-5 flex flex-wrap gap-2.5">
               <Link
                 to={`/${lang}/privacy`}
-                className="underline decoration-ink underline-offset-4 hover:text-secondary"
+                className="inline-flex min-h-10 items-center gap-2 rounded-lg border-[1.5px] border-ink bg-surface px-3.5 py-2 text-xs font-semibold text-primary transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
               >
+                <ShieldCheck weight="duotone" className="size-4" aria-hidden="true" />
                 {isId ? 'Baca jaminan privasi' : 'Read privacy guarantee'}
               </Link>
               <a
                 href={`${APP_ENV.repoUrl}/tree/${APP_ENV.commitSha}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="underline decoration-ink underline-offset-4 hover:text-secondary"
+                className="inline-flex min-h-10 items-center gap-2 rounded-lg border-[1.5px] border-ink bg-surface px-3.5 py-2 text-xs font-semibold text-primary transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
               >
+                <GitBranch weight="duotone" className="size-4" aria-hidden="true" />
                 {isId ? 'Audit kode sumber' : 'Audit source code'}
               </a>
             </div>
           </div>
 
-          <ul className="divide-y divide-border-subtle rounded-2xl border-[1.5px] border-ink bg-surface lg:col-span-7">
-            <li className="flex gap-3 p-4">
-              <CheckCircle weight="duotone" className="mt-0.5 size-4.5 shrink-0 text-status-privacy" aria-hidden="true" />
-              <div>
-                <p className="text-sm font-bold text-primary">
-                  {isId ? 'Uji dengan Mode Pesawat' : 'Test in Airplane Mode'}
-                </p>
+          <ul className="divide-y divide-border-subtle overflow-hidden rounded-2xl border-[1.5px] border-ink bg-surface lg:col-span-7">
+            <li className="flex items-start gap-3.5 p-4 transition-colors hover:bg-subtle/50 sm:p-5">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-cat-office/70 text-primary">
+                <AirplaneTilt weight="duotone" className="size-4.5" aria-hidden="true" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm font-bold text-primary">
+                    {isId ? 'Uji dengan Mode Pesawat' : 'Test in Airplane Mode'}
+                  </p>
+                  <span className="rounded-full border border-status-privacy/40 bg-cat-office/50 px-2 py-0.5 font-mono text-[11px] font-medium text-status-privacy">
+                    Offline OK
+                  </span>
+                </div>
                 <p className="mt-1 text-xs leading-relaxed text-secondary">
                   {isId
                     ? 'Matikan koneksi setelah halaman dimuat. Tool gambar, PDF, DOCX, spreadsheet, dan data tetap bisa dijalankan penuh.'
@@ -1198,12 +1362,19 @@ export default function HomePage() {
                 </p>
               </div>
             </li>
-            <li className="flex gap-3 p-4">
-              <CheckCircle weight="duotone" className="mt-0.5 size-4.5 shrink-0 text-status-privacy" aria-hidden="true" />
-              <div>
-                <p className="text-sm font-bold text-primary">
-                  {isId ? 'Periksa tab Network di DevTools' : 'Inspect the DevTools Network tab'}
-                </p>
+            <li className="flex items-start gap-3.5 p-4 transition-colors hover:bg-subtle/50 sm:p-5">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-cat-office/70 text-primary">
+                <TerminalWindow weight="duotone" className="size-4.5" aria-hidden="true" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm font-bold text-primary">
+                    {isId ? 'Periksa tab Network di DevTools' : 'Inspect the DevTools Network tab'}
+                  </p>
+                  <span className="rounded-full border border-status-privacy/40 bg-cat-office/50 px-2 py-0.5 font-mono text-[11px] font-medium text-status-privacy">
+                    0 Upload
+                  </span>
+                </div>
                 <p className="mt-1 text-xs leading-relaxed text-secondary">
                   {isId
                     ? 'Saat menjatuhkan dokumen sensitif, tidak ada request POST atau PUT yang mengirim isi file Anda keluar perangkat.'
@@ -1211,12 +1382,19 @@ export default function HomePage() {
                 </p>
               </div>
             </li>
-            <li className="flex gap-3 p-4">
-              <CheckCircle weight="duotone" className="mt-0.5 size-4.5 shrink-0 text-status-privacy" aria-hidden="true" />
-              <div>
-                <p className="text-sm font-bold text-primary">
-                  {isId ? 'Open source di bawah AGPL-3.0' : 'Open source under AGPL-3.0'}
-                </p>
+            <li className="flex items-start gap-3.5 p-4 transition-colors hover:bg-subtle/50 sm:p-5">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-cat-office/70 text-primary">
+                <GitBranch weight="duotone" className="size-4.5" aria-hidden="true" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm font-bold text-primary">
+                    {isId ? 'Open source di bawah AGPL-3.0' : 'Open source under AGPL-3.0'}
+                  </p>
+                  <span className="rounded-full border border-border-subtle bg-subtle px-2 py-0.5 font-mono text-[11px] font-medium text-primary">
+                    AGPL-3.0
+                  </span>
+                </div>
                 <p className="mt-1 text-xs leading-relaxed text-secondary">
                   {isId
                     ? 'Kode sumber aktif ditautkan langsung di footer ke commit build yang sedang Anda buka.'
@@ -1229,6 +1407,7 @@ export default function HomePage() {
       </m.section>
 
       <m.section
+        id="faq"
         className="mt-16"
         aria-labelledby="faq-heading"
         initial={{ opacity: 0.72, y: 18 }}
@@ -1236,26 +1415,75 @@ export default function HomePage() {
         viewport={VIEWPORT_ONCE}
         transition={{ duration: 0.38, ease: EASE_OUT }}
       >
-        <h2
-          id="faq-heading"
-          className="mb-4 font-display text-2xl font-bold tracking-tight text-primary"
-        >
-          {isId ? 'Pertanyaan umum' : 'Frequently asked questions'}
-        </h2>
-        <div className="divide-y divide-border-subtle rounded-2xl border-[1.5px] border-ink bg-surface">
-          {faqItems.map((item) => (
-            <details key={item.q} className="group p-4 sm:p-5">
-              <summary className="flex list-none items-center justify-between gap-4 text-sm font-bold text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
-                <span>{item.q}</span>
-                <CaretDown
-                  weight="bold"
-                  className="size-4 shrink-0 text-secondary transition-transform duration-150 group-open:rotate-180"
-                  aria-hidden="true"
-                />
-              </summary>
-              <p className="mt-3 max-w-3xl text-sm leading-relaxed text-secondary">{item.a}</p>
-            </details>
-          ))}
+        <div className="mb-5">
+          <h2
+            id="faq-heading"
+            className="font-display text-2xl font-bold tracking-tight text-primary sm:text-[28px]"
+          >
+            {isId ? 'Pertanyaan umum' : 'Frequently asked questions'}
+          </h2>
+          <p className="mt-1.5 max-w-xl text-sm text-secondary">
+            {isId
+              ? 'Jawaban singkat seputar keamanan dokumen, unduhan mesin tambahan, batas RAM, dan pemakaian offline.'
+              : 'Quick answers about document safety, optional engine downloads, RAM limits, and offline use.'}
+          </p>
+        </div>
+
+        <div className="divide-y divide-border-subtle overflow-hidden rounded-2xl border-[1.5px] border-ink bg-surface">
+          {faqItems.map((item, idx) => {
+            const isOpen = openFaqIndex === idx;
+            const panelId = `faq-panel-${idx}`;
+            return (
+              <div
+                key={item.q}
+                className={`transition-colors duration-200 ${isOpen ? 'bg-subtle/45' : 'bg-surface'}`}
+              >
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  aria-controls={panelId}
+                  onClick={() => setOpenFaqIndex((prev) => (prev === idx ? null : idx))}
+                  className="flex min-h-14 w-full items-center justify-between gap-4 px-5 py-4 text-left text-sm font-bold text-primary transition-colors hover:bg-subtle/60 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus"
+                >
+                  <span>{item.q}</span>
+                  <span
+                    className={`flex size-8 shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-subtle text-secondary transition-colors ${
+                      isOpen ? 'border-ink bg-surface text-primary' : ''
+                    }`}
+                  >
+                    <CaretDown
+                      weight="bold"
+                      className={`size-3.5 transition-transform duration-200 ease-out ${
+                        isOpen ? 'rotate-180' : ''
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </span>
+                </button>
+                <div
+                  id={panelId}
+                  aria-hidden={!isOpen}
+                  className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                  }`}
+                >
+                  <div
+                    className={`min-h-0 overflow-hidden transition-[visibility] duration-300 ${
+                      isOpen ? 'visible' : 'invisible pointer-events-none'
+                    }`}
+                  >
+                    <p
+                      className={`max-w-3xl px-5 pb-5 text-sm leading-relaxed text-secondary transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                        isOpen ? 'translate-y-0' : '-translate-y-1.5'
+                      }`}
+                    >
+                      {item.a}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </m.section>
 
