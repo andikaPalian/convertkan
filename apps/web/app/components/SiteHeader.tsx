@@ -39,7 +39,7 @@ const MEGA_MENUS: MegaMenuDefinition[] = [
   {
     id: 'convert',
     label: { en: 'Convert', id: 'Konversi' },
-    widthClass: 'w-[840px] max-w-[calc(100vw-2rem)]',
+    widthClass: 'w-[920px] max-w-[calc(100vw-2rem)]',
     gridClass: 'grid-cols-3',
     columns: [
       {
@@ -121,7 +121,7 @@ const MEGA_MENUS: MegaMenuDefinition[] = [
   {
     id: 'presets',
     label: { en: 'Presets', id: 'Preset' },
-    widthClass: 'w-[600px] max-w-[calc(100vw-2rem)]',
+    widthClass: 'w-[640px] max-w-[calc(100vw-2rem)]',
     gridClass: 'grid-cols-2',
     columns: [
       {
@@ -423,7 +423,7 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
                 transition={{ duration: 0.16, ease: EASE_OUT }}
-                className="absolute inset-x-0 top-full hidden justify-center px-4 pt-2 lg:flex"
+                className="absolute inset-x-0 top-full z-40 hidden justify-center px-4 pt-2 lg:flex"
               >
                 <div
                   className={`overflow-hidden rounded-2xl border-[1.5px] border-ink bg-surface shadow-frame ${activeMenu.widthClass}`}
@@ -431,7 +431,7 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
                   <div className={`grid gap-5 p-5 ${activeMenu.gridClass}`}>
                     {activeMenu.columns.map((col) => (
                       <div key={col.title.en} className="min-w-0">
-                        <p className="mb-2.5 px-2 font-mono text-[11px] font-semibold uppercase tracking-wide text-secondary">
+                        <p className="mb-2.5 border-b border-border-subtle px-2 pb-2 font-mono text-[11px] font-semibold uppercase tracking-wide text-secondary">
                           {col.title[lang]}
                         </p>
                         <ul className="space-y-1">
@@ -455,13 +455,18 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
                                     <ToolIcon icon={tool.icon} className="size-4" />
                                   </span>
                                   <span className="min-w-0 flex-1">
-                                    <span className="block truncate text-[13px] font-semibold leading-tight text-primary">
+                                    <span className="block text-[13px] font-semibold leading-snug text-primary">
                                       {tool.label[lang]}
                                     </span>
                                     <span className="mt-0.5 block truncate font-mono text-[10px] text-secondary">
                                       {tool.tag}
                                     </span>
                                   </span>
+                                  <ArrowRight
+                                    weight="bold"
+                                    className="size-3.5 shrink-0 -translate-x-0.5 text-secondary opacity-0 transition-all duration-150 group-hover:translate-x-0 group-hover:text-primary group-hover:opacity-100 group-focus-visible:opacity-100"
+                                    aria-hidden="true"
+                                  />
                                 </Link>
                               </li>
                             );
@@ -759,6 +764,21 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
                 </div>
               </m.aside>
             </m.div>
+          ) : null}
+        </AnimatePresence>
+
+        <AnimatePresence>
+          {activeMenu ? (
+            <m.div
+              key={`backdrop-${activeMenu.id}`}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.14, ease: EASE_OUT }}
+              onClick={() => setOpenMenu(null)}
+              aria-hidden="true"
+              className="fixed inset-x-0 top-16 bottom-0 z-30 hidden bg-black/25 backdrop-blur-[1px] lg:block"
+            />
           ) : null}
         </AnimatePresence>
       </LazyMotion>

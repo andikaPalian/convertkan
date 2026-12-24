@@ -17,43 +17,43 @@ Seluruh pasangan teks dan latar dirancang memenuhi target kontras **WCAG 2.1 AA*
 
 | Token | Light Mode (*Warm Paper*) | Dark Mode (*Warm Charcoal*) | Kegunaan |
 |---|---|---|---|
-| `--bg-canvas` | `#FAF8F3` | `#141413` | Latar belakang utama halaman |
-| `--bg-surface` | `#FFFFFF` | `#1E1E1C` | Kartu utama, dropzone, panel pengaturan |
-| `--bg-subtle` | `#F3EFE6` | `#282724` | Baris antrean file, tab tidak aktif, chip default |
-| `--border-ink` | `#111111` | `#3F3E3A` | Border kartu utama, tombol outline, bingkai jendela |
-| `--border-subtle` | `#E5E0D5` | `#2E2D2A` | Garis pemisah internal yang halus |
-| `--text-primary` | `#111111` | `#F5F3EE` | Judul dan teks utama |
-| `--text-secondary` | `#52524E` | `#A8A59E` | Subjudul, deskripsi, hint, metadata |
-| `--cta-bg` | `#111111` | `#F5F3EE` | Latar tombol aksi utama |
-| `--cta-text` | `#FFFFFF` | `#111111` | Teks tombol aksi utama |
-| `--highlight-yellow` | `#FDE047` | `#EAB308` | Pill highlight judul (`#100%Local`); teks selalu `#111111` |
-| `--focus-ring` | `#2563EB` | `#60A5FA` | Outline fokus keyboard (`2px` + offset `2px`) |
+| `--bg-canvas` | `#EDEAE1` | `#141413` | Latar belakang utama halaman |
+| `--bg-surface` | `#F7F5EE` | `#1E1E1C` | Kartu utama, dropzone, panel pengaturan |
+| `--bg-subtle` | `#E2DDD0` | `#282724` | Baris antrean file, tab tidak aktif, chip default |
+| `--border-ink` | `#262420` | `#3F3E3A` | Border kartu utama, tombol outline, bingkai jendela |
+| `--border-subtle` | `#C9C3B4` | `#2E2D2A` | Garis pemisah internal yang halus |
+| `--text-primary` | `#181715` | `#F5F3EE` | Judul dan teks utama |
+| `--text-secondary` | `#434039` | `#A8A59E` | Subjudul, deskripsi, hint, metadata |
+| `--cta-bg` | `#1E1D1A` | `#F5F3EE` | Latar tombol aksi utama |
+| `--cta-text` | `#F7F5EE` | `#111111` | Teks tombol aksi utama |
+| `--highlight-yellow` | `#EFC543` | `#EAB308` | Pill highlight judul (`#100%Local`); teks selalu `#111111` |
+| `--focus-ring` | `#1D4ED8` | `#60A5FA` | Outline fokus keyboard (`2px` + offset `2px`) |
 
 ### 2.2 Pastel Kategori Tool
 
 | Token | Kategori | Light Mode | Dark Mode |
 |---|---|---|---|
-| `--cat-pdf` | **PDF** | `#FFE4E6` *(Soft Rose)* | `#3B1D24` |
-| `--cat-image` | **Gambar** | `#FEF3C7` *(Soft Butter Yellow)* | `#382B14` |
-| `--cat-media` | **Video & Audio** | `#EDE9FE` *(Soft Lavender)* | `#261F3D` |
-| `--cat-office` | **Office & Ebook** | `#D1FAE5` *(Soft Mint)* | `#14332A` |
-| `--cat-preset` | **Preset & Privasi** | `#E0F2FE` *(Soft Sky)* | `#162C3D` |
+| `--cat-pdf` | **PDF** | `#F5D0D5` *(Muted Rose)* | `#3B1D24` |
+| `--cat-image` | **Gambar** | `#F0DDA6` *(Warm Butter)* | `#382B14` |
+| `--cat-media` | **Video & Audio** | `#DCD3F4` *(Muted Lavender)* | `#261F3D` |
+| `--cat-office` | **Office & Ebook** | `#C3E3D1` *(Muted Sage Mint)* | `#14332A` |
+| `--cat-preset` | **Preset & Privasi** | `#C4DDF2` *(Muted Sky)* | `#162C3D` |
 
 ### 2.3 Status Semantik
 
 | Token | Light Mode | Dark Mode | Kegunaan |
 |---|---|---|---|
-| `--status-privacy` | `#059669` | `#34D399` | Badge `🔒 Lokal`, status sukses |
-| `--status-warn` | `#B45309` | `#FBBF24` | Label `Beta`, peringatan RAM / e-Meterai |
-| `--status-exp` | `#6D28D9` | `#C4B5FD` | Label `Eksperimental` |
-| `--status-error` | `#DC2626` | `#F87171` | Error validasi/file rusak, aksi destruktif |
+| `--status-privacy` | `#065F46` | `#34D399` | Badge `🔒 Lokal`, status sukses |
+| `--status-warn` | `#9A3D06` | `#FBBF24` | Label `Beta`, peringatan RAM / e-Meterai |
+| `--status-exp` | `#5B21B6` | `#C4B5FD` | Label `Eksperimental` |
+| `--status-error` | `#B91C1C` | `#F87171` | Error validasi/file rusak, aksi destruktif |
 
 ### 2.4 Shadow & Elevation
 
 | Token | Light Mode | Dark Mode | Kegunaan |
 |---|---|---|---|
-| `--shadow-frame` | `4px 4px 0px #111111` | `4px 4px 0px #000000` | Bingkai jendela Dropzone utama |
-| `--shadow-card-hover` | `2px 2px 0px #111111` | `2px 2px 0px #000000` | Saat kursor mengarah ke kartu kategori / preset |
+| `--shadow-frame` | `4px 4px 0px #262420` | `4px 4px 0px #000000` | Bingkai jendela Dropzone utama |
+| `--shadow-card-hover` | `2px 2px 0px #262420` | `2px 2px 0px #000000` | Saat kursor mengarah ke kartu kategori / preset |
 | `--shadow-none` | `none` | `none` | Default state komponen workspace |
 
 ### 2.5 Contoh Implementasi `tokens.css` (Siap Salin ke `packages/ui`)
@@ -63,31 +63,31 @@ Seluruh pasangan teks dan latar dirancang memenuhi target kontras **WCAG 2.1 AA*
 /* Copyright (C) 2026 Andika Palian */
 
 :root {
-  --bg-canvas: #faf8f3;
-  --bg-surface: #ffffff;
-  --bg-subtle: #f3efe6;
-  --border-ink: #111111;
-  --border-subtle: #e5e0d5;
-  --text-primary: #111111;
-  --text-secondary: #52524e;
-  --cta-bg: #111111;
-  --cta-text: #ffffff;
-  --highlight-yellow: #fde047;
-  --focus-ring: #2563eb;
+  --bg-canvas: #edeae1;
+  --bg-surface: #f7f5ee;
+  --bg-subtle: #e2ddd0;
+  --border-ink: #262420;
+  --border-subtle: #c9c3b4;
+  --text-primary: #181715;
+  --text-secondary: #434039;
+  --cta-bg: #1e1d1a;
+  --cta-text: #f7f5ee;
+  --highlight-yellow: #efc543;
+  --focus-ring: #1d4ed8;
 
-  --cat-pdf: #ffe4e6;
-  --cat-image: #fef3c7;
-  --cat-media: #ede9fe;
-  --cat-office: #d1fae5;
-  --cat-preset: #e0f2fe;
+  --cat-pdf: #f5d0d5;
+  --cat-image: #f0dda6;
+  --cat-media: #dcd3f4;
+  --cat-office: #c3e3d1;
+  --cat-preset: #c4ddf2;
 
-  --status-privacy: #059669;
-  --status-warn: #b45309;
-  --status-exp: #6d28d9;
-  --status-error: #dc2626;
+  --status-privacy: #065f46;
+  --status-warn: #9a3d06;
+  --status-exp: #5b21b6;
+  --status-error: #b91c1c;
 
-  --shadow-frame: 4px 4px 0px #111111;
-  --shadow-card-hover: 2px 2px 0px #111111;
+  --shadow-frame: 4px 4px 0px #262420;
+  --shadow-card-hover: 2px 2px 0px #262420;
 }
 
 .dark {

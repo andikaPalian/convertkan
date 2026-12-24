@@ -2,31 +2,31 @@
 /* Copyright (C) 2026 Andika Palian */
 
 :root {
-  --bg-canvas: #faf8f3;
-  --bg-surface: #ffffff;
-  --bg-subtle: #f3efe6;
-  --border-ink: #111111;
-  --border-subtle: #e5e0d5;
-  --text-primary: #111111;
-  --text-secondary: #52524e;
-  --cta-bg: #111111;
-  --cta-text: #ffffff;
-  --highlight-yellow: #fde047;
-  --focus-ring: #2563eb;
+  --bg-canvas: #edeae1;
+  --bg-surface: #f7f5ee;
+  --bg-subtle: #e2ddd0;
+  --border-ink: #262420;
+  --border-subtle: #c9c3b4;
+  --text-primary: #181715;
+  --text-secondary: #434039;
+  --cta-bg: #1e1d1a;
+  --cta-text: #f7f5ee;
+  --highlight-yellow: #efc543;
+  --focus-ring: #1d4ed8;
 
-  --cat-pdf: #ffe4e6;
-  --cat-image: #fef3c7;
-  --cat-media: #ede9fe;
-  --cat-office: #d1fae5;
-  --cat-preset: #e0f2fe;
+  --cat-pdf: #f5d0d5;
+  --cat-image: #f0dda6;
+  --cat-media: #dcd3f4;
+  --cat-office: #c3e3d1;
+  --cat-preset: #c4ddf2;
 
-  --status-privacy: #059669;
-  --status-warn: #b45309;
-  --status-exp: #6d28d9;
-  --status-error: #dc2626;
+  --status-privacy: #065f46;
+  --status-warn: #9a3d06;
+  --status-exp: #5b21b6;
+  --status-error: #b91c1c;
 
-  --shadow-frame: 4px 4px 0px #111111;
-  --shadow-card-hover: 2px 2px 0px #111111;
+  --shadow-frame: 4px 4px 0px #262420;
+  --shadow-card-hover: 2px 2px 0px #262420;
 }
 
 .dark {
