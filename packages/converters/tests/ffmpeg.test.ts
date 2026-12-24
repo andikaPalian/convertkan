@@ -95,6 +95,12 @@ describe('ffmpeg.wasm helpers & integrity verification', () => {
     expect(requiresFfmpegEngine('3gp', 'mp4', fullCaps)).toBe(true);
     expect(requiresFfmpegEngine('wav', 'flac', fullCaps)).toBe(true);
     expect(requiresFfmpegEngine('wav', 'mp3', fullCaps)).toBe(true);
+    expect(
+      requiresFfmpegEngine('wav', 'mp3', {
+        ...fullCaps,
+        formats: { ...fullCaps.formats, mp3: true },
+      }),
+    ).toBe(true);
     expect(requiresFfmpegEngine('mp3', 'mp3', fullCaps)).toBe(false);
     expect(requiresFfmpegEngine('mp4', 'webm', fullCaps)).toBe(false);
     expect(

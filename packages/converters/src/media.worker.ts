@@ -91,14 +91,13 @@ async function getCapabilities(): Promise<MediaCapabilities> {
   const webCodecsAudio = typeof AudioEncoder !== 'undefined';
   const imageDecoder = typeof ImageDecoder !== 'undefined';
 
-  const [avc, vp9, vp8, av1, aac, opus, mp3] = await Promise.all([
+  const [avc, vp9, vp8, av1, aac, opus] = await Promise.all([
     webCodecsVideo ? canEncodeVideo('avc').catch(() => false) : Promise.resolve(false),
     webCodecsVideo ? canEncodeVideo('vp9').catch(() => false) : Promise.resolve(false),
     webCodecsVideo ? canEncodeVideo('vp8').catch(() => false) : Promise.resolve(false),
     webCodecsVideo ? canEncodeVideo('av1').catch(() => false) : Promise.resolve(false),
     webCodecsAudio ? canEncodeAudio('aac').catch(() => false) : Promise.resolve(false),
     webCodecsAudio ? canEncodeAudio('opus').catch(() => false) : Promise.resolve(false),
-    webCodecsAudio ? canEncodeAudio('mp3').catch(() => false) : Promise.resolve(false),
   ]);
 
   const anyVideo = avc || vp9 || vp8 || av1;
@@ -118,7 +117,7 @@ async function getCapabilities(): Promise<MediaCapabilities> {
       ogg: opus,
       m4a: aac || opus,
       aac,
-      mp3,
+      mp3: false,
       flac: false,
     },
   };

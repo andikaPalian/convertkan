@@ -79,7 +79,7 @@ export function requiresFfmpegEngine(
   if (outputFormat === 'flac') {
     return true;
   }
-  if (outputFormat === 'mp3' && inputFormat !== 'mp3' && !capabilities?.formats.mp3) {
+  if (outputFormat === 'mp3' && inputFormat !== 'mp3') {
     return true;
   }
   if (
