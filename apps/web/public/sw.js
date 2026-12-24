@@ -72,7 +72,12 @@ self.addEventListener('fetch', (event) => {
   }
   if (request.method !== 'GET' || request.headers.has('range')) return;
   const navigation = request.mode === 'navigate';
-  if (navigation || url.pathname.startsWith('/assets/') || APP_SHELL.includes(url.pathname)) {
+  if (
+    navigation ||
+    url.pathname.startsWith('/assets/') ||
+    url.pathname.startsWith('/ocr/') ||
+    APP_SHELL.includes(url.pathname)
+  ) {
     event.respondWith(serve(request, navigation));
   }
 });

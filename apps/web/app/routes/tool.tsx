@@ -29,8 +29,10 @@ import {
   getMediaCapabilities,
   inspectMedia,
   isFfmpegWasmCached,
+  isOcrModelCached,
   requiresFfmpegEngine,
   runLocal,
+  runOcr,
   extractPdfText,
   mergePdfs,
   organizePdfPages,
@@ -48,6 +50,9 @@ import {
   type MediaCapabilities,
   type MediaMetadata,
   type MediaOptions,
+  type OcrLanguage,
+  type OcrOutputFormat,
+  type OcrStage,
   type PageNumberOptions,
   type PdfThumbnailItem,
   type RasterOutputFormat,
@@ -56,6 +61,7 @@ import {
   type StructuredDataFormat,
 } from '@convertkan/converters';
 import { SpreadsheetControls } from '../components/SpreadsheetControls';
+import { OcrControls } from '../components/OcrControls';
 import { APP_ENV } from '../lib/env';
 import { recordHistory } from '../lib/history';
 import {
@@ -106,6 +112,7 @@ type ToolKind =
   | 'spreadsheet'
   | 'structured-data'
   | 'docx'
+  | 'ocr'
   | MediaToolKind;
 
 interface OutputItem {
@@ -156,6 +163,7 @@ function resolveToolKind(pathname: string, presetOutput?: string): ToolKind {
   if (pathname.includes('/convert/spreadsheet')) return 'spreadsheet';
   if (pathname.includes('/convert/data')) return 'structured-data';
   if (pathname.includes('/convert/docx')) return 'docx';
+  if (pathname.includes('/tools/ocr')) return 'ocr';
   if (presetOutput === 'pdf') return 'pdf-compress';
   if (presetOutput === 'mp4') return 'video-compress';
   return 'image';
@@ -170,6 +178,7 @@ const ROUTE_TITLES: Record<string, { en: string; id: string }> = {
   spreadsheet: { en: 'Spreadsheet Converter (XLSX · ODS · CSV · JSON)', id: 'Konverter Spreadsheet (XLSX · ODS · CSV · JSON)' },
   data: { en: 'JSON · YAML · XML Converter', id: 'Konverter JSON · YAML · XML' },
   docx: { en: 'DOCX to TXT / HTML / Markdown', id: 'DOCX ke TXT / HTML / Markdown' },
+  ocr: { en: 'OCR (English & Indonesian) · Searchable PDF', id: 'OCR (Indonesia & Inggris) · Searchable PDF' },
 };
 
 export function meta({ params }: { params: Record<string, string | undefined> }) {
@@ -233,7 +242,7 @@ export default function ToolPage() {
     signed: boolean;
   }>();
   const scanRequired =
-    (toolKind.startsWith('pdf') || toolKind === 'watermark-id') &&
+    (toolKind.startsWith('pdf') || toolKind === 'watermark-id' || toolKind === 'ocr') &&
     files.some((item) => item.detected.id === 'pdf');
   const scanning = scanRequired && signatureScan?.files !== files;
   const signedWarning = scanRequired && !scanning && signatureScan?.signed;
@@ -306,6 +315,13 @@ export default function ToolPage() {
   const [docxStats, setDocxStats] = useState<{ paragraphs: number; tables: number; words: number } | undefined>();
   const [docxHtmlView, setDocxHtmlView] = useState<'rendered' | 'source'>('rendered');
   const [copiedDocx, setCopiedDocx] = useState(false);
+  const [ocrLanguage, setOcrLanguage] = useState<OcrLanguage>('eng+ind');
+  const [ocrOutputFormat, setOcrOutputFormat] = useState<OcrOutputFormat>('searchable-pdf');
+  const [ocrStage, setOcrStage] = useState<OcrStage | null>(null);
+  const [ocrModelCached, setOcrModelCached] = useState(false);
+  const [ocrPreviewText, setOcrPreviewText] = useState('');
+  const [ocrStats, setOcrStats] = useState<{ pages: number; words: number; confidence: number } | undefined>();
+  const [copiedOcr, setCopiedOcr] = useState(false);
 
   // Cleanup generated object URLs when replaced/unmounted
   useEffect(() => {
@@ -345,6 +361,12 @@ export default function ToolPage() {
       setDocxStats(undefined);
       setCopiedDocx(false);
     }
+    if (toolKind === 'ocr') {
+      setOcrPreviewText('');
+      setOcrStats(undefined);
+      setOcrStage(null);
+      setCopiedOcr(false);
+    }
     if (isMediaToolKind(toolKind)) {
       setMediaSettings(defaultMediaSettings(toolKind, activePresetFromRoute));
       setSelectedPresetId(activePresetFromRoute?.id ?? '');
@@ -367,6 +389,17 @@ export default function ToolPage() {
   }, [activePresetFromRoute, lang, toolKind]);
 
   // Lazy-probe WebCodecs capabilities and ffmpeg.wasm cache state once when entering a media tool
+  useEffect(() => {
+    if (toolKind !== 'ocr') return;
+    let active = true;
+    void isOcrModelCached(ocrLanguage, APP_ENV.ocrDataBaseUrl).then((cached) => {
+      if (active) setOcrModelCached(cached);
+    });
+    return () => {
+      active = false;
+    };
+  }, [toolKind, ocrLanguage]);
+
   useEffect(() => {
     if (!isMediaTool) return;
     let active = true;
@@ -1026,6 +1059,55 @@ export default function ToolPage() {
         return;
       }
 
+      if (toolKind === 'ocr') {
+        const controller = new AbortController();
+        abortRef.current = controller;
+        const next: OutputItem[] = [];
+        try {
+          for (let i = 0; i < files.length; i += 1) {
+            const item = files[i]!;
+            const res = await runOcr(
+              item.file,
+              {
+                language: ocrLanguage,
+                outputFormat: ocrOutputFormat,
+                langBaseUrl: APP_ENV.ocrDataBaseUrl,
+                signal: controller.signal,
+              },
+              (p, stage) => {
+                setOcrStage(stage);
+                setProgress(Math.round(((i + p / 100) / files.length) * 100));
+              },
+            );
+            setOcrModelCached(true);
+            if (i === 0) {
+              setOcrPreviewText(res.text);
+              setOcrStats({
+                pages: res.pageCount,
+                words: res.wordCount,
+                confidence: res.confidence,
+              });
+              setCopiedOcr(false);
+            }
+            const base = item.file.name.replace(/\.[^.]+$/, '');
+            const ext = ocrOutputFormat === 'txt' ? 'txt' : 'pdf';
+            next.push({
+              name: `${base}-ocr.${ext}`,
+              blob: res.blob,
+              url: URL.createObjectURL(res.blob),
+              originalBytes: item.file.size,
+              metTarget: true,
+            });
+          }
+          finishOutputs(next);
+          setProgress(100);
+          return;
+        } finally {
+          setOcrStage(null);
+          if (abortRef.current === controller) abortRef.current = null;
+        }
+      }
+
       if (toolKind === 'docx') {
         const next: OutputItem[] = [];
         for (let i = 0; i < files.length; i += 1) {
@@ -1138,7 +1220,27 @@ export default function ToolPage() {
     (forceFfmpegFallback ||
       requiresFfmpegEngine(firstMediaFormat, mediaSettings.outputFormat, mediaCapabilities));
   const progressLabel =
-    ffmpegStage === 'downloading'
+    ocrStage === 'downloading-model'
+      ? lang === 'id'
+        ? 'Mengunduh model OCR…'
+        : 'Downloading OCR model…'
+      : ocrStage === 'verifying-model'
+        ? lang === 'id'
+          ? 'Memverifikasi SHA-256 model…'
+          : 'Verifying model SHA-256…'
+        : ocrStage === 'loading-engine'
+          ? lang === 'id'
+            ? 'Menyiapkan engine OCR lokal…'
+            : 'Loading local OCR engine…'
+          : ocrStage === 'recognizing'
+            ? lang === 'id'
+              ? 'Mengenali teks lokal (OCR)…'
+              : 'Recognizing text locally (OCR)…'
+            : ocrStage === 'building-pdf'
+              ? lang === 'id'
+                ? 'Menyusun Searchable PDF…'
+                : 'Building Searchable PDF…'
+              : ffmpegStage === 'downloading'
       ? lang === 'id'
         ? 'Mengunduh ffmpeg.wasm…'
         : 'Downloading ffmpeg.wasm…'
@@ -1154,7 +1256,9 @@ export default function ToolPage() {
             ? 'Memproses lokal…'
             : 'Processing locally…';
   const dropzoneAccept =
-    toolKind === 'docx'
+    toolKind === 'ocr'
+      ? 'application/pdf,.pdf,image/*,.heic,.heif'
+      : toolKind === 'docx'
       ? '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document'
       : toolKind === 'spreadsheet'
       ? '.xlsx,.ods,.csv,.json,text/csv,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet'
@@ -1170,7 +1274,9 @@ export default function ToolPage() {
               ? 'audio/*,video/*,.mp4,.webm,.mov,.mkv,.avi,.wmv,.flv,.3gp,.m4a,.aac,.ogg,.wav,.mp3,.flac'
               : undefined;
   const dropzoneHint =
-    toolKind === 'docx'
+    toolKind === 'ocr'
+      ? 'PDF (Scan) · JPG · PNG · WebP · HEIC · BMP'
+      : toolKind === 'docx'
       ? 'DOCX (Microsoft Word / LibreOffice)'
       : toolKind === 'spreadsheet'
       ? 'XLSX · ODS · CSV · JSON'
@@ -1552,6 +1658,41 @@ export default function ToolPage() {
             </div>
           ) : null}
 
+          {toolKind === 'ocr' && ocrPreviewText ? (
+            <div className="space-y-3 rounded-2xl border-[1.5px] border-ink bg-surface p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-bold text-primary">
+                    {lang === 'id' ? 'Hasil Teks OCR' : 'Extracted OCR Text'}
+                  </span>
+                  {ocrStats ? (
+                    <>
+                      <Badge tone="neutral">{ocrStats.pages} {lang === 'id' ? 'hal.' : 'pg'}</Badge>
+                      <Badge tone="neutral">{ocrStats.words} {lang === 'id' ? 'kata' : 'words'}</Badge>
+                      <Badge tone="privacy">{ocrStats.confidence}% conf</Badge>
+                    </>
+                  ) : null}
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(ocrPreviewText).then(() => {
+                      setCopiedOcr(true);
+                      setTimeout(() => setCopiedOcr(false), 1500);
+                    });
+                  }}
+                >
+                  <Copy className="size-3.5" aria-hidden="true" />
+                  {copiedOcr ? (lang === 'id' ? 'Disalin!' : 'Copied!') : lang === 'id' ? 'Salin' : 'Copy'}
+                </Button>
+              </div>
+              <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-lg border border-border-subtle bg-subtle p-3 font-mono text-xs text-primary">
+                {ocrPreviewText}
+              </pre>
+            </div>
+          ) : null}
+
           {toolKind === 'docx' && docxPreviewText ? (
             <div className="space-y-3 rounded-2xl border-[1.5px] border-ink bg-surface p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1924,6 +2065,17 @@ export default function ToolPage() {
                   <option value={270}>270° (90° Counter-clockwise)</option>
                 </select>
               </label>
+            ) : null}
+
+            {toolKind === 'ocr' ? (
+              <OcrControls
+                lang={lang}
+                language={ocrLanguage}
+                onLanguageChange={setOcrLanguage}
+                outputFormat={ocrOutputFormat}
+                onOutputFormatChange={setOcrOutputFormat}
+                modelCached={ocrModelCached}
+              />
             ) : null}
 
             {toolKind === 'docx' ? (

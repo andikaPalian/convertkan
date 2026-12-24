@@ -20,7 +20,9 @@ const ENGINES = [
   { name: 'libheif-js', purpose: 'HEIC/HEIF decoding across all modern browsers (lazy ESM WASM)', license: 'LGPL-3.0' },
   { name: 'Mediabunny (mediabunny)', purpose: 'WebCodecs video/audio conversion, trim, rotate & target-size compression (active, lazy worker)', license: 'MPL-2.0' },
   { name: 'gifenc', purpose: 'Video → GIF palette quantization & encoding (active, lazy worker)', license: 'MIT' },
-  { name: 'Pandoc WASM (planned)', purpose: 'Document conversion (Phase 3)', license: 'GPL-2.0-or-later' },
+  { name: 'tesseract.js', purpose: 'Browser-local OCR (English & Indonesian) + Searchable PDF invisible text layer (active, Phase 3C)', license: 'Apache-2.0' },
+  { name: 'tessdata_fast / best_int (@tesseract.js-data)', purpose: 'Lazy-loaded, SHA-256 verified OCR language models (eng ~2.95 MB, ind ~1.19 MB)', license: 'Apache-2.0' },
+  { name: 'Pandoc WASM (planned)', purpose: 'Extended document conversion (Phase 3+)', license: 'GPL-2.0-or-later' },
   { name: 'ffmpeg.wasm (@ffmpeg/core@0.12.10)', purpose: 'Single-thread fallback transcoding for MP3, FLAC & legacy video formats (active, lazy worker, SHA-256 verified)', license: 'GPL-2.0-or-later' },
 ];
 

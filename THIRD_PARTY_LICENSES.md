@@ -28,6 +28,6 @@ Convertkan bundles and loads open-source libraries and WebAssembly modules to pr
 | `fflate` / `libarchive.js` | Archive handling (ZIP, RAR, 7z, TAR) & XLSX/ODS containers | MIT / BSD |
 | `fast-xml-parser` (`5.12.1`) | Safe XML parsing/building (XXE disabled) for XML & XLSX/ODS (active, Phase 3A) | MIT |
 | `yaml` (`2.9.1`) | YAML 1.2 parsing & serialization for JSON ↔ YAML ↔ XML (active, Phase 3A) | ISC |
-| `tesseract.js` | Local OCR | Apache-2.0 |
+| `tesseract.js` (`7.0.0`) + `@tesseract.js-data` (`eng`/`ind`) | Local OCR (English & Indonesian) & Searchable PDF (active, Phase 3C, SHA-256 verified) | Apache-2.0 |
 
 *(Exact versions, upstream repository links, and full license texts will be populated automatically during Phase 0/1.)*

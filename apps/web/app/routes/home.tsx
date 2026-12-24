@@ -153,10 +153,12 @@ export default function HomePage() {
         { label: lang === 'id' ? 'Pisah PDF' : 'Split PDF', to: `/${lang}/pdf/split` },
         { label: 'PDF → JPG', to: `/${lang}/convert/pdf-to-jpg` },
         { label: 'PDF → TXT', to: `/${lang}/convert/pdf-to-txt` },
+        { label: 'OCR · Searchable PDF', to: `/${lang}/tools/ocr` },
         { label: lang === 'id' ? 'Kunci PDF' : 'Protect', to: `/${lang}/pdf/protect` },
         { label: lang === 'id' ? 'Buka PDF' : 'Unlock', to: `/${lang}/pdf/unlock` },
         { label: 'Watermark', to: `/${lang}/pdf/watermark` },
         { label: lang === 'id' ? 'Watermark KTP / ID' : 'ID Watermark', to: `/${lang}/tools/watermark-id` },
+        { label: 'OCR · Searchable PDF', to: `/${lang}/tools/ocr` },
       );
     }
     if (
@@ -178,6 +180,7 @@ export default function HomePage() {
         { label: 'Images → PDF', to: `/${lang}/convert/image-to-pdf` },
         { label: 'SSCASN ≤ 200 KB', to: `/${lang}/presets/id-sscasn-photo` },
         { label: lang === 'id' ? 'Watermark KTP / ID' : 'ID Watermark', to: `/${lang}/tools/watermark-id` },
+        { label: 'OCR · Searchable PDF', to: `/${lang}/tools/ocr` },
       );
     }
     if (formats.has('gif')) {
@@ -255,6 +258,7 @@ export default function HomePage() {
           { label: 'Page Numbers', to: `/${lang}/pdf/page-numbers` },
           { label: 'PDF → JPG', to: `/${lang}/convert/pdf-to-jpg` },
           { label: 'PDF → TXT', to: `/${lang}/convert/pdf-to-txt` },
+          { label: 'OCR · Searchable PDF', to: `/${lang}/tools/ocr` },
           { label: 'Protect', to: `/${lang}/pdf/protect` },
           { label: 'Unlock', to: `/${lang}/pdf/unlock` },
           { label: 'Rotate', to: `/${lang}/pdf/rotate` },
@@ -266,6 +270,7 @@ export default function HomePage() {
           { label: 'Convert JPG/PNG/WebP', to: `/${lang}/convert/image` },
           { label: 'Images → PDF', to: `/${lang}/convert/image-to-pdf` },
           { label: 'HEIC → JPG', to: `/${lang}/convert/heic-to-jpg` },
+          { label: 'OCR · Searchable PDF', to: `/${lang}/tools/ocr` },
           { label: lang === 'id' ? 'Watermark KTP / ID' : 'ID Watermark', to: `/${lang}/tools/watermark-id` },
         ];
       case 'media':
@@ -470,6 +475,7 @@ export default function HomePage() {
               { label: 'Page Numbers', href: `/${lang}/pdf/page-numbers` },
               { label: 'PDF → JPG', href: `/${lang}/convert/pdf-to-jpg` },
               { label: 'PDF → TXT', href: `/${lang}/convert/pdf-to-txt` },
+              { label: 'OCR · Searchable PDF', href: `/${lang}/tools/ocr` },
               { label: 'Protect', href: `/${lang}/pdf/protect` },
               { label: 'Unlock', href: `/${lang}/pdf/unlock` },
               { label: 'Rotate', href: `/${lang}/pdf/rotate` },
@@ -500,6 +506,7 @@ export default function HomePage() {
             }
             links={[
               { label: 'DOCX → TXT / HTML / MD', href: `/${lang}/convert/docx` },
+              { label: 'OCR · Searchable PDF', href: `/${lang}/tools/ocr` },
               { label: 'XLSX ↔ ODS ↔ CSV ↔ JSON', href: `/${lang}/convert/spreadsheet` },
               { label: 'JSON ↔ YAML ↔ XML', href: `/${lang}/convert/data` },
               { label: 'ZIP Create / Extract', href: `/${lang}/tools/zip` },

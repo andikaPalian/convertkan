@@ -6,6 +6,7 @@ import type { MediaFormat, MediaOptions } from './media';
 import type { SpreadsheetFormat } from './spreadsheet-engine';
 import type { StructuredDataFormat } from './data-engine';
 import type { DocxOutputFormat } from './docx-engine';
+import type { OcrLanguage, OcrOutputFormat } from './ocr-engine';
 import { ConverterRegistry, type Converter, type ConverterRegistration } from '@convertkan/core';
 
 function registerEngine(
@@ -267,6 +268,30 @@ export function createDefaultRegistry(): ConverterRegistry {
       const { blob } = await convertDocx(files[i]!, { outputFormat });
       results.push(blob);
       progress(Math.round(((i + 1) / files.length) * 100));
+    }
+    return results;
+  });
+
+  // Phase 3C — OCR (English & Indonesian) + Searchable PDF
+  registerEngine(registry, {
+    id: 'ocr.extract',
+    from: ['pdf', 'jpg', 'png', 'webp', 'heic', 'bmp'],
+    to: ['pdf', 'txt'],
+    engine: 'local',
+    quality: 'beta',
+    wasmBytesHint: 4_147_055,
+    phase: 3,
+  }, async (files, options, progress) => {
+    const { runOcr } = await import('./ocr-engine');
+    const language = (options.language as OcrLanguage) || 'eng+ind';
+    const outputFormat: OcrOutputFormat =
+      options.outputFormat === 'txt' ? 'txt' : 'searchable-pdf';
+    const results: Blob[] = [];
+    for (let i = 0; i < files.length; i += 1) {
+      const { blob } = await runOcr(files[i]!, { language, outputFormat }, (p) =>
+        progress(Math.round((i * 100 + p) / files.length)),
+      );
+      results.push(blob);
     }
     return results;
   });

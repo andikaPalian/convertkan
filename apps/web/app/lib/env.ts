@@ -17,6 +17,11 @@ export const APP_ENV = {
     (explicitWasmCdnUrl
       ? `${explicitWasmCdnUrl}/ffmpeg/core-0.12.10/ffmpeg-core.wasm`
       : 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm/ffmpeg-core.wasm'),
+  ocrDataBaseUrl:
+    cleanEnvUrl(import.meta.env.VITE_OCR_DATA_URL as string | undefined) ||
+    (explicitWasmCdnUrl
+      ? `${explicitWasmCdnUrl}/ocr/tessdata`
+      : 'https://cdn.jsdelivr.net/npm/@tesseract.js-data'),
   repoUrl:
     cleanEnvUrl(import.meta.env.VITE_REPO_URL as string | undefined) ||
     'https://github.com/andikaPalian/convertkan',

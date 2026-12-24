@@ -105,6 +105,32 @@ export {
   type DocxRun,
 } from './docx-engine';
 export {
+  buildSearchablePdf,
+  type BuildSearchablePdfOptions,
+  type OcrPageInput,
+  type OcrWordBox,
+} from './ocr-pdf';
+export {
+  DEFAULT_MAX_OCR_PAGES,
+  DEFAULT_OCR_ASSET_BASE,
+  DEFAULT_OCR_DATA_BASE_URL,
+  OCR_MODELS,
+  OCR_MODEL_CACHE_NAME,
+  estimateOcrModelBytes,
+  fetchVerifiedOcrModel,
+  isOcrModelCached,
+  parseOcrLangCodes,
+  resolveOcrModelUrl,
+  runOcr,
+  verifyOcrModelIntegrity,
+  type OcrLangCode,
+  type OcrLanguage,
+  type OcrOptions,
+  type OcrOutputFormat,
+  type OcrResult,
+  type OcrStage,
+} from './ocr-engine';
+export {
   convertMedia,
   inspectMedia,
   getMediaCapabilities,
