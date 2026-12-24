@@ -9,14 +9,17 @@ import * as m from 'motion/react-m';
 import {
   ArrowRight,
   CaretDown,
+  DownloadSimple,
   List,
   MagnifyingGlass,
   MoonStars,
+  ShareNetwork,
   ShieldCheck,
   SunDim,
   X,
 } from '@phosphor-icons/react';
 import { HOME_TOOLS, filterHomeTools, type HomeToolItem } from '../lib/tool-catalog';
+import { usePwaInstall } from '../lib/pwa-install';
 import { TOOL_CATEGORY_TINT, ToolIcon } from './ToolIcon';
 import type { SupportedLang } from '../lib/i18n';
 
@@ -165,6 +168,8 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mobileSection, setMobileSection] = useState<MegaMenuId | null>('convert');
+  const [iosGuideOpen, setIosGuideOpen] = useState(false);
+  const { mode: installMode, canInstall, promptInstall } = usePwaInstall();
 
   const headerRef = useRef<HTMLElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -210,6 +215,7 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
         setOpenMenu(null);
         setSearchOpen(false);
         setMobileOpen(false);
+        setIosGuideOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -271,6 +277,17 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
       window.localStorage.setItem('convertkan-lang', nextLang);
     } catch {
       // Ignore storage failures.
+    }
+  };
+
+  const handleInstallClick = async () => {
+    setOpenMenu(null);
+    if (installMode === 'native') {
+      await promptInstall();
+      setMobileOpen(false);
+    } else if (installMode === 'ios') {
+      setMobileOpen(false);
+      setIosGuideOpen(true);
     }
   };
 
@@ -352,6 +369,18 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
             </div>
 
             <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+              {canInstall ? (
+                <button
+                  type="button"
+                  onClick={() => void handleInstallClick()}
+                  aria-label={isId ? 'Pasang Aplikasi' : 'Install App'}
+                  className="hidden min-h-9 items-center gap-1.5 rounded-lg border-[1.5px] border-ink bg-cta px-2.5 py-1 text-xs font-semibold text-cta-text transition-colors hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:inline-flex"
+                >
+                  <DownloadSimple weight="bold" className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span>{isId ? 'Pasang' : 'Install'}</span>
+                </button>
+              ) : null}
+
               <button
                 type="button"
                 onClick={() => {
@@ -744,7 +773,19 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
                   </div>
                 </div>
 
-                <div className="shrink-0 border-t border-border-subtle bg-subtle/50 p-4 text-xs font-semibold">
+                <div className="shrink-0 space-y-3 border-t border-border-subtle bg-subtle/50 p-4 text-xs font-semibold">
+                  {canInstall ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleInstallClick()}
+                      className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border-[1.5px] border-ink bg-cta px-4 py-2 text-xs font-semibold text-cta-text transition-colors hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                    >
+                      <DownloadSimple weight="bold" className="size-4 shrink-0" aria-hidden="true" />
+                      <span>
+                        {isId ? 'Pasang Aplikasi (Offline)' : 'Install App (Offline)'}
+                      </span>
+                    </button>
+                  ) : null}
                   <div className="flex items-center justify-between gap-3">
                     <Link
                       to={`/${lang}/privacy`}
@@ -763,6 +804,82 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
                   </div>
                 </div>
               </m.aside>
+            </m.div>
+          ) : null}
+        </AnimatePresence>
+
+        <AnimatePresence>
+          {iosGuideOpen ? (
+            <m.div
+              key="ios-install-guide"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.14, ease: EASE_OUT }}
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
+              onClick={() => setIosGuideOpen(false)}
+            >
+              <m.div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="ios-install-title"
+                initial={{ opacity: 0, y: 12, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 8, scale: 0.98 }}
+                transition={{ duration: 0.18, ease: EASE_OUT }}
+                onClick={(event) => event.stopPropagation()}
+                className="w-full max-w-sm overflow-hidden rounded-2xl border-[1.5px] border-ink bg-surface p-5 shadow-frame"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <h2
+                    id="ios-install-title"
+                    className="font-display text-base font-bold text-primary"
+                  >
+                    {isId ? 'Pasang di iPhone / iPad' : 'Install on iPhone / iPad'}
+                  </h2>
+                  <button
+                    type="button"
+                    aria-label={isId ? 'Tutup panduan' : 'Close guide'}
+                    onClick={() => setIosGuideOpen(false)}
+                    className="inline-flex size-8 items-center justify-center rounded-lg text-secondary hover:bg-subtle hover:text-primary focus-visible:outline-2 focus-visible:outline-focus"
+                  >
+                    <X weight="bold" className="size-4" aria-hidden="true" />
+                  </button>
+                </div>
+                <ol className="mt-4 space-y-3 text-sm text-secondary">
+                  <li className="flex items-start gap-2.5">
+                    <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-ink bg-subtle font-mono text-xs font-bold text-primary">
+                      1
+                    </span>
+                    <span className="leading-snug">
+                      {isId ? 'Ketuk tombol Bagikan ' : 'Tap the Share button '}
+                      <ShareNetwork
+                        weight="duotone"
+                        className="inline size-4 align-text-bottom text-primary"
+                        aria-hidden="true"
+                      />
+                      {isId ? ' di bar Safari.' : ' in the Safari toolbar.'}
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-ink bg-subtle font-mono text-xs font-bold text-primary">
+                      2
+                    </span>
+                    <span className="leading-snug">
+                      {isId
+                        ? 'Pilih "Tambahkan ke Layar Utama" (Add to Home Screen).'
+                        : 'Select "Add to Home Screen".'}
+                    </span>
+                  </li>
+                </ol>
+                <button
+                  type="button"
+                  onClick={() => setIosGuideOpen(false)}
+                  className="mt-5 inline-flex min-h-10 w-full items-center justify-center rounded-xl border-[1.5px] border-ink bg-cta px-4 py-2 text-xs font-semibold text-cta-text"
+                >
+                  {isId ? 'Mengerti' : 'Got it'}
+                </button>
+              </m.div>
             </m.div>
           ) : null}
         </AnimatePresence>

@@ -142,6 +142,37 @@ test('global navbar mega menu, Ctrl+K quick search, and mobile drawer work smoot
   await expect(drawer.getByRole('link', { name: 'Compress PDF', exact: true })).toBeVisible();
 });
 
+test('shows PWA Install App button on beforeinstallprompt and hides after accept', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/en', { waitUntil: 'networkidle' });
+
+  await page.evaluate(() => {
+    const win = window as unknown as { __installPrompted?: number };
+    win.__installPrompted = 0;
+    const evt = new Event('beforeinstallprompt', { cancelable: true }) as Event & {
+      prompt: () => Promise<void>;
+      userChoice: Promise<{ outcome: 'accepted'; platform: string }>;
+    };
+    evt.prompt = async () => {
+      win.__installPrompted = (win.__installPrompted ?? 0) + 1;
+    };
+    evt.userChoice = Promise.resolve({ outcome: 'accepted', platform: 'web' });
+    window.dispatchEvent(evt);
+  });
+
+  const navInstall = page.locator('header').getByRole('button', { name: 'Install App' });
+  await expect(navInstall).toBeVisible();
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.getByRole('button', { name: 'Open navigation menu' }).click();
+  const drawerInstall = page.locator('#mobile-nav-drawer').getByRole('button', { name: /Install App/i });
+  await expect(drawerInstall).toBeVisible();
+  await drawerInstall.click();
+
+  expect(await page.evaluate(() => (window as unknown as { __installPrompted?: number }).__installPrompted)).toBe(1);
+  await expect(navInstall).toHaveCount(0);
+});
+
 test('converts JSON to CSV locally', async ({ page }) => {
   await page.goto('/en/convert/json-to-csv', { waitUntil: 'networkidle' });
   await page.locator('textarea').fill('[{"name":"Alice","role":"Dev"},{"name":"Bob","role":"QA"}]');
@@ -169,12 +200,21 @@ test('exposes static compliance, PWA, and SEO endpoints', async ({ request, page
     '/id/convert/data',
     '/id/convert/docx',
     '/manifest.webmanifest',
+    '/icon-192.png',
+    '/icon-512.png',
+    '/icon-maskable-512.png',
+    '/apple-touch-icon.png',
     '/sw.js',
     '/sitemap.xml',
   ]) {
     const res = await request.get(path);
     expect(res.status(), `Expected 200 for ${path}`).toBe(200);
   }
+
+  const manifest = await (await request.get('/manifest.webmanifest')).json();
+  expect(manifest.icons.some((icon: { sizes: string; type: string }) => icon.sizes === '192x192' && icon.type === 'image/png')).toBe(true);
+  expect(manifest.icons.some((icon: { sizes: string; type: string }) => icon.sizes === '512x512' && icon.type === 'image/png')).toBe(true);
+  expect(manifest.icons.some((icon: { purpose: string; type: string }) => icon.purpose === 'maskable' && icon.type === 'image/png')).toBe(true);
 
   await page.goto('/en', { waitUntil: 'networkidle' });
   const source = page.locator('footer a', { hasText: 'Source code' });

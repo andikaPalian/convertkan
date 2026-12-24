@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Andika Palian
 
 const CACHE_NAME = 'convertkan-__BUILD_ID__';
-const APP_SHELL = ['/', '/en', '/id', '/__spa-fallback.html', '/manifest.webmanifest', '/icon.svg', '/theme-init.js', /* generated assets */];
+const APP_SHELL = ['/', '/en', '/id', '/__spa-fallback.html', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/apple-touch-icon.png', '/theme-init.js', /* generated assets */];
 const shares = new Map();
 
 self.addEventListener('install', (event) => {

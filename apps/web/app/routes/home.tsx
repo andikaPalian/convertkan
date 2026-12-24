@@ -25,6 +25,7 @@ import {
   CaretDown,
   ChatCircleDots,
   Coffee,
+  DownloadSimple,
   FileArrowUp,
   FileDoc,
   FilePdf,
@@ -61,6 +62,7 @@ import {
   X,
 } from '@phosphor-icons/react';
 import { prepareFiles, useWorkspaceStore } from '../lib/store';
+import { usePwaInstall } from '../lib/pwa-install';
 import { HistoryPanel } from '../components/HistoryPanel';
 import { TOOL_CATEGORY_TINT, ToolIcon } from '../components/ToolIcon';
 import {
@@ -373,9 +375,11 @@ export default function HomePage() {
   const [presetTab, setPresetTab] = useState<PresetFilterTabId>('all');
   const [pdfIndexExpanded, setPdfIndexExpanded] = useState(false);
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(null);
+  const [iosHintOpen, setIosHintOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [isDragging, setIsDragging] = useState(false);
   const [zipStatus, setZipStatus] = useState<string | null>(null);
+  const { mode: installMode, promptInstall } = usePwaInstall();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
@@ -887,7 +891,34 @@ export default function HomePage() {
                 <span className="font-mono text-xs text-secondary">
                   {isId ? 'Tanpa akun · Tanpa upload' : 'No accounts · Zero uploads'}
                 </span>
+                {installMode === 'native' ? (
+                  <button
+                    type="button"
+                    onClick={() => void promptInstall()}
+                    className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-ink bg-surface px-3 py-1 text-xs font-semibold text-primary transition-colors hover:bg-highlight hover:text-[#111111] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                  >
+                    <DownloadSimple weight="bold" className="size-3.5" aria-hidden="true" />
+                    <span>{isId ? 'Pasang Aplikasi' : 'Install App'}</span>
+                  </button>
+                ) : installMode === 'ios' ? (
+                  <button
+                    type="button"
+                    aria-expanded={iosHintOpen}
+                    onClick={() => setIosHintOpen((prev) => !prev)}
+                    className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-ink bg-surface px-3 py-1 text-xs font-semibold text-primary transition-colors hover:bg-highlight hover:text-[#111111] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                  >
+                    <DownloadSimple weight="bold" className="size-3.5" aria-hidden="true" />
+                    <span>{isId ? 'Cara Pasang di iOS' : 'Install on iOS'}</span>
+                  </button>
+                ) : null}
               </div>
+              {installMode === 'ios' && iosHintOpen ? (
+                <p className="mt-2 rounded-xl border border-border-subtle bg-subtle px-3.5 py-2.5 text-xs leading-relaxed text-secondary">
+                  {isId
+                    ? 'Di Safari, ketuk ikon Bagikan lalu pilih "Tambahkan ke Layar Utama" agar bisa dibuka offline.'
+                    : 'In Safari, tap Share and choose "Add to Home Screen" for instant offline access.'}
+                </p>
+              ) : null}
 
               <div className="mt-7 max-w-xl">
                 <label htmlFor="tool-search" className="sr-only">
