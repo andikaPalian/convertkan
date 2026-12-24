@@ -14,6 +14,7 @@ export type HomeToolIconId =
   | 'pdf-numbers'
   | 'pdf-rotate'
   | 'pdf-watermark'
+  | 'pdf-sign'
   | 'pdf-protect'
   | 'pdf-unlock'
   | 'pdf-to-image'
@@ -21,6 +22,8 @@ export type HomeToolIconId =
   | 'ocr'
   | 'image-compress'
   | 'image-convert'
+  | 'image-edit'
+  | 'markdown'
   | 'heic'
   | 'image-to-pdf'
   | 'id-card'
@@ -205,6 +208,71 @@ export const HOME_TOOLS: HomeToolItem[] = [
     keywords: ['pdf', 'watermark', 'cap', 'stempel', 'tanda air'],
   },
   {
+    id: 'pdf-sign',
+    category: 'pdf',
+    icon: 'pdf-sign',
+    path: '/pdf/sign',
+    label: { en: 'Sign PDF (Visual)', id: 'Tanda Tangan PDF' },
+    description: {
+      en: 'Draw or upload a signature image and stamp it onto your PDF.',
+      id: 'Gambar atau unggah tanda tangan lalu tempelkan langsung ke halaman PDF.',
+    },
+    tag: 'PDF · Sign',
+    keywords: ['pdf', 'sign', 'tanda tangan', 'ttd', 'signature', 'kontrak', 'surat'],
+  },
+  {
+    id: 'pdf-to-markdown',
+    category: 'pdf',
+    icon: 'markdown',
+    path: '/convert/pdf-to-markdown',
+    label: { en: 'PDF to Markdown', id: 'PDF ke Markdown' },
+    description: {
+      en: 'Extract headings and paragraphs from PDF into clean Markdown.',
+      id: 'Ekstrak judul dan paragraf dari PDF menjadi file Markdown yang rapi.',
+    },
+    tag: 'PDF -> MD',
+    keywords: ['pdf', 'markdown', 'md', 'ekstrak', 'teks', 'convert'],
+  },
+  {
+    id: 'markdown-to-pdf',
+    category: 'pdf',
+    icon: 'markdown',
+    path: '/convert/markdown-to-pdf',
+    label: { en: 'Markdown / HTML to PDF', id: 'Markdown / HTML ke PDF' },
+    description: {
+      en: 'Turn Markdown notes or safe HTML into a clean printable PDF.',
+      id: 'Ubah catatan Markdown atau kode HTML menjadi dokumen PDF rapi siap cetak.',
+    },
+    tag: 'MD / HTML -> PDF',
+    keywords: ['markdown', 'html', 'pdf', 'md', 'cetak', 'print', 'convert'],
+  },
+  {
+    id: 'docx-to-pdf',
+    category: 'archive',
+    icon: 'docx',
+    path: '/convert/docx-to-pdf',
+    label: { en: 'DOCX to PDF (Beta)', id: 'DOCX ke PDF (Beta)' },
+    description: {
+      en: 'Convert standard Word documents into PDF locally. Complex layouts may shift.',
+      id: 'Ubah dokumen Word standar ke PDF secara lokal. Layout kompleks bisa bergeser.',
+    },
+    tag: 'DOCX -> PDF · Beta',
+    keywords: ['docx', 'word', 'pdf', 'convert', 'konversi', 'dokumen', 'beta'],
+  },
+  {
+    id: 'pdf-to-docx',
+    category: 'pdf',
+    icon: 'docx',
+    path: '/convert/pdf-to-docx',
+    label: { en: 'PDF to Word / DOCX (Beta)', id: 'PDF ke Word / DOCX (Beta)' },
+    description: {
+      en: 'Convert text-based PDFs into editable Word files locally. Complex layouts may shift.',
+      id: 'Ubah PDF berisi teks menjadi file Word yang bisa diedit. Layout kompleks bisa bergeser.',
+    },
+    tag: 'PDF -> DOCX · Beta',
+    keywords: ['pdf', 'word', 'docx', 'edit', 'convert', 'konversi', 'beta'],
+  },
+  {
     id: 'pdf-protect',
     category: 'pdf',
     icon: 'pdf-protect',
@@ -295,6 +363,136 @@ export const HOME_TOOLS: HomeToolItem[] = [
     },
     tag: 'HEIC -> JPG',
     keywords: ['heic', 'heif', 'iphone', 'jpg', 'foto', 'convert', 'konversi'],
+  },
+  {
+    id: 'heic-to-png',
+    category: 'image',
+    icon: 'heic',
+    path: '/convert/heic-to-png',
+    label: { en: 'HEIC to PNG', id: 'HEIC ke PNG' },
+    description: {
+      en: 'Convert iPhone HEIC photos into sharp lossless PNG files locally.',
+      id: 'Ubah foto HEIC iPhone menjadi PNG jernih tanpa pecah secara lokal.',
+    },
+    tag: 'HEIC -> PNG',
+    keywords: ['heic', 'heif', 'iphone', 'png', 'foto', 'convert', 'konversi'],
+  },
+  {
+    id: 'heic-to-pdf',
+    category: 'image',
+    icon: 'image-to-pdf',
+    path: '/convert/heic-to-pdf',
+    label: { en: 'HEIC to PDF', id: 'HEIC ke PDF' },
+    description: {
+      en: 'Combine iPhone HEIC photos into a single PDF document locally.',
+      id: 'Gabungkan foto HEIC iPhone menjadi satu dokumen PDF secara lokal.',
+    },
+    tag: 'HEIC -> PDF',
+    keywords: ['heic', 'heif', 'iphone', 'pdf', 'dokumen', 'scan'],
+  },
+  {
+    id: 'png-to-jpg',
+    category: 'image',
+    icon: 'image-convert',
+    path: '/convert/png-to-jpg',
+    label: { en: 'PNG to JPG', id: 'PNG ke JPG' },
+    description: {
+      en: 'Turn heavy PNG images into lighter JPG files for chat or portals.',
+      id: 'Ubah gambar PNG besar menjadi JPG lebih ringan untuk chat atau portal.',
+    },
+    tag: 'PNG -> JPG',
+    keywords: ['png', 'jpg', 'jpeg', 'convert', 'konversi', 'kompres', 'foto'],
+  },
+  {
+    id: 'jpg-to-png',
+    category: 'image',
+    icon: 'image-convert',
+    path: '/convert/jpg-to-png',
+    label: { en: 'JPG to PNG', id: 'JPG ke PNG' },
+    description: {
+      en: 'Convert JPG photos into crisp PNG files right on your device.',
+      id: 'Ubah foto JPG menjadi file PNG tajam langsung di perangkat Anda.',
+    },
+    tag: 'JPG -> PNG',
+    keywords: ['jpg', 'jpeg', 'png', 'convert', 'konversi', 'foto'],
+  },
+  {
+    id: 'webp-to-jpg',
+    category: 'image',
+    icon: 'image-convert',
+    path: '/convert/webp-to-jpg',
+    label: { en: 'WebP to JPG', id: 'WebP ke JPG' },
+    description: {
+      en: 'Convert WebP images into universal JPG files that open anywhere.',
+      id: 'Ubah gambar WebP menjadi JPG agar bisa dibuka di semua aplikasi.',
+    },
+    tag: 'WebP -> JPG',
+    keywords: ['webp', 'jpg', 'jpeg', 'convert', 'konversi', 'gambar'],
+  },
+  {
+    id: 'webp-to-png',
+    category: 'image',
+    icon: 'image-convert',
+    path: '/convert/webp-to-png',
+    label: { en: 'WebP to PNG', id: 'WebP ke PNG' },
+    description: {
+      en: 'Convert WebP images into lossless PNG files keeping transparency.',
+      id: 'Ubah gambar WebP menjadi PNG tanpa pecah dengan latar transparan.',
+    },
+    tag: 'WebP -> PNG',
+    keywords: ['webp', 'png', 'convert', 'konversi', 'transparan', 'gambar'],
+  },
+  {
+    id: 'edit-image',
+    category: 'image',
+    icon: 'image-edit',
+    path: '/tools/edit-image',
+    label: { en: 'Crop, Rotate & Flip Image', id: 'Potong, Putar & Balik Gambar' },
+    description: {
+      en: 'Visually crop, rotate 90 degrees, or flip photos right on your device.',
+      id: 'Potong, putar 90 derajat, atau balik arah foto secara visual di perangkat Anda.',
+    },
+    tag: 'Crop · Rotate',
+    keywords: ['crop', 'potong', 'rotate', 'putar', 'flip', 'balik', 'edit', 'gambar', 'foto'],
+  },
+  {
+    id: 'image-to-gif',
+    category: 'media',
+    icon: 'gif',
+    path: '/convert/image-to-gif',
+    label: { en: 'Images to GIF', id: 'Gambar ke GIF' },
+    description: {
+      en: 'Combine multiple photos into an animated GIF with custom speed.',
+      id: 'Gabungkan beberapa foto menjadi GIF animasi dengan kecepatan pilihan.',
+    },
+    tag: 'IMG -> GIF',
+    keywords: ['image', 'gambar', 'foto', 'gif', 'animasi', 'slideshow'],
+  },
+  {
+    id: 'mov-to-mp4',
+    category: 'media',
+    icon: 'video-convert',
+    path: '/convert/mov-to-mp4',
+    label: { en: 'MOV to MP4', id: 'MOV ke MP4' },
+    description: {
+      en: 'Convert iPhone MOV videos into compatible MP4 files locally.',
+      id: 'Ubah video MOV iPhone menjadi MP4 agar kompatibel di semua perangkat.',
+    },
+    tag: 'MOV -> MP4',
+    keywords: ['mov', 'mp4', 'video', 'iphone', 'convert', 'konversi'],
+  },
+  {
+    id: 'mp4-to-mp3',
+    category: 'media',
+    icon: 'audio',
+    path: '/convert/mp4-to-mp3',
+    label: { en: 'MP4 to MP3', id: 'MP4 ke MP3' },
+    description: {
+      en: 'Extract audio from MP4 videos directly into MP3 files locally.',
+      id: 'Ambil suara dari video MP4 langsung menjadi file MP3 di perangkat Anda.',
+    },
+    tag: 'MP4 -> MP3',
+    keywords: ['mp4', 'mp3', 'video', 'audio', 'ekstrak', 'suara', 'musik'],
   },
   {
     id: 'image-to-pdf',

@@ -430,3 +430,34 @@ test('watermarks an ID image locally, records metadata history, and clears it in
   await page.getByRole('button', { name: 'Hapus Semua' }).click();
   await expect(page.getByText('local-only-canary-ktp.png')).toHaveCount(0);
 });
+
+test('converts Markdown to PDF, PDF to Markdown/DOCX, DOCX to PDF, and respects SEO pair defaults', async ({ page }) => {
+  await page.goto('/en/convert/markdown-to-pdf', { waitUntil: 'networkidle' });
+  await page.locator('textarea').fill('# Local Report\n\nGenerated in browser.');
+  await page.getByRole('button', { name: 'Process Locally' }).click();
+  await expect(page.getByText('document.pdf')).toBeVisible({ timeout: 10000 });
+
+  await page.goto('/en/convert/pdf-to-markdown', { waitUntil: 'networkidle' });
+  await page.locator('input[type=file]').first().setInputFiles(FIXTURE_PDF);
+  await page.getByRole('button', { name: 'Process Locally' }).click();
+  await expect(page.locator('pre')).toContainText('Convertkan Page 1', { timeout: 15000 });
+  await expect(page.getByText('sample-multi-page.md')).toBeVisible();
+
+  await page.goto('/en/convert/pdf-to-docx', { waitUntil: 'networkidle' });
+  await page.locator('input[type=file]').first().setInputFiles(FIXTURE_PDF);
+  await page.getByRole('button', { name: 'Process Locally' }).click();
+  await expect(page.getByText('sample-multi-page.docx')).toBeVisible({ timeout: 15000 });
+
+  await page.goto('/en/convert/png-to-jpg', { waitUntil: 'networkidle' });
+  await expect(page.getByRole('button', { name: 'jpg', exact: true })).toHaveAttribute('aria-pressed', 'true');
+
+  await page.goto('/en/convert/mp4-to-mp3', { waitUntil: 'networkidle' });
+  await expect(page.getByLabel('Audio Format')).toContainText('MP3');
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  for (const route of ['/id/pdf/sign', '/id/tools/edit-image', '/id/convert/image-to-gif', '/id/convert/docx-to-pdf']) {
+    await page.goto(route, { waitUntil: 'networkidle' });
+    await expect(page.locator('h1')).toHaveCount(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), route).toBe(true);
+  }
+});

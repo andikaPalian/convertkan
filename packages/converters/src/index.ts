@@ -12,11 +12,16 @@ export {
 export { runLocal, createManagedWorker, type ManagedWorker } from './worker-host';
 export {
   convertAndCompressImage,
+  editImageTransform,
+  imagesToGif,
   watermarkImage,
   type ImageCodecMode,
+  type ImageCropRect,
+  type ImageEditTransformOptions,
   type ImageProcessOptions,
   type ImageProcessResult,
   type ImageWatermarkOptions,
+  type ImagesToGifOptions,
   type RasterOutputFormat,
 } from './image-engine';
 export {
@@ -40,20 +45,38 @@ export { decodeHeicToRgba, isHeicBytes } from './image-heic';
 export {
   addPageNumbersToPdf,
   compressPdf,
+  extractPdfStructuredPages,
   extractPdfText,
   imagesToPdf,
   mergePdfs,
   organizePdfPages,
   parsePageRange,
+  pdfToDocx,
   pdfToImages,
+  pdfToMarkdown,
   renderPdfThumbnails,
   rotatePdf,
+  signPdfVisual,
   splitPdf,
   watermarkPdf,
   type PageNumberOptions,
   type PagePlanItem,
   type PdfThumbnailItem,
+  type PdfVisualSignOptions,
 } from './pdf-engine';
+export {
+  blocksToPdf,
+  buildDocxFromBlocks,
+  docxToPdf,
+  htmlToBlocks,
+  markdownOrHtmlToPdf,
+  markdownToBlocks,
+  sanitizePdfText,
+  textPagesToMarkdown,
+  type PdfPageSizePreset,
+  type StructuredPdfLine,
+  type StructuredPdfPage,
+} from './doc-pdf-engine';
 export { pdfHasDigitalSignature, scanPdfSignature } from './pdf-signature';
 export { protectPdf, unlockPdf, type QpdfLoadOptions } from './pdf-qpdf';
 export {

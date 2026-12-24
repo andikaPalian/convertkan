@@ -3,6 +3,13 @@
 
 import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib';
 import { compressToTargetSize } from '@convertkan/core';
+import {
+  buildDocxFromBlocks,
+  markdownToBlocks,
+  sanitizePdfText,
+  textPagesToMarkdown,
+  type StructuredPdfPage,
+} from './doc-pdf-engine';
 import { convertAndCompressImage, type RasterOutputFormat } from './image-engine';
 import { compressPdfWithGhostscript } from './pdf-ghostscript';
 import {
@@ -577,5 +584,155 @@ export async function compressPdf(
     blob: bestResult!.blob,
     metTarget: bestResult!.metTarget,
     pages,
+  };
+}
+
+export interface PdfVisualSignOptions {
+  signaturePngBytes: Uint8Array;
+  pageTarget: 'last' | 'first' | 'all' | number;
+  position: 'bottom-right' | 'bottom-left' | 'bottom-center' | 'center';
+  widthRatio?: number;
+  dateText?: string;
+}
+
+export async function signPdfVisual(
+  file: Blob,
+  options: PdfVisualSignOptions,
+): Promise<Blob> {
+  if (!options.signaturePngBytes || options.signaturePngBytes.byteLength === 0) {
+    throw new Error('Draw or upload a signature image first.');
+  }
+  const doc = await PDFDocument.load(await file.arrayBuffer());
+  const pages = doc.getPages();
+  if (pages.length === 0) {
+    throw new Error('This PDF has no pages.');
+  }
+
+  const signatureImg = await doc.embedPng(options.signaturePngBytes);
+  const dateLabel = options.dateText ? sanitizePdfText(options.dateText).trim() : '';
+  const dateFont = dateLabel ? await doc.embedFont(StandardFonts.Helvetica) : undefined;
+  const widthRatio = Math.max(0.12, Math.min(0.55, options.widthRatio ?? 0.28));
+
+  const targetIndices: number[] = [];
+  if (options.pageTarget === 'all') {
+    for (let i = 0; i < pages.length; i += 1) targetIndices.push(i);
+  } else if (options.pageTarget === 'first') {
+    targetIndices.push(0);
+  } else if (options.pageTarget === 'last') {
+    targetIndices.push(pages.length - 1);
+  } else {
+    const idx = Math.max(0, Math.min(pages.length - 1, Math.floor(options.pageTarget) - 1));
+    targetIndices.push(idx);
+  }
+
+  for (const idx of targetIndices) {
+    const page = pages[idx]!;
+    const { width, height } = page.getSize();
+    const sigWidth = width * widthRatio;
+    const scale = sigWidth / Math.max(1, signatureImg.width);
+    const sigHeight = Math.min(height * 0.28, signatureImg.height * scale);
+    const finalWidth = sigHeight * (signatureImg.width / Math.max(1, signatureImg.height));
+    const marginX = 36;
+    const marginY = dateLabel ? 48 : 32;
+
+    let x = width - finalWidth - marginX;
+    let y = marginY;
+    if (options.position === 'bottom-left') {
+      x = marginX;
+    } else if (options.position === 'bottom-center') {
+      x = (width - finalWidth) / 2;
+    } else if (options.position === 'center') {
+      x = (width - finalWidth) / 2;
+      y = (height - sigHeight) / 2;
+    }
+
+    page.drawImage(signatureImg, {
+      x,
+      y,
+      width: finalWidth,
+      height: sigHeight,
+    });
+
+    if (dateLabel && dateFont) {
+      page.drawText(dateLabel, {
+        x,
+        y: Math.max(12, y - 14),
+        size: 9.5,
+        font: dateFont,
+        color: rgb(0.2, 0.2, 0.22),
+      });
+    }
+  }
+
+  return toPdfBlob(await doc.save({ useObjectStreams: true }));
+}
+
+export async function extractPdfStructuredPages(
+  file: Blob,
+  onProgress?: (progress: number) => void,
+): Promise<StructuredPdfPage[]> {
+  const pdfjsLib = await loadPdfJs();
+  const data = new Uint8Array(await file.arrayBuffer());
+  const pdf = await pdfjsLib.getDocument({ data }).promise;
+  const pages: StructuredPdfPage[] = [];
+
+  for (let i = 1; i <= pdf.numPages; i += 1) {
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    const rows = new Map<number, Array<{ x: number; text: string; size: number }>>();
+
+    for (const item of content.items) {
+      if (!('str' in item) || !item.str.trim()) continue;
+      const transform = item.transform as number[];
+      const x = transform[4] ?? 0;
+      const y = transform[5] ?? 0;
+      const size = Math.max(6, Math.hypot(transform[0] ?? 0, transform[1] ?? 0) || item.height || 11);
+      const yKey = Math.round(y / 3) * 3;
+      const list = rows.get(yKey) ?? [];
+      list.push({ x, text: item.str, size });
+      rows.set(yKey, list);
+    }
+
+    const sortedRows = Array.from(rows.entries()).sort((a, b) => b[0] - a[0]);
+    const lines = sortedRows.map(([, items]) => {
+      items.sort((a, b) => a.x - b.x);
+      const text = items.map((it) => it.text).join(' ').replace(/\s+/g, ' ').trim();
+      const maxSize = items.reduce((max, it) => Math.max(max, it.size), 0);
+      return { text, fontSize: maxSize };
+    });
+
+    pages.push({ pageNumber: i, lines });
+    onProgress?.(Math.round((i / pdf.numPages) * 100));
+  }
+
+  return pages;
+}
+
+export async function pdfToMarkdown(
+  file: Blob,
+  onProgress?: (progress: number) => void,
+): Promise<{ markdown: string; pages: number; blob: Blob }> {
+  const pages = await extractPdfStructuredPages(file, onProgress);
+  const markdown = textPagesToMarkdown(pages);
+  return {
+    markdown,
+    pages: pages.length,
+    blob: new Blob([markdown], { type: 'text/markdown;charset=utf-8' }),
+  };
+}
+
+export async function pdfToDocx(
+  file: Blob,
+  onProgress?: (progress: number) => void,
+): Promise<{ blob: Blob; pages: number; wordCount: number; markdownPreview: string }> {
+  const md = await pdfToMarkdown(file, onProgress);
+  const blocks = markdownToBlocks(md.markdown);
+  const blob = buildDocxFromBlocks(blocks);
+  const wordCount = md.markdown.trim() ? md.markdown.trim().split(/\s+/).length : 0;
+  return {
+    blob,
+    pages: md.pages,
+    wordCount,
+    markdownPreview: md.markdown,
   };
 }

@@ -2,13 +2,28 @@
 // Copyright (C) 2026 Andika Palian
 
 declare module 'gifenc' {
-  export function GIFEncoder(): {
-    writeFrame(indices: Uint8Array, width: number, height: number, options: {
-      palette: number[][]; delay: number; repeat: number;
-    }): void;
-    finish(): void;
-    bytes(): Uint8Array;
-  };
-  export function quantize(pixels: Uint8ClampedArray, colors: number): number[][];
-  export function applyPalette(pixels: Uint8ClampedArray, palette: number[][]): Uint8Array;
+  interface GifencApi {
+    GIFEncoder(): {
+      writeFrame(
+        indices: Uint8Array,
+        width: number,
+        height: number,
+        options: {
+          palette: number[][];
+          delay: number;
+          repeat: number;
+        },
+      ): void;
+      finish(): void;
+      bytes(): Uint8Array;
+    };
+    quantize(pixels: Uint8ClampedArray, colors: number): number[][];
+    applyPalette(pixels: Uint8ClampedArray, palette: number[][]): Uint8Array;
+  }
+
+  export const GIFEncoder: GifencApi['GIFEncoder'];
+  export const quantize: GifencApi['quantize'];
+  export const applyPalette: GifencApi['applyPalette'];
+  const gifenc: GifencApi | undefined;
+  export default gifenc;
 }

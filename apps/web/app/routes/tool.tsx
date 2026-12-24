@@ -33,10 +33,14 @@ import {
   convertAndCompressImage,
   convertMedia,
   convertMediaWithFfmpeg,
+  editImageTransform,
   getMediaCapabilities,
+  imagesToGif,
   inspectMedia,
   isFfmpegWasmCached,
   isOcrModelCached,
+  pdfToDocx,
+  pdfToMarkdown,
   requiresFfmpegEngine,
   runLocal,
   runOcr,
@@ -47,6 +51,7 @@ import {
   protectPdf,
   renderPdfThumbnails,
   rotatePdf,
+  signPdfVisual,
   splitPdf,
   unlockPdf,
   watermarkImage,
@@ -61,6 +66,7 @@ import {
   type OcrOutputFormat,
   type OcrStage,
   type PageNumberOptions,
+  type PdfPageSizePreset,
   type PdfThumbnailItem,
   type RasterOutputFormat,
   type SpreadsheetFormat,
@@ -69,6 +75,8 @@ import {
 } from '@convertkan/converters';
 import { SpreadsheetControls } from '../components/SpreadsheetControls';
 import { OcrControls } from '../components/OcrControls';
+import { PdfSignControls, defaultPdfSignState, type PdfSignUiState } from '../components/PdfSignControls';
+import { ImageEditControls, defaultImageEditState, type ImageEditUiState } from '../components/ImageEditControls';
 import { CustomSelect } from '../components/CustomSelect';
 import { TOOL_CATEGORY_TINT, ToolIcon } from '../components/ToolIcon';
 import { HOME_TOOLS, type HomeToolCategory } from '../lib/tool-catalog';
@@ -110,13 +118,20 @@ type ToolKind =
   | 'pdf-page-numbers'
   | 'pdf-rotate'
   | 'pdf-watermark'
+  | 'pdf-sign'
   | 'watermark-id'
   | 'pdf-protect'
   | 'pdf-unlock'
   | 'pdf-compress'
   | 'pdf-to-image'
   | 'pdf-to-txt'
+  | 'pdf-to-md'
+  | 'md-to-pdf'
+  | 'docx-to-pdf'
+  | 'pdf-to-docx'
   | 'image-to-pdf'
+  | 'image-to-gif'
+  | 'image-edit'
   | 'zip'
   | 'json-csv'
   | 'srt-vtt'
@@ -156,15 +171,24 @@ function resolveToolKind(pathname: string, presetOutput?: string): ToolKind {
   if (pathname.includes('/pdf/page-numbers')) return 'pdf-page-numbers';
   if (pathname.includes('/pdf/rotate')) return 'pdf-rotate';
   if (pathname.includes('/pdf/watermark')) return 'pdf-watermark';
+  if (pathname.includes('/pdf/sign')) return 'pdf-sign';
   if (pathname.includes('/tools/watermark-id')) return 'watermark-id';
+  if (pathname.includes('/tools/edit-image')) return 'image-edit';
   if (pathname.includes('/pdf/protect')) return 'pdf-protect';
   if (pathname.includes('/pdf/unlock')) return 'pdf-unlock';
   if (pathname.includes('/compress/pdf')) return 'pdf-compress';
   if (pathname.includes('/convert/pdf-to-jpg')) return 'pdf-to-image';
   if (pathname.includes('/convert/pdf-to-txt')) return 'pdf-to-txt';
-  if (pathname.includes('/convert/image-to-pdf')) return 'image-to-pdf';
+  if (pathname.includes('/convert/pdf-to-markdown')) return 'pdf-to-md';
+  if (pathname.includes('/convert/markdown-to-pdf')) return 'md-to-pdf';
+  if (pathname.includes('/convert/docx-to-pdf')) return 'docx-to-pdf';
+  if (pathname.includes('/convert/pdf-to-docx')) return 'pdf-to-docx';
+  if (pathname.includes('/convert/image-to-pdf') || pathname.includes('/convert/heic-to-pdf')) return 'image-to-pdf';
+  if (pathname.includes('/convert/image-to-gif')) return 'image-to-gif';
   if (pathname.includes('/convert/video-to-gif')) return 'video-to-gif';
   if (pathname.includes('/convert/gif-to-mp4')) return 'gif-to-video';
+  if (pathname.includes('/convert/mp4-to-mp3')) return 'audio';
+  if (pathname.includes('/convert/mov-to-mp4')) return 'video-convert';
   if (pathname.includes('/convert/video')) return 'video-convert';
   if (pathname.includes('/compress/video')) return 'video-compress';
   if (pathname.includes('/convert/audio')) return 'audio';
@@ -337,6 +361,15 @@ export default function ToolPage() {
   const [ocrStats, setOcrStats] = useState<{ pages: number; words: number; confidence: number } | undefined>();
   const [copiedOcr, setCopiedOcr] = useState(false);
 
+  // New tool states
+  const [pdfSignState, setPdfSignState] = useState<PdfSignUiState>(() => defaultPdfSignState(lang));
+  const [imageEditState, setImageEditState] = useState<ImageEditUiState>(() => defaultImageEditState());
+  const [mdInputMode, setMdInputMode] = useState<'markdown' | 'html'>('markdown');
+  const [pdfPageSize, setPdfPageSize] = useState<PdfPageSizePreset>('a4');
+  const [imgGifFps, setImgGifFps] = useState(4);
+  const [imgGifMaxWidth, setImgGifMaxWidth] = useState(480);
+  const [imgGifLoop, setImgGifLoop] = useState(true);
+
   // Cleanup generated object URLs when replaced/unmounted
   useEffect(() => {
     return () => {
@@ -359,8 +392,24 @@ export default function ToolPage() {
     abortRef.current?.abort();
     setError(null);
     replaceOutputs([]);
+    setExtractedText('');
     if (toolKind === 'watermark-id' || toolKind === 'pdf-watermark') {
       setWatermarkState(defaultWatermarkState(lang, toolKind === 'watermark-id' ? 'id' : 'pdf'));
+    }
+    if (toolKind === 'pdf-sign') {
+      setPdfSignState(defaultPdfSignState(lang));
+    }
+    if (toolKind === 'image-edit') {
+      setImageEditState(defaultImageEditState());
+    }
+    if (location.pathname.includes('/convert/png-to-jpg') || location.pathname.includes('/convert/webp-to-jpg')) {
+      setImgFormat('jpg');
+    } else if (
+      location.pathname.includes('/convert/jpg-to-png') ||
+      location.pathname.includes('/convert/webp-to-png') ||
+      location.pathname.includes('/convert/heic-to-png')
+    ) {
+      setImgFormat('png');
     }
     if (toolKind === 'spreadsheet') {
       setSheetInspect(undefined);
@@ -382,7 +431,13 @@ export default function ToolPage() {
       setCopiedOcr(false);
     }
     if (isMediaToolKind(toolKind)) {
-      setMediaSettings(defaultMediaSettings(toolKind, activePresetFromRoute));
+      const nextMedia = defaultMediaSettings(toolKind, activePresetFromRoute);
+      if (location.pathname.includes('/convert/mp4-to-mp3')) {
+        nextMedia.outputFormat = 'mp3';
+      } else if (location.pathname.includes('/convert/mov-to-mp4')) {
+        nextMedia.outputFormat = 'mp4';
+      }
+      setMediaSettings(nextMedia);
       setSelectedPresetId(activePresetFromRoute?.id ?? '');
       setForceFfmpegFallback(false);
       setFfmpegStage(null);
@@ -400,7 +455,7 @@ export default function ToolPage() {
         setAspectRatio(activePresetFromRoute.aspectRatio);
       }
     }
-  }, [activePresetFromRoute, lang, toolKind]);
+  }, [activePresetFromRoute, lang, location.pathname, toolKind]);
 
   // Lazy-probe WebCodecs capabilities and ffmpeg.wasm cache state once when entering a media tool
   useEffect(() => {
@@ -544,8 +599,19 @@ export default function ToolPage() {
       try {
         const prepared = await prepareFiles(selected);
         addFiles(prepared);
-        if ((toolKind === 'json-csv' || toolKind === 'srt-vtt' || toolKind === 'structured-data') && selected[0]) {
-          setTextInput(await selected[0].text());
+        if (
+          (toolKind === 'json-csv' ||
+            toolKind === 'srt-vtt' ||
+            toolKind === 'structured-data' ||
+            toolKind === 'md-to-pdf') &&
+          selected[0]
+        ) {
+          const text = await selected[0].text();
+          setTextInput(text);
+          if (toolKind === 'md-to-pdf') {
+            if (/\.html?$/i.test(selected[0].name)) setMdInputMode('html');
+            else if (/\.(md|markdown|txt)$/i.test(selected[0].name)) setMdInputMode('markdown');
+          }
           if (toolKind === 'structured-data' && prepared[0]) {
             const det = prepared[0].detected.id;
             if (det === 'json' || det === 'yaml' || det === 'xml') {
@@ -700,8 +766,149 @@ export default function ToolPage() {
         return;
       }
 
+      if (toolKind === 'md-to-pdf') {
+        const blob = await runLocal((api) =>
+          api.markdownOrHtmlToPdf(textInput, mdInputMode, { pageSize: pdfPageSize }),
+        );
+        finishOutputs([
+          {
+            name: 'document.pdf',
+            blob,
+            url: URL.createObjectURL(blob),
+            metTarget: true,
+          },
+        ]);
+        setProgress(100);
+        return;
+      }
+
       if (files.length === 0) {
         throw new Error(lang === 'id' ? 'Tambahkan minimal 1 file dulu.' : 'Add at least 1 file first.');
+      }
+
+      if (toolKind === 'pdf-sign') {
+        if (!pdfSignState.signaturePngBytes) {
+          throw new Error(
+            lang === 'id'
+              ? 'Gambar atau unggah tanda tangan terlebih dahulu.'
+              : 'Draw or upload a signature first.',
+          );
+        }
+        const blob = await signPdfVisual(files[0]!.file, {
+          signaturePngBytes: pdfSignState.signaturePngBytes,
+          pageTarget: pdfSignState.pageTarget,
+          position: pdfSignState.position,
+          widthRatio: pdfSignState.widthPct / 100,
+          dateText: pdfSignState.includeDate ? pdfSignState.dateText : undefined,
+        });
+        finishOutputs([
+          {
+            name: files[0]!.file.name.replace(/\.pdf$/i, '-signed.pdf'),
+            blob,
+            url: URL.createObjectURL(blob),
+            originalBytes: files[0]!.file.size,
+            metTarget: true,
+          },
+        ]);
+        setProgress(100);
+        return;
+      }
+
+      if (toolKind === 'pdf-to-md') {
+        const res = await pdfToMarkdown(files[0]!.file, (p) => setProgress(p));
+        setExtractedText(res.markdown);
+        finishOutputs([
+          {
+            name: files[0]!.file.name.replace(/\.pdf$/i, '.md'),
+            blob: res.blob,
+            url: URL.createObjectURL(res.blob),
+            originalBytes: files[0]!.file.size,
+            metTarget: true,
+          },
+        ]);
+        setProgress(100);
+        return;
+      }
+
+      if (toolKind === 'pdf-to-docx') {
+        const res = await pdfToDocx(files[0]!.file, (p) => setProgress(p));
+        setExtractedText(res.markdownPreview);
+        finishOutputs([
+          {
+            name: files[0]!.file.name.replace(/\.pdf$/i, '.docx'),
+            blob: res.blob,
+            url: URL.createObjectURL(res.blob),
+            originalBytes: files[0]!.file.size,
+            metTarget: true,
+          },
+        ]);
+        setProgress(100);
+        return;
+      }
+
+      if (toolKind === 'docx-to-pdf') {
+        const blob = await runLocal((api) =>
+          api.docxToPdf(files[0]!.file, { pageSize: pdfPageSize }),
+        );
+        finishOutputs([
+          {
+            name: files[0]!.file.name.replace(/\.docx$/i, '.pdf'),
+            blob,
+            url: URL.createObjectURL(blob),
+            originalBytes: files[0]!.file.size,
+            metTarget: true,
+          },
+        ]);
+        setProgress(100);
+        return;
+      }
+
+      if (toolKind === 'image-edit') {
+        const next: OutputItem[] = [];
+        for (let i = 0; i < files.length; i += 1) {
+          const item = files[i]!;
+          const res = await editImageTransform(item.file, {
+            rotate: imageEditState.rotate,
+            flipHorizontal: imageEditState.flipHorizontal,
+            flipVertical: imageEditState.flipVertical,
+            crop: i === 0 ? imageEditState.crop : undefined,
+            outputFormat: imageEditState.outputFormat,
+            quality: imageEditState.quality / 100,
+          });
+          const base = item.file.name.replace(/\.[^.]+$/, '');
+          next.push({
+            name: `${base}-edited.${imageEditState.outputFormat}`,
+            blob: res.blob,
+            url: URL.createObjectURL(res.blob),
+            beforeUrl: res.beforePreviewBlob
+              ? URL.createObjectURL(res.beforePreviewBlob)
+              : URL.createObjectURL(item.file),
+            originalBytes: res.originalBytes,
+            metTarget: true,
+          });
+          setProgress(Math.round(((i + 1) / files.length) * 100));
+        }
+        finishOutputs(next);
+        return;
+      }
+
+      if (toolKind === 'image-to-gif') {
+        const res = await imagesToGif(
+          files.map((item) => item.file),
+          { fps: imgGifFps, maxWidth: imgGifMaxWidth, loop: imgGifLoop },
+          (p) => setProgress(p),
+        );
+        finishOutputs([
+          {
+            name: 'animated.gif',
+            blob: res.blob,
+            url: URL.createObjectURL(res.blob),
+            originalBytes: files.reduce((sum, item) => sum + item.file.size, 0),
+            metTarget: true,
+          },
+        ]);
+        setProgress(100);
+        return;
       }
 
       if (toolKind === 'image') {
@@ -1252,7 +1459,11 @@ export default function ToolPage() {
         ? 'Diproses langsung di perangkat Anda tanpa mengunggah file.'
         : 'Processed directly on your device with zero uploads.');
 
-  const isTextTool = toolKind === 'json-csv' || toolKind === 'srt-vtt' || toolKind === 'structured-data';
+  const isTextTool =
+    toolKind === 'json-csv' ||
+    toolKind === 'srt-vtt' ||
+    toolKind === 'structured-data' ||
+    toolKind === 'md-to-pdf';
   const hasOutputReady =
     outputs.length > 0 ||
     Boolean(textOutput) ||
@@ -1308,12 +1519,14 @@ export default function ToolPage() {
   const dropzoneAccept =
     toolKind === 'ocr'
       ? 'application/pdf,.pdf,image/*,.heic,.heif'
-      : toolKind === 'docx'
+      : toolKind === 'docx' || toolKind === 'docx-to-pdf'
       ? '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document'
       : toolKind === 'spreadsheet'
       ? '.xlsx,.ods,.csv,.json,text/csv,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet'
       : toolKind === 'watermark-id'
       ? 'image/*,.heic,.heif,application/pdf,.pdf'
+      : toolKind === 'image-edit' || toolKind === 'image-to-gif'
+      ? 'image/*,.heic,.heif'
       : toolKind.startsWith('pdf')
         ? 'application/pdf,.pdf'
         : toolKind === 'gif-to-video'
@@ -1384,6 +1597,9 @@ export default function ToolPage() {
           </div>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {toolKind === 'pdf-to-docx' || toolKind === 'docx-to-pdf' ? (
+            <Badge tone="beta">{t('badges.beta')}</Badge>
+          ) : null}
           <Badge tone="privacy">{t('badges.local')}</Badge>
           <Badge tone="neutral">{t('badges.offlineReady')}</Badge>
         </div>
@@ -1430,7 +1646,25 @@ export default function ToolPage() {
               </div>
               <div className="space-y-3 p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                {toolKind === 'structured-data' ? (
+                {toolKind === 'md-to-pdf' ? (
+                  <div className="inline-flex rounded-xl border-[1.5px] border-ink bg-subtle/60 p-1">
+                    {(['markdown', 'html'] as const).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        aria-pressed={mdInputMode === mode}
+                        onClick={() => setMdInputMode(mode)}
+                        className={`min-h-8 rounded-lg px-3 text-xs font-semibold transition-colors ${
+                          mdInputMode === mode
+                            ? 'bg-cta text-cta-text'
+                            : 'text-primary hover:bg-surface'
+                        }`}
+                      >
+                        {mode === 'markdown' ? 'Markdown' : 'HTML'}
+                      </button>
+                    ))}
+                  </div>
+                ) : toolKind === 'structured-data' ? (
                   <div className="flex flex-wrap items-center gap-2">
                     <CustomSelect<StructuredDataFormat>
                       compact
@@ -1470,12 +1704,16 @@ export default function ToolPage() {
                   </span>
                 )}
                 <div className="flex items-center gap-2">
-                  {toolKind === 'structured-data' ? (
+                  {toolKind === 'structured-data' || toolKind === 'md-to-pdf' ? (
                     <label className="inline-flex min-h-8 cursor-pointer items-center rounded-lg border border-ink bg-subtle px-2.5 py-1 text-xs font-semibold text-primary hover:bg-highlight hover:text-[#111111]">
                       {lang === 'id' ? 'Muat File' : 'Load File'}
                       <input
                         type="file"
-                        accept=".json,.yaml,.yml,.xml,application/json,application/yaml,application/xml,text/xml"
+                        accept={
+                          toolKind === 'md-to-pdf'
+                            ? '.md,.markdown,.html,.htm,.txt,text/markdown,text/html,text/plain'
+                            : '.json,.yaml,.yml,.xml,application/json,application/yaml,application/xml,text/xml'
+                        }
                         className="sr-only"
                         onChange={(e) => {
                           const picked = e.target.files ? Array.from(e.target.files) : [];
@@ -1485,20 +1723,22 @@ export default function ToolPage() {
                       />
                     </label>
                   ) : null}
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      if (toolKind === 'structured-data') {
-                        setStructuredFrom(structuredTo);
-                        setStructuredTo(structuredFrom);
-                      } else {
-                        setDataDirection((d) => (d === 'forward' ? 'reverse' : 'forward'));
-                      }
-                    }}
-                  >
-                    {lang === 'id' ? 'Balik Arah' : 'Swap Direction'}
-                  </Button>
+                  {toolKind !== 'md-to-pdf' ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        if (toolKind === 'structured-data') {
+                          setStructuredFrom(structuredTo);
+                          setStructuredTo(structuredFrom);
+                        } else {
+                          setDataDirection((d) => (d === 'forward' ? 'reverse' : 'forward'));
+                        }
+                      }}
+                    >
+                      {lang === 'id' ? 'Balik Arah' : 'Swap Direction'}
+                    </Button>
+                  ) : null}
                 </div>
               </div>
               <textarea
@@ -1507,7 +1747,11 @@ export default function ToolPage() {
                 onChange={(e) => setTextInput(e.target.value)}
                 rows={8}
                 placeholder={
-                  toolKind === 'json-csv'
+                  toolKind === 'md-to-pdf'
+                    ? mdInputMode === 'html'
+                      ? '<h1>Judul Dokumen</h1>\n<p>Isi paragraf Anda di sini.</p>'
+                      : '# Judul Dokumen\n\nParagraf dengan **teks tebal**.\n\n- Poin pertama\n- Poin kedua'
+                    : toolKind === 'json-csv'
                     ? '[{"name":"Alice","role":"Dev"}]'
                     : toolKind === 'structured-data'
                       ? structuredFrom === 'yaml'
@@ -1934,7 +2178,8 @@ export default function ToolPage() {
           </AnimatePresence>
 
           <AnimatePresence initial={false}>
-            {toolKind === 'pdf-to-txt' && extractedText ? (
+            {(toolKind === 'pdf-to-txt' || toolKind === 'pdf-to-md' || toolKind === 'pdf-to-docx') &&
+            extractedText ? (
               <m.div
                 key="pdf-txt-preview"
                 initial={{ opacity: 0, y: 12, scale: 0.99 }}
@@ -1945,7 +2190,17 @@ export default function ToolPage() {
               >
               <div className="flex items-center justify-between">
                 <h2 className="font-display text-base font-bold text-primary">
-                  {lang === 'id' ? 'Teks Hasil Ekstraksi' : 'Extracted Text'}
+                  {toolKind === 'pdf-to-md'
+                    ? lang === 'id'
+                      ? 'Pratinjau Markdown'
+                      : 'Markdown Preview'
+                    : toolKind === 'pdf-to-docx'
+                      ? lang === 'id'
+                        ? 'Pratinjau Teks Dokumen'
+                        : 'Document Text Preview'
+                      : lang === 'id'
+                        ? 'Teks Hasil Ekstraksi'
+                        : 'Extracted Text'}
                 </h2>
                 <Button
                   variant="secondary"
@@ -2656,6 +2911,103 @@ export default function ToolPage() {
                     </span>
                   </div>
                 ) : null}
+              </div>
+            ) : null}
+
+            {toolKind === 'pdf-sign' ? (
+              <PdfSignControls
+                lang={lang}
+                state={pdfSignState}
+                onChange={setPdfSignState}
+              />
+            ) : null}
+
+            {toolKind === 'image-edit' ? (
+              <ImageEditControls
+                lang={lang}
+                state={imageEditState}
+                onChange={setImageEditState}
+                previewFile={files[0]?.file}
+              />
+            ) : null}
+
+            {toolKind === 'md-to-pdf' || toolKind === 'docx-to-pdf' ? (
+              <div className="space-y-3 text-sm">
+                <CustomSelect<PdfPageSizePreset>
+                  label={lang === 'id' ? 'Ukuran kertas' : 'Page size'}
+                  value={pdfPageSize}
+                  onChange={setPdfPageSize}
+                  options={[
+                    { value: 'a4', label: 'A4', badge: '210×297 mm' },
+                    { value: 'letter', label: 'Letter', badge: '8.5×11 in' },
+                  ]}
+                />
+                {toolKind === 'docx-to-pdf' ? (
+                  <p className="text-xs leading-relaxed text-secondary">
+                    {lang === 'id'
+                      ? 'Beta: cocok untuk dokumen Word teks, judul, daftar, dan tabel standar. Tata letak kompleks atau gambar tersemat dapat sedikit bergeser karena diproses 100% lokal tanpa server.'
+                      : 'Beta: best for standard text, headings, lists, and tables. Complex layouts or embedded graphics may shift slightly because processing runs locally without a server.'}
+                  </p>
+                ) : (
+                  <p className="text-xs leading-relaxed text-secondary">
+                    {lang === 'id'
+                      ? 'Mendukung judul, daftar, cetak tebal/miring, blok kode, dan tabel sederhana.'
+                      : 'Supports headings, lists, bold/italic text, code blocks, and simple tables.'}
+                  </p>
+                )}
+              </div>
+            ) : null}
+
+            {toolKind === 'pdf-to-docx' ? (
+              <p className="rounded-xl border border-border-subtle bg-subtle/50 p-3 text-xs leading-relaxed text-secondary">
+                {lang === 'id'
+                  ? 'Beta: mengekstrak teks dan struktur judul dari PDF menjadi file .docx yang bisa diedit. Tidak disarankan untuk PDF hasil scan (gunakan OCR dulu) atau tata letak grafis rumit.'
+                  : 'Beta: extracts text and heading structure from PDF into an editable .docx file. Not recommended for scanned PDFs (use OCR first) or complex graphic layouts.'}
+              </p>
+            ) : null}
+
+            {toolKind === 'pdf-to-md' ? (
+              <p className="text-xs leading-relaxed text-secondary">
+                {lang === 'id'
+                  ? 'Mendeteksi judul dan paragraf otomatis dari PDF berbasis teks lalu menyimpannya sebagai Markdown (.md).'
+                  : 'Automatically detects headings and paragraphs from text-based PDFs and exports clean Markdown (.md).'}
+              </p>
+            ) : null}
+
+            {toolKind === 'image-to-gif' ? (
+              <div className="space-y-3 text-sm">
+                <div className="grid grid-cols-2 gap-3">
+                  <CustomSelect
+                    label={lang === 'id' ? 'Kecepatan (FPS)' : 'Speed (FPS)'}
+                    value={String(imgGifFps)}
+                    onChange={(val) => setImgGifFps(Number(val))}
+                    options={[
+                      { value: '2', label: '2 fps' },
+                      { value: '4', label: '4 fps' },
+                      { value: '8', label: '8 fps' },
+                      { value: '12', label: '12 fps' },
+                    ]}
+                  />
+                  <CustomSelect
+                    label={lang === 'id' ? 'Lebar maks' : 'Max width'}
+                    value={String(imgGifMaxWidth)}
+                    onChange={(val) => setImgGifMaxWidth(Number(val))}
+                    options={[
+                      { value: '320', label: '320px' },
+                      { value: '480', label: '480px' },
+                      { value: '640', label: '640px' },
+                    ]}
+                  />
+                </div>
+                <label className="flex items-center gap-2.5 text-xs font-semibold text-primary">
+                  <input
+                    type="checkbox"
+                    className="size-4 rounded border-ink accent-cta"
+                    checked={imgGifLoop}
+                    onChange={(e) => setImgGifLoop(e.target.checked)}
+                  />
+                  {lang === 'id' ? 'Ulang terus menerus (loop)' : 'Loop continuously'}
+                </label>
               </div>
             ) : null}
 

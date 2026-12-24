@@ -519,3 +519,181 @@ export async function watermarkImage(
     source.cleanup();
   }
 }
+
+export interface ImageCropRect {
+  xPct: number;
+  yPct: number;
+  widthPct: number;
+  heightPct: number;
+}
+
+export interface ImageEditTransformOptions {
+  rotate: 0 | 90 | 180 | 270;
+  flipHorizontal?: boolean;
+  flipVertical?: boolean;
+  crop?: ImageCropRect;
+  outputFormat: Exclude<RasterOutputFormat, 'avif'>;
+  quality?: number;
+}
+
+export async function editImageTransform(
+  file: File,
+  options: ImageEditTransformOptions,
+): Promise<ImageProcessResult> {
+  const source = await decodeImageSource(file);
+  const crop = options.crop ?? { xPct: 0, yPct: 0, widthPct: 100, heightPct: 100 };
+  const sx = Math.max(0, Math.min(source.width - 1, Math.round((crop.xPct / 100) * source.width)));
+  const sy = Math.max(0, Math.min(source.height - 1, Math.round((crop.yPct / 100) * source.height)));
+  const sw = Math.max(1, Math.min(source.width - sx, Math.round((crop.widthPct / 100) * source.width)));
+  const sh = Math.max(1, Math.min(source.height - sy, Math.round((crop.heightPct / 100) * source.height)));
+
+  const swapped = options.rotate === 90 || options.rotate === 270;
+  const outWidth = swapped ? sh : sw;
+  const outHeight = swapped ? sw : sh;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = outWidth;
+  canvas.height = outHeight;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    source.cleanup();
+    throw new Error('Canvas 2D context is unavailable in this browser.');
+  }
+
+  try {
+    const cropCanvas = document.createElement('canvas');
+    cropCanvas.width = sw;
+    cropCanvas.height = sh;
+    const cropCtx = cropCanvas.getContext('2d');
+    if (!cropCtx) throw new Error('Canvas 2D context is unavailable in this browser.');
+    source.draw(cropCtx, sx, sy, sw, sh, sw, sh);
+
+    if (options.outputFormat === 'jpg') {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, outWidth, outHeight);
+    }
+    ctx.save();
+    ctx.translate(outWidth / 2, outHeight / 2);
+    if (options.rotate !== 0) {
+      ctx.rotate((options.rotate * Math.PI) / 180);
+    }
+    ctx.scale(options.flipHorizontal ? -1 : 1, options.flipVertical ? -1 : 1);
+    ctx.drawImage(cropCanvas, -sw / 2, -sh / 2, sw, sh);
+    ctx.restore();
+    cropCanvas.width = 0;
+    cropCanvas.height = 0;
+
+    const quality = options.quality ?? 0.9;
+    const blob = await canvasToBlob(
+      canvas,
+      MIME_BY_FORMAT[options.outputFormat],
+      options.outputFormat === 'png' ? undefined : quality,
+    );
+
+    return {
+      blob,
+      width: outWidth,
+      height: outHeight,
+      quality,
+      metTarget: true,
+      originalBytes: file.size,
+      outputBytes: blob.size,
+      beforePreviewBlob: source.beforePreviewBlob,
+    };
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+    source.cleanup();
+  }
+}
+
+export interface ImagesToGifOptions {
+  fps?: number;
+  maxWidth?: number;
+  loop?: boolean;
+  backgroundColor?: string;
+}
+
+export async function imagesToGif(
+  files: File[],
+  options: ImagesToGifOptions = {},
+  onProgress?: (progress: number) => void,
+): Promise<{ blob: Blob; width: number; height: number; frameCount: number }> {
+  if (files.length === 0) {
+    throw new Error('Select at least one image to create a GIF.');
+  }
+
+  const fps = Math.max(1, Math.min(20, options.fps ?? 4));
+  const delayMs = Math.round(1000 / fps);
+  const maxWidth = Math.max(120, Math.min(1024, options.maxWidth ?? 480));
+  const bg = options.backgroundColor ?? '#FFFFFF';
+
+  const firstSource = await decodeImageSource(files[0]!);
+  const scale = firstSource.width > maxWidth ? maxWidth / firstSource.width : 1;
+  const width = Math.max(1, Math.round(firstSource.width * scale));
+  const height = Math.max(1, Math.round(firstSource.height * scale));
+  firstSource.cleanup();
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) {
+    throw new Error('Canvas 2D context is unavailable in this browser.');
+  }
+
+  const gifencMod = await import('gifenc');
+  const { GIFEncoder, quantize, applyPalette } = gifencMod.default ?? gifencMod;
+  const gif = GIFEncoder();
+
+  try {
+    for (let i = 0; i < files.length; i += 1) {
+      const source = await decodeImageSource(files[i]!);
+      try {
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, width, height);
+        const fitScale = Math.min(width / source.width, height / source.height);
+        const dw = Math.round(source.width * fitScale);
+        const dh = Math.round(source.height * fitScale);
+        const dx = Math.round((width - dw) / 2);
+        const dy = Math.round((height - dh) / 2);
+
+        const tmp = document.createElement('canvas');
+        tmp.width = dw;
+        tmp.height = dh;
+        const tmpCtx = tmp.getContext('2d');
+        if (!tmpCtx) throw new Error('Canvas 2D context is unavailable.');
+        source.draw(tmpCtx, 0, 0, source.width, source.height, dw, dh);
+        ctx.drawImage(tmp, dx, dy, dw, dh);
+        tmp.width = 0;
+        tmp.height = 0;
+
+        const rgba = ctx.getImageData(0, 0, width, height).data;
+        const palette = quantize(rgba, 256);
+        const index = applyPalette(rgba, palette);
+        gif.writeFrame(index, width, height, {
+          palette,
+          delay: delayMs,
+          repeat: options.loop === false ? -1 : 0,
+        });
+      } finally {
+        source.cleanup();
+      }
+      onProgress?.(Math.round(((i + 1) / files.length) * 100));
+    }
+
+    gif.finish();
+    const bytes = gif.bytes();
+    const copy = new Uint8Array(bytes.byteLength);
+    copy.set(bytes);
+    return {
+      blob: new Blob([copy.buffer], { type: 'image/gif' }),
+      width,
+      height,
+      frameCount: files.length,
+    };
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+}

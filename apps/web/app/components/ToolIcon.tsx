@@ -7,8 +7,10 @@ import {
   BracketsCurly,
   Camera,
   ChatCircleDots,
+  Crop,
   FileArrowUp,
   FileDoc,
+  FileMd,
   FilePdf,
   FileText,
   FileZip,
@@ -64,6 +66,8 @@ export function ToolIcon({
       return <ArrowClockwise weight="duotone" className={className} aria-hidden="true" />;
     case 'pdf-watermark':
       return <Stamp weight="duotone" className={className} aria-hidden="true" />;
+    case 'pdf-sign':
+      return <FilePdf weight="duotone" className={className} aria-hidden="true" />;
     case 'pdf-protect':
       return <LockKey weight="duotone" className={className} aria-hidden="true" />;
     case 'pdf-unlock':
@@ -78,6 +82,10 @@ export function ToolIcon({
       return <ImageSquare weight="duotone" className={className} aria-hidden="true" />;
     case 'image-convert':
       return <ArrowsLeftRight weight="duotone" className={className} aria-hidden="true" />;
+    case 'image-edit':
+      return <Crop weight="duotone" className={className} aria-hidden="true" />;
+    case 'markdown':
+      return <FileMd weight="duotone" className={className} aria-hidden="true" />;
     case 'heic':
       return <Camera weight="duotone" className={className} aria-hidden="true" />;
     case 'image-to-pdf':

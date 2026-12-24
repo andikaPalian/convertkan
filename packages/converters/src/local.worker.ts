@@ -6,6 +6,7 @@ import { detectFormat } from '@convertkan/core';
 import { extractZipBlob, zipCreateConverter } from './archive-zip';
 import { convertStructuredData, csvToJson, jsonToCsv, srtToVtt, vttToSrt } from './data-engine';
 import { convertDocx } from './docx-engine';
+import { docxToPdf, markdownOrHtmlToPdf } from './doc-pdf-engine';
 import { convertSpreadsheet, inspectSpreadsheet } from './spreadsheet-engine';
 
 const jobs = {
@@ -21,6 +22,8 @@ const jobs = {
   srtToVtt,
   vttToSrt,
   convertDocx,
+  docxToPdf,
+  markdownOrHtmlToPdf,
   inspectSpreadsheet,
   convertSpreadsheet,
 };
