@@ -844,9 +844,14 @@ export default function HomePage() {
           <h2 className="font-display text-2xl font-bold tracking-tight text-primary sm:text-[28px]">
             {t('categories.heading')}
           </h2>
+          <p className="mt-1.5 max-w-2xl text-sm text-secondary">
+            {isId
+              ? 'Pilih kategori sesuai jenis file Anda. Setiap alat berjalan lokal di browser dan terbuka dalam satu klik.'
+              : 'Pick a category based on your file type. Every tool runs locally in your browser and opens in one click.'}
+          </p>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid items-start gap-4 lg:grid-cols-2">
           <m.div
             initial={{ opacity: 0.72, y: 14 }}
             whileInView={{ opacity: 1, y: 0 }}
@@ -859,20 +864,92 @@ export default function HomePage() {
               icon={<FilePdf weight="duotone" className="size-5" aria-hidden="true" />}
               title={t('categories.pdf.title')}
               description={t('categories.pdf.desc')}
+              countLabel={isId ? '13 alat' : '13 tools'}
+              initialVisibleCount={6}
+              moreLabel={(remaining) =>
+                isId ? `Lihat ${remaining} alat PDF lainnya` : `Show ${remaining} more PDF tools`
+              }
+              lessLabel={isId ? 'Sembunyikan alat lainnya' : 'Show fewer PDF tools'}
               className="w-full"
               links={[
-                { label: 'Merge PDF', href: `/${lang}/pdf/merge` },
-                { label: 'Organize', href: `/${lang}/pdf/organize` },
-                { label: 'Split PDF', href: `/${lang}/pdf/split` },
-                { label: 'Compress PDF', href: `/${lang}/compress/pdf` },
-                { label: 'Page Numbers', href: `/${lang}/pdf/page-numbers` },
-                { label: 'PDF → JPG', href: `/${lang}/convert/pdf-to-jpg` },
-                { label: 'PDF → TXT', href: `/${lang}/convert/pdf-to-txt` },
-                { label: 'OCR · Searchable PDF', href: `/${lang}/tools/ocr` },
-                { label: 'Protect', href: `/${lang}/pdf/protect` },
-                { label: 'Unlock', href: `/${lang}/pdf/unlock` },
-                { label: 'Rotate', href: `/${lang}/pdf/rotate` },
-                { label: 'Watermark', href: `/${lang}/pdf/watermark` },
+                {
+                  label: isId ? 'Kompres PDF' : 'Compress PDF',
+                  hint: isId ? 'Kecilkan ukuran file' : 'Shrink file size',
+                  href: `/${lang}/compress/pdf`,
+                  icon: <FilePdf weight="duotone" className="size-4" aria-hidden="true" />,
+                },
+                {
+                  label: isId ? 'Gabung PDF' : 'Merge PDF',
+                  hint: isId ? 'Satukan beberapa PDF' : 'Combine multiple files',
+                  href: `/${lang}/pdf/merge`,
+                  icon: <Files weight="duotone" className="size-4" aria-hidden="true" />,
+                },
+                {
+                  label: isId ? 'Pisah PDF' : 'Split PDF',
+                  hint: isId ? 'Ambil halaman tertentu' : 'Extract page ranges',
+                  href: `/${lang}/pdf/split`,
+                  icon: <Scissors weight="duotone" className="size-4" aria-hidden="true" />,
+                },
+                {
+                  label: isId ? 'Atur Halaman' : 'Organize Pages',
+                  hint: isId ? 'Urutkan & hapus halaman' : 'Reorder or delete pages',
+                  href: `/${lang}/pdf/organize`,
+                  icon: <SquaresFour weight="duotone" className="size-4" aria-hidden="true" />,
+                },
+                {
+                  label: isId ? 'PDF ke JPG / PNG' : 'PDF to JPG / PNG',
+                  hint: isId ? 'Ubah halaman jadi gambar' : 'Export pages as images',
+                  href: `/${lang}/convert/pdf-to-jpg`,
+                  icon: <ImagesSquare weight="duotone" className="size-4" aria-hidden="true" />,
+                },
+                {
+                  label: 'OCR · Searchable PDF',
+                  hint: isId ? 'Baca teks dari scan (ID/EN)' : 'Extract text from scans',
+                  href: `/${lang}/tools/ocr`,
+                  icon: <Scan weight="duotone" className="size-4" aria-hidden="true" />,
+                },
+                {
+                  label: isId ? 'Kompres PDF 200 KB' : 'Compress PDF 200 KB',
+                  hint: isId ? 'Target portal SSCASN' : 'Preset for strict limits',
+                  href: `/${lang}/compress/pdf-200kb`,
+                  icon: <FilePdf weight="duotone" className="size-4" aria-hidden="true" />,
+                },
+                {
+                  label: isId ? 'Kunci PDF' : 'Protect PDF',
+                  hint: isId ? 'Enkripsi password AES-256' : 'AES-256 password lock',
+                  href: `/${lang}/pdf/protect`,
+                  icon: <LockKey weight="duotone" className="size-4" aria-hidden="true" />,
+                },
+                {
+                  label: isId ? 'Buka Kunci PDF' : 'Unlock PDF',
+                  hint: isId ? 'Hapus password yang dimiliki' : 'Remove known password',
+                  href: `/${lang}/pdf/unlock`,
+                  icon: <LockKeyOpen weight="duotone" className="size-4" aria-hidden="true" />,
+                },
+                {
+                  label: isId ? 'Putar PDF' : 'Rotate PDF',
+                  hint: isId ? 'Putar 90, 180, atau 270 derajat' : 'Rotate pages 90/180/270',
+                  href: `/${lang}/pdf/rotate`,
+                  icon: <ArrowClockwise weight="duotone" className="size-4" aria-hidden="true" />,
+                },
+                {
+                  label: isId ? 'Watermark PDF' : 'Watermark PDF',
+                  hint: isId ? 'Stempel teks pada halaman' : 'Stamp text across pages',
+                  href: `/${lang}/pdf/watermark`,
+                  icon: <Stamp weight="duotone" className="size-4" aria-hidden="true" />,
+                },
+                {
+                  label: isId ? 'Nomor Halaman' : 'Page Numbers',
+                  hint: isId ? 'Penomoran otomatis di sudut' : 'Add corner numbering',
+                  href: `/${lang}/pdf/page-numbers`,
+                  icon: <ListNumbers weight="duotone" className="size-4" aria-hidden="true" />,
+                },
+                {
+                  label: isId ? 'PDF ke TXT' : 'PDF to TXT',
+                  hint: isId ? 'Ambil teks polos dokumen' : 'Extract plain text',
+                  href: `/${lang}/convert/pdf-to-txt`,
+                  icon: <FileText weight="duotone" className="size-4" aria-hidden="true" />,
+                },
               ]}
             />
           </m.div>
@@ -888,14 +965,45 @@ export default function HomePage() {
               icon={<ImagesSquare weight="duotone" className="size-5" aria-hidden="true" />}
               title={t('categories.image.title')}
               description={t('categories.image.desc')}
+              countLabel={isId ? '6 alat' : '6 tools'}
               className="w-full"
               links={[
-                { label: 'Compress Target KB', href: `/${lang}/compress/image` },
-                { label: 'Convert JPG/PNG/WebP', href: `/${lang}/convert/image` },
-                { label: 'HEIC → JPG', href: `/${lang}/convert/heic-to-jpg` },
-                { label: 'Images → PDF', href: `/${lang}/convert/image-to-pdf` },
-                { label: isId ? 'Watermark KTP / ID' : 'ID Watermark', href: `/${lang}/tools/watermark-id` },
-                { label: 'SSCASN ≤ 200 KB', href: `/${lang}/presets/id-sscasn-photo` },
+                {
+                  label: isId ? 'Kompres Target KB' : 'Compress to Target KB',
+                  hint: isId ? 'Capai batas ukuran pasti' : 'Hit exact KB limits',
+                  href: `/${lang}/compress/image`,
+                  icon: <ImageSquare weight="duotone" className="size-4" aria-hidden="true" />,
+                },
+                {
+                  label: isId ? 'Ubah Format Gambar' : 'Convert Format',
+                  hint: 'JPG, PNG, WebP, AVIF',
+                  href: `/${lang}/convert/image`,
+                  icon: <ArrowsLeftRight weight="duotone" className="size-4" aria-hidden="true" />,
+                },
+                {
+                  label: isId ? 'HEIC ke JPG' : 'HEIC to JPG',
+                  hint: isId ? 'Konversi foto iPhone' : 'iPhone photos locally',
+                  href: `/${lang}/convert/heic-to-jpg`,
+                  icon: <Camera weight="duotone" className="size-4" aria-hidden="true" />,
+                },
+                {
+                  label: isId ? 'Gambar ke PDF' : 'Images to PDF',
+                  hint: isId ? 'Gabung foto jadi 1 PDF' : 'Merge scans into one PDF',
+                  href: `/${lang}/convert/image-to-pdf`,
+                  icon: <FileArrowUp weight="duotone" className="size-4" aria-hidden="true" />,
+                },
+                {
+                  label: isId ? 'Watermark KTP / ID' : 'ID Watermark',
+                  hint: isId ? 'Beri teks tujuan & tanggal' : 'Stamp purpose & date',
+                  href: `/${lang}/tools/watermark-id`,
+                  icon: <IdentificationCard weight="duotone" className="size-4" aria-hidden="true" />,
+                },
+                {
+                  label: 'SSCASN ≤ 200 KB',
+                  hint: isId ? 'Siap unggah portal CPNS' : 'Ready for portal upload',
+                  href: `/${lang}/presets/id-sscasn-photo`,
+                  icon: <ShieldCheck weight="duotone" className="size-4" aria-hidden="true" />,
+                },
               ]}
             />
           </m.div>
@@ -909,21 +1017,47 @@ export default function HomePage() {
             <CategoryCard
               tone="office"
               icon={<FileZip weight="duotone" className="size-5" aria-hidden="true" />}
-              title={isId ? 'Office, Data & Arsip' : 'Office, Data & Archive'}
-              description={
-                isId
-                  ? 'Konversi DOCX → TXT/HTML/MD, XLSX ↔ ODS ↔ CSV ↔ JSON, JSON ↔ YAML ↔ XML, ZIP, dan subtitle.'
-                  : 'Convert DOCX → TXT/HTML/MD, XLSX ↔ ODS ↔ CSV ↔ JSON, JSON ↔ YAML ↔ XML, ZIP archives, and subtitles.'
-              }
+              title={t('categories.office.title')}
+              description={t('categories.office.desc')}
+              countLabel={isId ? '6 alat' : '6 tools'}
               className="w-full"
               links={[
-                { label: 'DOCX → TXT / HTML / MD', href: `/${lang}/convert/docx` },
-                { label: 'OCR · Searchable PDF', href: `/${lang}/tools/ocr` },
-                { label: 'XLSX ↔ ODS ↔ CSV ↔ JSON', href: `/${lang}/convert/spreadsheet` },
-                { label: 'JSON ↔ YAML ↔ XML', href: `/${lang}/convert/data` },
-                { label: 'ZIP Create / Extract', href: `/${lang}/tools/zip` },
-                { label: 'JSON ↔ CSV', href: `/${lang}/convert/json-to-csv` },
-                { label: 'SRT ↔ VTT', href: `/${lang}/convert/srt-to-vtt` },
+                {
+                  label: isId ? 'Konverter Spreadsheet' : 'Spreadsheet Converter',
+                  hint: 'XLSX, ODS, CSV, JSON',
+                  href: `/${lang}/convert/spreadsheet`,
+                  icon: <Table weight="duotone" className="size-4" aria-hidden="true" />,
+                },
+                {
+                  label: isId ? 'DOCX ke MD / HTML' : 'DOCX Converter',
+                  hint: isId ? 'Ekstrak isi dokumen Word' : 'To MD, HTML, or TXT',
+                  href: `/${lang}/convert/docx`,
+                  icon: <FileDoc weight="duotone" className="size-4" aria-hidden="true" />,
+                },
+                {
+                  label: 'JSON · YAML · XML',
+                  hint: isId ? 'Ubah format data teks' : 'Transform structured data',
+                  href: `/${lang}/convert/data`,
+                  icon: <BracketsCurly weight="duotone" className="size-4" aria-hidden="true" />,
+                },
+                {
+                  label: isId ? 'JSON & CSV' : 'JSON & CSV',
+                  hint: isId ? 'Konversi bolak-balik cepat' : 'Two-way table conversion',
+                  href: `/${lang}/convert/json-to-csv`,
+                  icon: <BracketsCurly weight="duotone" className="size-4" aria-hidden="true" />,
+                },
+                {
+                  label: isId ? 'Subtitle SRT & VTT' : 'Subtitle SRT & VTT',
+                  hint: isId ? 'Sinkron format teks video' : 'Convert caption formats',
+                  href: `/${lang}/convert/srt-to-vtt`,
+                  icon: <Subtitles weight="duotone" className="size-4" aria-hidden="true" />,
+                },
+                {
+                  label: isId ? 'Buat / Ekstrak ZIP' : 'ZIP Create / Extract',
+                  hint: isId ? 'Bungkus atau buka arsip' : 'Bundle or extract locally',
+                  href: `/${lang}/tools/zip`,
+                  icon: <FileZip weight="duotone" className="size-4" aria-hidden="true" />,
+                },
               ]}
             />
           </m.div>
@@ -939,36 +1073,45 @@ export default function HomePage() {
               icon={<FilmSlate weight="duotone" className="size-5" aria-hidden="true" />}
               title={t('categories.media.title')}
               description={t('categories.media.desc')}
+              countLabel={isId ? '6 alat' : '6 tools'}
               className="w-full"
               links={[
-                { label: isId ? 'Kompres Video' : 'Compress Video', href: `/${lang}/compress/video` },
-                { label: isId ? 'Konversi / Potong Video' : 'Convert / Trim Video', href: `/${lang}/convert/video` },
-                { label: 'Video → GIF', href: `/${lang}/convert/video-to-gif` },
-                { label: 'GIF → MP4', href: `/${lang}/convert/gif-to-mp4` },
-                { label: isId ? 'Ekstrak Audio' : 'Extract Audio', href: `/${lang}/convert/audio` },
-                { label: 'Discord ≤ 20 MB', href: `/${lang}/presets/discord-upload-20mb` },
-              ]}
-            />
-          </m.div>
-          <m.div
-            initial={{ opacity: 0.72, y: 14 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={VIEWPORT_ONCE}
-            transition={{ duration: 0.34, delay: 0.2, ease: EASE_OUT }}
-            className="flex md:col-span-2"
-          >
-            <CategoryCard
-              tone="preset"
-              icon={<ShieldCheck weight="duotone" className="size-5" aria-hidden="true" />}
-              title={t('categories.preset.title')}
-              description={t('categories.preset.desc')}
-              className="w-full"
-              links={[
-                { label: isId ? 'Watermark KTP / ID' : 'ID Watermark', href: `/${lang}/tools/watermark-id` },
-                ...PRESETS.slice(0, 6).map((preset) => ({
-                  label: preset.label[lang],
-                  href: `/${lang}/presets/${preset.id}`,
-                })),
+                {
+                  label: isId ? 'Kompres Video' : 'Compress Video',
+                  hint: isId ? 'Kecilkan ke target MB' : 'Shrink to target MB',
+                  href: `/${lang}/compress/video`,
+                  icon: <FilmSlate weight="duotone" className="size-4" aria-hidden="true" />,
+                },
+                {
+                  label: isId ? 'Konversi & Potong' : 'Convert & Trim',
+                  hint: 'MP4, WebM, MOV, MKV',
+                  href: `/${lang}/convert/video`,
+                  icon: <VideoCamera weight="duotone" className="size-4" aria-hidden="true" />,
+                },
+                {
+                  label: isId ? 'Video ke GIF' : 'Video to GIF',
+                  hint: isId ? 'Buat klip animasi pendek' : 'Short animated clips',
+                  href: `/${lang}/convert/video-to-gif`,
+                  icon: <Gif weight="duotone" className="size-4" aria-hidden="true" />,
+                },
+                {
+                  label: isId ? 'GIF ke Video' : 'GIF to Video',
+                  hint: isId ? 'Lebih ringan (MP4/WebM)' : 'Lighter MP4/WebM output',
+                  href: `/${lang}/convert/gif-to-mp4`,
+                  icon: <Gif weight="duotone" className="size-4" aria-hidden="true" />,
+                },
+                {
+                  label: isId ? 'Ekstrak / Ubah Audio' : 'Extract / Convert Audio',
+                  hint: 'MP3, WAV, AAC, FLAC',
+                  href: `/${lang}/convert/audio`,
+                  icon: <Waveform weight="duotone" className="size-4" aria-hidden="true" />,
+                },
+                {
+                  label: 'Discord ≤ 20 MB',
+                  hint: isId ? 'Pas batas unggah gratis' : 'Fit free upload limit',
+                  href: `/${lang}/presets/discord-upload-20mb`,
+                  icon: <ChatCircleDots weight="duotone" className="size-4" aria-hidden="true" />,
+                },
               ]}
             />
           </m.div>

@@ -41,19 +41,19 @@
     "heading": "Jelajahi berdasarkan kategori",
     "pdf": {
       "title": "PDF",
-      "desc": "Gabung, pisah, putar, kunci, dan kompres PDF dengan Ghostscript WASM."
+      "desc": "Kecilkan ukuran, gabung, pisah, beri nomor halaman, kunci password, atau baca teks scan."
     },
     "image": {
-      "title": "Gambar",
-      "desc": "Kompres ke target KB/MB, ubah HEIC, resize, crop, dan hapus metadata EXIF."
+      "title": "Gambar & Foto",
+      "desc": "Kompres ke target KB pasti, ubah foto HEIC iPhone, gabung ke PDF, atau watermark KTP."
     },
     "media": {
       "title": "Video & Audio",
-      "desc": "Konversi cepat berbasis WebCodecs, buat GIF, dan ekstrak audio lokal."
+      "desc": "Kecilkan video untuk chat atau email, potong, putar, buat GIF, atau ekstrak audio MP3/WAV."
     },
     "office": {
-      "title": "Office & Ebook",
-      "desc": "Konversi XLSX, CSV, DOCX, Markdown, dan EPUB langsung di perangkat Anda."
+      "title": "Dokumen, Data & Arsip",
+      "desc": "Ubah file Word, Excel/CSV, JSON/YAML/XML, subtitle SRT/VTT, dan arsip ZIP."
     },
     "preset": {
       "title": "Preset & Privasi",

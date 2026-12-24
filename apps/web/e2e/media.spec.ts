@@ -347,7 +347,7 @@ test('exposes Video & Audio tools, Discord preset, and clean mobile layout', asy
     mimeType: 'audio/wav',
     buffer: makeWavBuffer(1.0, 8000),
   });
-  await expect(page.getByRole('link', { name: 'Convert Audio' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Convert Audio', exact: true })).toBeVisible();
 
   await page.setViewportSize({ width: 360, height: 800 });
   for (const path of [

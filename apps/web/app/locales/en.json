@@ -41,19 +41,19 @@
     "heading": "Explore by category",
     "pdf": {
       "title": "PDF",
-      "desc": "Merge, split, rotate, lock, and compress PDFs with Ghostscript WASM."
+      "desc": "Shrink size, merge, split, number pages, lock with a password, or OCR scans."
     },
     "image": {
       "title": "Images",
-      "desc": "Compress to exact KB/MB targets, convert HEIC, resize, crop, and strip EXIF."
+      "desc": "Hit exact KB limits, convert iPhone HEIC, turn photos into PDF, or watermark IDs."
     },
     "media": {
       "title": "Video & Audio",
-      "desc": "Hardware-accelerated WebCodecs conversion, GIF maker, and audio extraction."
+      "desc": "Shrink videos for chat or email, trim, rotate, make GIFs, or extract MP3 and WAV audio."
     },
     "office": {
-      "title": "Office & Ebook",
-      "desc": "Convert XLSX, CSV, DOCX, Markdown, and EPUB locally right in your browser."
+      "title": "Office, Data & Archive",
+      "desc": "Convert Word docs, Excel or CSV spreadsheets, JSON/YAML/XML, subtitles, and ZIP files."
     },
     "preset": {
       "title": "Presets & Privacy",

@@ -99,6 +99,16 @@ test('home tool search filters live, handles empty results, and expands FAQ', as
   const faqSummary = page.locator('details summary').first();
   await faqSummary.click();
   await expect(page.locator('details').first()).toHaveAttribute('open', '');
+
+  const expandPdf = page.getByRole('button', { name: /Show 7 more PDF tools/i });
+  await expect(expandPdf).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('#categories').getByRole('link', { name: /Protect PDF/i })).toBeHidden();
+  await expandPdf.click();
+  await expect(page.getByRole('button', { name: /Show fewer PDF tools/i })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  await expect(page.locator('#categories').getByRole('link', { name: /Protect PDF/i })).toBeVisible();
 });
 
 test('converts JSON to CSV locally', async ({ page }) => {
