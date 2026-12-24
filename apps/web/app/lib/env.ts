@@ -3,18 +3,22 @@
 
 declare const __COMMIT_SHA__: string;
 
-const explicitWasmCdnUrl = (import.meta.env.VITE_WASM_CDN_URL as string | undefined)?.replace(/\/+$/, '');
+function cleanEnvUrl(value: string | undefined): string {
+  return typeof value === 'string' ? value.trim().replace(/\/+$/, '') : '';
+}
+
+const explicitWasmCdnUrl = cleanEnvUrl(import.meta.env.VITE_WASM_CDN_URL as string | undefined);
 
 export const APP_ENV = {
-  siteUrl: ((import.meta.env.VITE_SITE_URL as string | undefined) || 'https://convertkan.com').replace(/\/+$/, ''),
+  siteUrl: cleanEnvUrl(import.meta.env.VITE_SITE_URL as string | undefined) || 'https://convertkan.com',
   wasmCdnUrl: explicitWasmCdnUrl || 'https://assets.convertkan.com',
   ffmpegWasmUrl:
-    (import.meta.env.VITE_FFMPEG_WASM_URL as string | undefined) ||
+    cleanEnvUrl(import.meta.env.VITE_FFMPEG_WASM_URL as string | undefined) ||
     (explicitWasmCdnUrl
       ? `${explicitWasmCdnUrl}/ffmpeg/core-0.12.10/ffmpeg-core.wasm`
       : 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm/ffmpeg-core.wasm'),
   repoUrl:
-    (import.meta.env.VITE_REPO_URL as string | undefined) ||
+    cleanEnvUrl(import.meta.env.VITE_REPO_URL as string | undefined) ||
     'https://github.com/andikaPalian/convertkan',
   commitSha: typeof __COMMIT_SHA__ !== 'undefined' ? __COMMIT_SHA__ : 'dev',
 } as const;
