@@ -17,7 +17,7 @@ node_modules/
 dist/
 build/
 .react-router/
-.wrangler/
+.vercel/
 
 # Testing & reports
 coverage/

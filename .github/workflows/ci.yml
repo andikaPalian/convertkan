@@ -35,7 +35,7 @@ jobs:
       - name: Build & prerender static app
         run: pnpm build
 
-      - name: Check Cloudflare Pages 25 MiB asset limit
+      - name: Check static asset 25 MiB limit
         run: pnpm check:size
 
       - name: Install Playwright browsers

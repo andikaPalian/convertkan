@@ -1,7 +1,7 @@
 # ADR-0003: React Router v7 Prerender Statis di Cloudflare Pages + Cloudflare R2
 
 ## Status
-Accepted
+Superseded by [ADR-0005](0005-vercel-static-hosting-free-no-ads-launch.md)
 
 ## Date
 2026-12-23

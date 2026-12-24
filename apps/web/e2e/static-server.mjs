@@ -26,30 +26,19 @@ const MIME_TYPES = {
 };
 
 function parseGlobalHeaders() {
-  const headersFile = join(ROOT, '_headers');
-  const parsed = {};
-  if (!existsSync(headersFile)) return parsed;
+  const vercelConfigPath = resolve(import.meta.dirname, '../../../vercel.json');
+  if (!existsSync(vercelConfigPath)) {
+    throw new Error(`Missing vercel.json at ${vercelConfigPath}`);
+  }
+  const config = JSON.parse(readFileSync(vercelConfigPath, 'utf8'));
+  const globalRule = config.headers?.find((rule) => rule.source === '/(.*)');
+  if (!globalRule || !Array.isArray(globalRule.headers)) {
+    throw new Error('Missing global "/(.*)" header rule in vercel.json');
+  }
 
-  let inGlobal = false;
-  for (const rawLine of readFileSync(headersFile, 'utf8').split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith('#')) continue;
-    if (line === '/*') {
-      inGlobal = true;
-      continue;
-    }
-    if (!rawLine.startsWith(' ') && !rawLine.startsWith('\t')) {
-      inGlobal = false;
-      continue;
-    }
-    if (inGlobal) {
-      const idx = line.indexOf(':');
-      if (idx > 0) {
-        const key = line.slice(0, idx).trim();
-        const value = line.slice(idx + 1).trim();
-        parsed[key] = value;
-      }
-    }
+  const parsed = {};
+  for (const { key, value } of globalRule.headers) {
+    parsed[key] = value;
   }
   return parsed;
 }
@@ -68,6 +57,10 @@ const server = createServer((req, res) => {
     filePath = join(filePath, 'index.html');
   }
   if (!existsSync(filePath)) {
+    if (urlPath.startsWith('/assets/')) {
+      res.writeHead(404, globalHeaders).end('Not Found');
+      return;
+    }
     filePath = join(ROOT, '__spa-fallback.html');
   }
 
@@ -80,5 +73,5 @@ const server = createServer((req, res) => {
 });
 
 server.listen(PORT, '127.0.0.1', () => {
-  console.log(`Static preview server (with _headers CSP) listening on http://127.0.0.1:${PORT}`);
+  console.log(`Static preview server (with vercel.json CSP) listening on http://127.0.0.1:${PORT}`);
 });

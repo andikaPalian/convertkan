@@ -26,13 +26,19 @@ Start at the [documentation index](docs/README.md):
 - **Frontend:** React, TypeScript, Vite, React Router v7 (framework mode, `ssr: false` + `prerender`), Tailwind CSS, Zustand
 - **Processing:** Web Workers + Comlink, WebAssembly, WebCodecs
 - **PWA & Storage:** `vite-plugin-pwa`, IndexedDB (`idb-keyval`), `i18next` (EN + ID)
-- **Monorepo & Hosting:** `pnpm` workspaces, Cloudflare Pages (static) + Cloudflare R2 (WASM > 25 MiB)
+- **Monorepo & Hosting:** `pnpm` workspaces, Vercel (static) + external WASM CDN (jsDelivr / optional R2 for WASM ≥ 25 MiB)
 
-## Cloudflare Pages Deployment
-- **Framework preset:** None (static output)
+## Vercel Deployment
+Static build, headers, CSP, and SPA rewrites are configured via [vercel.json](vercel.json):
+- **Framework preset:** Other / None (static output)
+- **Install command:** `pnpm install --frozen-lockfile`
 - **Build command:** `pnpm build`
-- **Build output directory:** `apps/web/build/client`
-- **Environment variables:** `NODE_VERSION=24`, `VITE_SITE_URL=https://convertkan.com`, `VITE_REPO_URL=https://github.com/andikaPalian/convertkan`
+- **Output directory:** `apps/web/build/client`
+- **Node.js version:** `24.x` (matches `.node-version`)
+- **Environment variables:**
+  - `VITE_SITE_URL=https://convertkan.com`
+  - `VITE_REPO_URL=https://github.com/andikaPalian/convertkan`
+  - `VITE_WASM_CDN_URL` *(optional — when omitted, `ffmpeg-core.wasm` loads lazily from jsDelivr with SHA-256 verification)*
 
 ## License & Trademark
 Copyright (C) 2026 Andika Palian

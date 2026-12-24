@@ -15,7 +15,7 @@ Instructions for AI coding agents working in this repository. Keep this file con
 - **Runtime / Language:** Node.js 24+, TypeScript (strict mode).
 - **Frontend:** React, Vite, React Router v7 (framework mode, `ssr: false` + `prerender`), Tailwind CSS v4 (`@theme`), Zustand, `i18next` / `react-i18next` (`en`, `id`), `vite-plugin-pwa` (Workbox), `idb-keyval`, `fflate`.
 - **Processing:** Web Workers + Comlink, single-thread WASM (Ghostscript, MuPDF, PDFium, `qpdf-wasm`, `jSquash`, `magick-wasm`, `libheif-js`, Pandoc WASM, `ffmpeg.wasm`, `tesseract.js`), WebCodecs (Mediabunny).
-- **Testing & Hosting:** Vitest, Playwright (Chromium, Firefox, WebKit), Cloudflare Pages (static, 25 MiB/file limit) + Cloudflare R2 (`assets.convertkan.com` for WASM ≥ 25 MiB).
+- **Testing & Hosting:** Vitest, Playwright (Chromium, Firefox, WebKit), Vercel (static, `vercel.json`) + external WASM CDN (jsDelivr / optional R2 for WASM ≥ 25 MiB).
 
 ## Essential Commands
 
@@ -56,14 +56,14 @@ apps/api/              # Optional future Node.js + Express backend (engine: 'ser
 - Commit with DCO (`git commit -s`).
 - Execute all parsing, conversion, and compression inside Web Workers; detect file formats via magic bytes (first 64 KB), not file extensions alone.
 - Check `navigator.deviceMemory` vs. estimated peak RAM before large jobs; release `URL.revokeObjectURL()` and terminate workers on cancel/cleanup.
-- Serve WASM files ≥ 25 MiB from Cloudflare R2 (`assets.convertkan.com`) with CORS, `Cross-Origin-Resource-Policy: cross-origin`, and SHA-256/SRI verification.
+- Serve WASM files ≥ 25 MiB from an external WASM CDN (jsDelivr default, or optional Cloudflare R2 at `assets.convertkan.com`) with CORS, `Cross-Origin-Resource-Policy: cross-origin`, and SHA-256/SRI verification.
 - Keep the footer `"Source code"` link pointing to the active build commit and `/licenses` updated (AGPL-3.0 Section 13).
 - Follow `docs/DESIGN-SYSTEM.md` and `docs/UI-UX-AND-APP-DESIGN.md`: Editorial / Soft Neo-Brutalist, Warm Paper (`#FAF8F3`) / Warm Charcoal (`#141413`), thin ink borders (`1px–1.5px`), pastel category cards, calm workspaces without decorative illustrations, self-hosted `.woff2` fonts, WCAG 2.1 AA, `prefers-reduced-motion`.
 - Add focused Vitest tests with `__fixtures__` for non-trivial logic/converters and verify zero network file uploads in Playwright E2E.
 
 ### Ask First
 - Adding any new dependency, WASM binary, or AI model (must pass license compatibility review).
-- Changing `public/_headers` (CSP), prerender route strategy, or introducing any server endpoint (`engine: 'server'`).
+- Changing `vercel.json` (CSP / headers / rewrites), prerender route strategy, or introducing any server endpoint (`engine: 'server'`).
 - Creating or adding new visual assets or illustrations.
 
 ### Never

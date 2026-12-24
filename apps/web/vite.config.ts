@@ -6,7 +6,7 @@ import { reactRouter } from '@react-router/dev/vite';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig, type Plugin } from 'vite';
 
-// Prevent Vite from bundling the 32 MiB ffmpeg-core.wasm into Cloudflare Pages output;
+// Prevent Vite from bundling the 32 MiB ffmpeg-core.wasm into static build output;
 // ffmpeg.worker.ts fetches it lazily from APP_ENV.ffmpegWasmUrl with SHA-256 verification.
 function stripFfmpegWasmUrlPlugin(): Plugin {
   return {
@@ -20,7 +20,7 @@ function stripFfmpegWasmUrlPlugin(): Plugin {
 }
 
 function resolveCommitSha(): string {
-  const fromEnv = process.env.CF_PAGES_COMMIT_SHA || process.env.WORKERS_CI_COMMIT_SHA || process.env.GITHUB_SHA;
+  const fromEnv = process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA;
   if (fromEnv) return fromEnv.slice(0, 7);
   try {
     return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] })
