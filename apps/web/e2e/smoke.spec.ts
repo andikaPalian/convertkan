@@ -113,6 +113,35 @@ test('home tool search filters live, handles empty results, and expands FAQ', as
   await expect(page.locator('#categories').getByRole('link', { name: /Protect PDF/i })).toBeVisible();
 });
 
+test('global navbar mega menu, Ctrl+K quick search, and mobile drawer work smoothly', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/en', { waitUntil: 'networkidle' });
+
+  const convertTrigger = page.locator('header').getByRole('button', { name: 'Convert', exact: true });
+  await expect(convertTrigger).toHaveAttribute('aria-expanded', 'false');
+  await convertTrigger.click();
+  await expect(convertTrigger).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('#mega-menu-convert').getByRole('link', { name: /HEIC to JPG/i })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(convertTrigger).toHaveAttribute('aria-expanded', 'false');
+
+  await page.locator('header').getByRole('button', { name: 'Search tools' }).click();
+  const quickInput = page.getByRole('dialog').getByRole('searchbox');
+  await quickInput.fill('ocr');
+  await expect(page.getByRole('dialog').getByRole('link', { name: /OCR · Searchable PDF/i })).toBeVisible();
+  await quickInput.press('Enter');
+  await expect(page).toHaveURL(/\/en\/tools\/ocr$/);
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/en', { waitUntil: 'networkidle' });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole('button', { name: 'Open navigation menu' }).click();
+  const drawer = page.locator('#mobile-nav-drawer');
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole('button', { name: 'Compress' }).click();
+  await expect(drawer.getByRole('link', { name: 'Compress PDF', exact: true })).toBeVisible();
+});
+
 test('converts JSON to CSV locally', async ({ page }) => {
   await page.goto('/en/convert/json-to-csv', { waitUntil: 'networkidle' });
   await page.locator('textarea').fill('[{"name":"Alice","role":"Dev"},{"name":"Bob","role":"QA"}]');

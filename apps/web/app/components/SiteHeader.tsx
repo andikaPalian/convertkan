@@ -1,0 +1,767 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Andika Palian
+
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router';
+import { useTranslation } from 'react-i18next';
+import { AnimatePresence, LazyMotion, MotionConfig, domAnimation } from 'motion/react';
+import * as m from 'motion/react-m';
+import {
+  ArrowRight,
+  CaretDown,
+  List,
+  MagnifyingGlass,
+  MoonStars,
+  ShieldCheck,
+  SunDim,
+  X,
+} from '@phosphor-icons/react';
+import { HOME_TOOLS, filterHomeTools, type HomeToolItem } from '../lib/tool-catalog';
+import { TOOL_CATEGORY_TINT, ToolIcon } from './ToolIcon';
+import type { SupportedLang } from '../lib/i18n';
+
+type MegaMenuId = 'convert' | 'compress' | 'pdf' | 'presets';
+
+interface MenuColumn {
+  title: { en: string; id: string };
+  paths: string[];
+}
+
+interface MegaMenuDefinition {
+  id: MegaMenuId;
+  label: { en: string; id: string };
+  widthClass: string;
+  gridClass: string;
+  columns: MenuColumn[];
+}
+
+const MEGA_MENUS: MegaMenuDefinition[] = [
+  {
+    id: 'convert',
+    label: { en: 'Convert', id: 'Konversi' },
+    widthClass: 'w-[840px] max-w-[calc(100vw-2rem)]',
+    gridClass: 'grid-cols-3',
+    columns: [
+      {
+        title: { en: 'Images & PDF', id: 'Gambar & PDF' },
+        paths: [
+          '/convert/image',
+          '/convert/heic-to-jpg',
+          '/convert/image-to-pdf',
+          '/convert/pdf-to-jpg',
+          '/convert/pdf-to-txt',
+        ],
+      },
+      {
+        title: { en: 'Docs & Data', id: 'Dokumen & Data' },
+        paths: [
+          '/convert/spreadsheet',
+          '/convert/docx',
+          '/convert/data',
+          '/convert/json-to-csv',
+          '/convert/srt-to-vtt',
+        ],
+      },
+      {
+        title: { en: 'Video & Audio', id: 'Video & Audio' },
+        paths: [
+          '/convert/video',
+          '/convert/video-to-gif',
+          '/convert/gif-to-mp4',
+          '/convert/audio',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'compress',
+    label: { en: 'Compress', id: 'Kompres' },
+    widthClass: 'w-[540px] max-w-[calc(100vw-2rem)]',
+    gridClass: 'grid-cols-2',
+    columns: [
+      {
+        title: { en: 'Files & Media', id: 'File & Media' },
+        paths: ['/compress/pdf', '/compress/image', '/compress/video'],
+      },
+      {
+        title: { en: 'Quick Targets', id: 'Target Cepat' },
+        paths: [
+          '/compress/pdf-200kb',
+          '/presets/id-sscasn-photo',
+          '/presets/discord-upload-20mb',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'pdf',
+    label: { en: 'PDF & Tools', id: 'PDF & Alat' },
+    widthClass: 'w-[580px] max-w-[calc(100vw-2rem)]',
+    gridClass: 'grid-cols-2',
+    columns: [
+      {
+        title: { en: 'Edit & Security PDF', id: 'Edit & Keamanan PDF' },
+        paths: [
+          '/pdf/merge',
+          '/pdf/split',
+          '/pdf/organize',
+          '/pdf/rotate',
+          '/pdf/page-numbers',
+          '/pdf/watermark',
+          '/pdf/protect',
+          '/pdf/unlock',
+        ],
+      },
+      {
+        title: { en: 'OCR, Privacy & Archive', id: 'OCR, Privasi & Arsip' },
+        paths: ['/tools/ocr', '/tools/watermark-id', '/tools/zip'],
+      },
+    ],
+  },
+  {
+    id: 'presets',
+    label: { en: 'Presets', id: 'Preset' },
+    widthClass: 'w-[600px] max-w-[calc(100vw-2rem)]',
+    gridClass: 'grid-cols-2',
+    columns: [
+      {
+        title: { en: 'Portals & Visa', id: 'Portal & Visa' },
+        paths: [
+          '/presets/id-sscasn-photo',
+          '/presets/id-sscasn-document-pdf',
+          '/presets/us-passport-photo',
+          '/presets/schengen-visa-photo',
+        ],
+      },
+      {
+        title: { en: 'Chat, Social & Shop', id: 'Chat, Medsos & Toko' },
+        paths: [
+          '/presets/whatsapp-image',
+          '/presets/discord-upload-20mb',
+          '/presets/email-attachment-25mb',
+          '/presets/instagram-feed-portrait',
+          '/presets/youtube-thumbnail',
+          '/presets/shopee-product-photo',
+          '/presets/amazon-product-photo',
+        ],
+      },
+    ],
+  },
+];
+
+const QUICK_SEARCH_CHIPS = ['PDF', '200KB', 'KTP', 'OCR', 'MP3', 'Excel'];
+const EASE_OUT: [number, number, number, number] = [0.22, 1, 0.36, 1];
+
+export function SiteHeader({ lang }: { lang: SupportedLang }) {
+  const { t } = useTranslation();
+  const isId = lang === 'id';
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const [isDark, setIsDark] = useState(false);
+  const [openMenu, setOpenMenu] = useState<MegaMenuId | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedIndex, setSelectedIndex] = useState(0);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [mobileSection, setMobileSection] = useState<MegaMenuId | null>('convert');
+
+  const headerRef = useRef<HTMLElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const toolsByPath = useMemo(() => {
+    const map = new Map<string, HomeToolItem>();
+    for (const tool of HOME_TOOLS) {
+      map.set(tool.path, tool);
+    }
+    return map;
+  }, []);
+
+  const searchResults = useMemo(() => {
+    const trimmed = searchQuery.trim();
+    if (!trimmed) {
+      return HOME_TOOLS.filter((tool) => tool.featured);
+    }
+    return filterHomeTools(HOME_TOOLS, { category: 'all', query: trimmed, lang }).slice(0, 12);
+  }, [lang, searchQuery]);
+
+  useEffect(() => {
+    setIsDark(document.documentElement.classList.contains('dark'));
+  }, []);
+
+  // Close menus on route change
+  useEffect(() => {
+    setOpenMenu(null);
+    setSearchOpen(false);
+    setMobileOpen(false);
+  }, [location.pathname, location.hash]);
+
+  // Global keyboard shortcuts (Ctrl+K / Cmd+K & Escape)
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setOpenMenu(null);
+        setMobileOpen(false);
+        setSearchOpen((prev) => !prev);
+        return;
+      }
+      if (event.key === 'Escape') {
+        setOpenMenu(null);
+        setSearchOpen(false);
+        setMobileOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  // Close desktop mega menu when clicking outside
+  useEffect(() => {
+    if (!openMenu) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (headerRef.current && !headerRef.current.contains(event.target as Node)) {
+        setOpenMenu(null);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [openMenu]);
+
+  // Auto-focus search input and reset index when palette opens
+  useEffect(() => {
+    if (!searchOpen) return;
+    setSelectedIndex(0);
+    const id = window.setTimeout(() => searchInputRef.current?.focus(), 40);
+    return () => window.clearTimeout(id);
+  }, [searchOpen]);
+
+  useEffect(() => {
+    setSelectedIndex(0);
+  }, [searchQuery]);
+
+  // Lock body scroll when modal or mobile drawer is open
+  useEffect(() => {
+    if (!searchOpen && !mobileOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [mobileOpen, searchOpen]);
+
+  const toggleTheme = () => {
+    const next = !isDark;
+    setIsDark(next);
+    document.documentElement.classList.toggle('dark', next);
+    try {
+      window.localStorage.setItem('convertkan-theme', next ? 'dark' : 'light');
+    } catch {
+      // Ignore storage failures.
+    }
+  };
+
+  const otherLang: SupportedLang = lang === 'en' ? 'id' : 'en';
+  const switchedPath = /^\/(en|id)(?=\/|$)/.test(location.pathname)
+    ? location.pathname.replace(/^\/(en|id)(?=\/|$)/, `/${otherLang}`)
+    : `/${otherLang}`;
+
+  const rememberLanguage = (nextLang: SupportedLang) => {
+    try {
+      window.localStorage.setItem('convertkan-lang', nextLang);
+    } catch {
+      // Ignore storage failures.
+    }
+  };
+
+  const activeMenu = MEGA_MENUS.find((menu) => menu.id === openMenu) ?? null;
+
+  const handleSearchKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (searchResults.length === 0) return;
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      setSelectedIndex((prev) => (prev + 1) % searchResults.length);
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      setSelectedIndex((prev) => (prev - 1 + searchResults.length) % searchResults.length);
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      const target = searchResults[selectedIndex] ?? searchResults[0];
+      if (target) {
+        setSearchOpen(false);
+        setSearchQuery('');
+        navigate(`/${lang}${target.path}`);
+      }
+    }
+  };
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <LazyMotion features={domAnimation} strict>
+        <header
+          ref={headerRef}
+          className="sticky top-0 z-40 border-b border-border-subtle bg-canvas/95 backdrop-blur-sm"
+        >
+          <div className="mx-auto flex h-16 max-w-[1120px] items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6">
+            <div className="flex min-w-0 items-center gap-4 lg:gap-6">
+              <Link
+                to={`/${lang}`}
+                className="inline-flex shrink-0 items-center gap-2 font-display text-[15px] font-extrabold tracking-tight text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:gap-2.5 sm:text-lg"
+              >
+                <img
+                  src="/icon.svg"
+                  alt=""
+                  className="size-7 rounded-lg sm:size-8"
+                  width={32}
+                  height={32}
+                />
+                <span>{t('brand')}</span>
+              </Link>
+
+              <nav
+                className="hidden items-center gap-1 lg:flex"
+                aria-label={isId ? 'Navigasi alat utama' : 'Primary tools navigation'}
+              >
+                {MEGA_MENUS.map((menu) => {
+                  const isOpen = openMenu === menu.id;
+                  return (
+                    <button
+                      key={menu.id}
+                      type="button"
+                      aria-expanded={isOpen}
+                      aria-controls={`mega-menu-${menu.id}`}
+                      onClick={() => setOpenMenu((prev) => (prev === menu.id ? null : menu.id))}
+                      className={`inline-flex min-h-9 items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
+                        isOpen
+                          ? 'bg-subtle text-primary'
+                          : 'text-secondary hover:bg-subtle/70 hover:text-primary'
+                      }`}
+                    >
+                      <span>{menu.label[lang]}</span>
+                      <CaretDown
+                        weight="bold"
+                        className={`size-3.5 transition-transform duration-150 ${
+                          isOpen ? 'rotate-180' : ''
+                        }`}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenMenu(null);
+                  setSearchOpen(true);
+                }}
+                aria-label={isId ? 'Cari alat' : 'Search tools'}
+                className="inline-flex size-10 items-center justify-center rounded-lg border-[1.5px] border-ink bg-surface text-primary transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus md:h-9 md:w-auto md:gap-2 md:px-3"
+              >
+                <MagnifyingGlass weight="bold" className="size-4 shrink-0" aria-hidden="true" />
+                <span className="hidden text-xs font-medium text-secondary md:inline">
+                  {isId ? 'Cari alat...' : 'Search tools...'}
+                </span>
+                <kbd className="hidden rounded border border-border-subtle bg-subtle px-1.5 py-0.5 font-mono text-[10px] font-medium text-secondary xl:inline">
+                  Ctrl K
+                </kbd>
+              </button>
+
+              <Link
+                to={switchedPath}
+                onClick={() => rememberLanguage(otherLang)}
+                className="inline-flex min-h-10 items-center rounded-lg border-[1.5px] border-ink bg-surface px-2 py-1 font-mono text-[11px] font-semibold text-primary transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:min-h-9 sm:px-2.5 sm:text-xs"
+                aria-label={
+                  lang === 'en' ? 'EN | ID: Switch to Indonesian' : 'ID | EN: Ganti ke bahasa Inggris'
+                }
+              >
+                {lang.toUpperCase()} | {otherLang.toUpperCase()}
+              </Link>
+
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label={lang === 'en' ? 'Toggle color theme' : 'Ubah tema warna'}
+                className="inline-flex size-10 items-center justify-center rounded-lg border-[1.5px] border-ink bg-surface text-primary transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:size-9"
+              >
+                {isDark ? (
+                  <SunDim weight="duotone" className="size-[18px]" aria-hidden="true" />
+                ) : (
+                  <MoonStars weight="duotone" className="size-[18px]" aria-hidden="true" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenMenu(null);
+                  setMobileOpen((prev) => !prev);
+                }}
+                aria-expanded={mobileOpen}
+                aria-controls="mobile-nav-drawer"
+                aria-label={isId ? 'Buka menu navigasi' : 'Open navigation menu'}
+                className="inline-flex size-10 items-center justify-center rounded-lg border-[1.5px] border-ink bg-surface text-primary transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus lg:hidden"
+              >
+                {mobileOpen ? (
+                  <X weight="bold" className="size-4.5" aria-hidden="true" />
+                ) : (
+                  <List weight="bold" className="size-4.5" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+          </div>
+
+          <AnimatePresence>
+            {activeMenu ? (
+              <m.div
+                key={activeMenu.id}
+                id={`mega-menu-${activeMenu.id}`}
+                initial={{ opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.16, ease: EASE_OUT }}
+                className="absolute inset-x-0 top-full hidden justify-center px-4 pt-2 lg:flex"
+              >
+                <div
+                  className={`overflow-hidden rounded-2xl border-[1.5px] border-ink bg-surface shadow-frame ${activeMenu.widthClass}`}
+                >
+                  <div className={`grid gap-5 p-5 ${activeMenu.gridClass}`}>
+                    {activeMenu.columns.map((col) => (
+                      <div key={col.title.en} className="min-w-0">
+                        <p className="mb-2.5 px-2 font-mono text-[11px] font-semibold uppercase tracking-wide text-secondary">
+                          {col.title[lang]}
+                        </p>
+                        <ul className="space-y-1">
+                          {col.paths.map((toolPath) => {
+                            const tool = toolsByPath.get(toolPath);
+                            if (!tool) return null;
+                            const fullPath = `/${lang}${tool.path}`;
+                            const isCurrent = location.pathname === fullPath;
+                            return (
+                              <li key={tool.id}>
+                                <Link
+                                  to={fullPath}
+                                  onClick={() => setOpenMenu(null)}
+                                  className={`group flex items-center gap-2.5 rounded-xl px-2 py-2 transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus ${
+                                    isCurrent ? 'bg-subtle' : 'hover:bg-subtle/75'
+                                  }`}
+                                >
+                                  <span
+                                    className={`flex size-8 shrink-0 items-center justify-center rounded-lg border border-border-subtle text-primary ${TOOL_CATEGORY_TINT[tool.category]}`}
+                                  >
+                                    <ToolIcon icon={tool.icon} className="size-4" />
+                                  </span>
+                                  <span className="min-w-0 flex-1">
+                                    <span className="block truncate text-[13px] font-semibold leading-tight text-primary">
+                                      {tool.label[lang]}
+                                    </span>
+                                    <span className="mt-0.5 block truncate font-mono text-[10px] text-secondary">
+                                      {tool.tag}
+                                    </span>
+                                  </span>
+                                </Link>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="flex items-center justify-between border-t border-border-subtle bg-subtle/60 px-5 py-2.5 text-xs">
+                    <Link
+                      to={`/${lang}/privacy`}
+                      onClick={() => setOpenMenu(null)}
+                      className="inline-flex items-center gap-1.5 font-medium text-secondary hover:text-primary"
+                    >
+                      <ShieldCheck weight="duotone" className="size-4 text-status-privacy" aria-hidden="true" />
+                      {isId ? '100% lokal, nol upload' : '100% local, zero uploads'}
+                    </Link>
+                    <Link
+                      to={`/${lang}#categories`}
+                      onClick={() => setOpenMenu(null)}
+                      className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
+                    >
+                      {isId ? 'Lihat semua alat' : 'Browse all tools'}
+                      <ArrowRight weight="bold" className="size-3" aria-hidden="true" />
+                    </Link>
+                  </div>
+                </div>
+              </m.div>
+            ) : null}
+          </AnimatePresence>
+        </header>
+
+        <AnimatePresence>
+          {searchOpen ? (
+            <m.div
+              key="quick-search-backdrop"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.16, ease: EASE_OUT }}
+              onClick={() => setSearchOpen(false)}
+              className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 px-4 pt-16 sm:pt-24"
+            >
+              <m.div
+                role="dialog"
+                aria-modal="true"
+                aria-label={isId ? 'Pencarian cepat alat' : 'Quick tool search'}
+                initial={{ opacity: 0, y: -10, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -8, scale: 0.98 }}
+                transition={{ duration: 0.18, ease: EASE_OUT }}
+                onClick={(event) => event.stopPropagation()}
+                className="w-full max-w-xl overflow-hidden rounded-2xl border-[1.5px] border-ink bg-surface shadow-frame"
+              >
+                <div className="flex items-center gap-3 border-b border-border-subtle px-4 py-3">
+                  <MagnifyingGlass weight="bold" className="size-4.5 shrink-0 text-secondary" aria-hidden="true" />
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    role="searchbox"
+                    value={searchQuery}
+                    onChange={(event) => setSearchQuery(event.target.value)}
+                    onKeyDown={handleSearchKeyDown}
+                    aria-label={isId ? 'Cari alat cepat' : 'Quick search tools'}
+                    placeholder={
+                      isId
+                        ? 'Ketik nama alat: PDF, KTP, 200KB, OCR, MP3...'
+                        : 'Type a tool: PDF, 200KB, OCR, Excel, MP3...'
+                    }
+                    className="w-full bg-transparent text-sm text-primary placeholder:text-secondary focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    aria-label={isId ? 'Tutup pencarian' : 'Close search'}
+                    onClick={() => setSearchOpen(false)}
+                    className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-subtle text-secondary hover:text-primary"
+                  >
+                    <X weight="bold" className="size-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+
+                <div className="max-h-[60vh] overflow-y-auto p-2">
+                  {searchResults.length === 0 ? (
+                    <div className="px-4 py-8 text-center">
+                      <p className="text-sm font-semibold text-primary">
+                        {isId
+                          ? `Tidak ada alat untuk "${searchQuery.trim()}".`
+                          : `No tools found for "${searchQuery.trim()}".`}
+                      </p>
+                      <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+                        {QUICK_SEARCH_CHIPS.map((chip) => (
+                          <button
+                            key={chip}
+                            type="button"
+                            onClick={() => setSearchQuery(chip)}
+                            className="inline-flex min-h-8 items-center rounded-full border border-ink bg-surface px-3 py-1 text-xs font-medium text-primary hover:bg-highlight hover:text-[#111111]"
+                          >
+                            {chip}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <p className="px-3 pt-1.5 pb-1 font-mono text-[10px] font-semibold uppercase tracking-wide text-secondary">
+                        {searchQuery.trim()
+                          ? isId
+                            ? `Hasil (${searchResults.length})`
+                            : `Results (${searchResults.length})`
+                          : isId
+                            ? 'Alat populer'
+                            : 'Popular tools'}
+                      </p>
+                      <ul className="space-y-0.5">
+                        {searchResults.map((tool, index) => {
+                          const isSelected = index === selectedIndex;
+                          return (
+                            <li key={tool.id}>
+                              <Link
+                                to={`/${lang}${tool.path}`}
+                                onClick={() => {
+                                  setSearchOpen(false);
+                                  setSearchQuery('');
+                                }}
+                                onMouseEnter={() => setSelectedIndex(index)}
+                                className={`flex items-center gap-3 rounded-xl px-3 py-2.5 transition-colors ${
+                                  isSelected ? 'bg-subtle' : 'hover:bg-subtle/60'
+                                }`}
+                              >
+                                <span
+                                  className={`flex size-9 shrink-0 items-center justify-center rounded-lg border border-border-subtle text-primary ${TOOL_CATEGORY_TINT[tool.category]}`}
+                                >
+                                  <ToolIcon icon={tool.icon} className="size-4.5" />
+                                </span>
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate text-sm font-semibold text-primary">
+                                    {tool.label[lang]}
+                                  </span>
+                                  <span className="block truncate text-xs text-secondary">
+                                    {tool.description[lang]}
+                                  </span>
+                                </span>
+                                <span className="hidden shrink-0 rounded border border-border-subtle bg-canvas px-2 py-0.5 font-mono text-[10px] text-secondary sm:inline">
+                                  {tool.tag}
+                                </span>
+                              </Link>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </>
+                  )}
+                </div>
+
+                <div className="hidden items-center justify-between border-t border-border-subtle bg-subtle/50 px-4 py-2 font-mono text-[10px] text-secondary sm:flex">
+                  <span>↑↓ {isId ? 'pilih' : 'navigate'} · Enter {isId ? 'buka' : 'open'}</span>
+                  <span>Esc {isId ? 'tutup' : 'close'}</span>
+                </div>
+              </m.div>
+            </m.div>
+          ) : null}
+        </AnimatePresence>
+
+        <AnimatePresence>
+          {mobileOpen ? (
+            <m.div
+              key="mobile-drawer-backdrop"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18, ease: EASE_OUT }}
+              onClick={() => setMobileOpen(false)}
+              className="fixed inset-0 z-50 flex justify-end bg-black/50 lg:hidden"
+            >
+              <m.aside
+                id="mobile-nav-drawer"
+                aria-label={isId ? 'Menu navigasi' : 'Navigation menu'}
+                initial={{ x: '100%' }}
+                animate={{ x: 0 }}
+                exit={{ x: '100%' }}
+                transition={{ duration: 0.24, ease: EASE_OUT }}
+                onClick={(event) => event.stopPropagation()}
+                className="flex h-full w-[min(320px,90vw)] flex-col border-l-[1.5px] border-ink bg-canvas"
+              >
+                <div className="flex h-16 shrink-0 items-center justify-between border-b border-border-subtle px-4">
+                  <span className="font-display text-base font-extrabold text-primary">
+                    {t('brand')}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={isId ? 'Tutup menu' : 'Close menu'}
+                    onClick={() => setMobileOpen(false)}
+                    className="inline-flex size-10 items-center justify-center rounded-lg border-[1.5px] border-ink bg-surface text-primary hover:bg-subtle"
+                  >
+                    <X weight="bold" className="size-4" aria-hidden="true" />
+                  </button>
+                </div>
+
+                <div className="flex-1 overflow-y-auto p-4">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileOpen(false);
+                      setSearchOpen(true);
+                    }}
+                    className="mb-4 flex min-h-11 w-full items-center gap-2.5 rounded-xl border-[1.5px] border-ink bg-surface px-3.5 py-2 text-sm text-secondary hover:bg-subtle"
+                  >
+                    <MagnifyingGlass weight="bold" className="size-4 text-primary" aria-hidden="true" />
+                    <span>{isId ? 'Cari alat cepat...' : 'Quick search tools...'}</span>
+                  </button>
+
+                  <div className="divide-y divide-border-subtle overflow-hidden rounded-2xl border-[1.5px] border-ink bg-surface">
+                    {MEGA_MENUS.map((menu) => {
+                      const isExpanded = mobileSection === menu.id;
+                      const sectionPaths = menu.columns.flatMap((col) => col.paths);
+                      return (
+                        <div key={menu.id}>
+                          <button
+                            type="button"
+                            aria-expanded={isExpanded}
+                            onClick={() =>
+                              setMobileSection((prev) => (prev === menu.id ? null : menu.id))
+                            }
+                            className="flex min-h-12 w-full items-center justify-between px-4 py-3 text-left text-sm font-bold text-primary hover:bg-subtle/60"
+                          >
+                            <span>{menu.label[lang]}</span>
+                            <CaretDown
+                              weight="bold"
+                              className={`size-3.5 text-secondary transition-transform duration-200 ${
+                                isExpanded ? 'rotate-180' : ''
+                              }`}
+                              aria-hidden="true"
+                            />
+                          </button>
+                          <div
+                            className={`grid transition-[grid-template-rows,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                              isExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                            }`}
+                          >
+                            <div
+                              aria-hidden={!isExpanded}
+                              className={`min-h-0 overflow-hidden ${
+                                isExpanded ? 'visible' : 'invisible pointer-events-none'
+                              }`}
+                            >
+                              <ul className="space-y-1 px-2.5 pb-3">
+                                {sectionPaths.map((toolPath) => {
+                                  const tool = toolsByPath.get(toolPath);
+                                  if (!tool) return null;
+                                  return (
+                                    <li key={`${menu.id}-${tool.id}`}>
+                                      <Link
+                                        to={`/${lang}${tool.path}`}
+                                        tabIndex={isExpanded ? undefined : -1}
+                                        onClick={() => setMobileOpen(false)}
+                                        className="flex min-h-10 items-center gap-2.5 rounded-lg px-2 py-1.5 text-xs font-semibold text-primary hover:bg-subtle"
+                                      >
+                                        <span
+                                          className={`flex size-7 shrink-0 items-center justify-center rounded-md border border-border-subtle text-primary ${TOOL_CATEGORY_TINT[tool.category]}`}
+                                        >
+                                          <ToolIcon icon={tool.icon} className="size-3.5" />
+                                        </span>
+                                        <span className="truncate">{tool.label[lang]}</span>
+                                      </Link>
+                                    </li>
+                                  );
+                                })}
+                              </ul>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="shrink-0 border-t border-border-subtle bg-subtle/50 p-4 text-xs font-semibold">
+                  <div className="flex items-center justify-between gap-3">
+                    <Link
+                      to={`/${lang}/privacy`}
+                      onClick={() => setMobileOpen(false)}
+                      className="text-secondary hover:text-primary"
+                    >
+                      {t('nav.privacy')}
+                    </Link>
+                    <Link
+                      to={`/${lang}/licenses`}
+                      onClick={() => setMobileOpen(false)}
+                      className="text-secondary hover:text-primary"
+                    >
+                      {t('nav.licenses')}
+                    </Link>
+                  </div>
+                </div>
+              </m.aside>
+            </m.div>
+          ) : null}
+        </AnimatePresence>
+      </LazyMotion>
+    </MotionConfig>
+  );
+}

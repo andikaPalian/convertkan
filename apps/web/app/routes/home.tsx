@@ -54,11 +54,11 @@ import {
 } from '@phosphor-icons/react';
 import { prepareFiles, useWorkspaceStore } from '../lib/store';
 import { HistoryPanel } from '../components/HistoryPanel';
+import { TOOL_CATEGORY_TINT, ToolIcon } from '../components/ToolIcon';
 import {
   HOME_TOOLS,
   filterHomeTools,
   type HomeToolCategory,
-  type HomeToolIconId,
   type HomeToolItem,
 } from '../lib/tool-catalog';
 import { APP_ENV } from '../lib/env';
@@ -96,78 +96,6 @@ const TAB_ACCEPT: Record<HomeTabId, string | undefined> = {
   preset: 'image/*,video/*,application/pdf,.pdf',
 };
 
-const CATEGORY_TINT: Record<HomeToolCategory, string> = {
-  pdf: 'bg-cat-pdf',
-  image: 'bg-cat-image',
-  media: 'bg-cat-media',
-  archive: 'bg-cat-office',
-  preset: 'bg-cat-preset',
-};
-
-function renderToolIcon(icon: HomeToolIconId) {
-  const cls = 'size-5';
-  switch (icon) {
-    case 'pdf-compress':
-      return <FilePdf weight="duotone" className={cls} aria-hidden="true" />;
-    case 'pdf-merge':
-      return <Files weight="duotone" className={cls} aria-hidden="true" />;
-    case 'pdf-split':
-      return <Scissors weight="duotone" className={cls} aria-hidden="true" />;
-    case 'pdf-organize':
-      return <SquaresFour weight="duotone" className={cls} aria-hidden="true" />;
-    case 'pdf-numbers':
-      return <ListNumbers weight="duotone" className={cls} aria-hidden="true" />;
-    case 'pdf-rotate':
-      return <ArrowClockwise weight="duotone" className={cls} aria-hidden="true" />;
-    case 'pdf-watermark':
-      return <Stamp weight="duotone" className={cls} aria-hidden="true" />;
-    case 'pdf-protect':
-      return <LockKey weight="duotone" className={cls} aria-hidden="true" />;
-    case 'pdf-unlock':
-      return <LockKeyOpen weight="duotone" className={cls} aria-hidden="true" />;
-    case 'pdf-to-image':
-      return <ImagesSquare weight="duotone" className={cls} aria-hidden="true" />;
-    case 'pdf-to-txt':
-      return <FileText weight="duotone" className={cls} aria-hidden="true" />;
-    case 'ocr':
-      return <Scan weight="duotone" className={cls} aria-hidden="true" />;
-    case 'image-compress':
-      return <ImageSquare weight="duotone" className={cls} aria-hidden="true" />;
-    case 'image-convert':
-      return <ArrowsLeftRight weight="duotone" className={cls} aria-hidden="true" />;
-    case 'heic':
-      return <Camera weight="duotone" className={cls} aria-hidden="true" />;
-    case 'image-to-pdf':
-      return <FileArrowUp weight="duotone" className={cls} aria-hidden="true" />;
-    case 'id-card':
-      return <IdentificationCard weight="duotone" className={cls} aria-hidden="true" />;
-    case 'video-compress':
-      return <FilmSlate weight="duotone" className={cls} aria-hidden="true" />;
-    case 'video-convert':
-      return <VideoCamera weight="duotone" className={cls} aria-hidden="true" />;
-    case 'gif':
-      return <Gif weight="duotone" className={cls} aria-hidden="true" />;
-    case 'audio':
-      return <Waveform weight="duotone" className={cls} aria-hidden="true" />;
-    case 'spreadsheet':
-      return <Table weight="duotone" className={cls} aria-hidden="true" />;
-    case 'docx':
-      return <FileDoc weight="duotone" className={cls} aria-hidden="true" />;
-    case 'code-data':
-      return <BracketsCurly weight="duotone" className={cls} aria-hidden="true" />;
-    case 'subtitles':
-      return <Subtitles weight="duotone" className={cls} aria-hidden="true" />;
-    case 'zip':
-      return <FileZip weight="duotone" className={cls} aria-hidden="true" />;
-    case 'preset-chat':
-      return <ChatCircleDots weight="duotone" className={cls} aria-hidden="true" />;
-    case 'preset-social':
-      return <ShareNetwork weight="duotone" className={cls} aria-hidden="true" />;
-    case 'preset-market':
-      return <Storefront weight="duotone" className={cls} aria-hidden="true" />;
-  }
-}
-
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -182,9 +110,9 @@ function ToolLinkCard({ tool, lang }: { tool: HomeToolItem; lang: SupportedLang 
     >
       <div className="flex items-start justify-between gap-3">
         <div
-          className={`flex size-9 shrink-0 items-center justify-center rounded-lg border border-ink text-primary ${CATEGORY_TINT[tool.category]}`}
+          className={`flex size-9 shrink-0 items-center justify-center rounded-lg border border-ink text-primary ${TOOL_CATEGORY_TINT[tool.category]}`}
         >
-          {renderToolIcon(tool.icon)}
+          <ToolIcon icon={tool.icon} />
         </div>
         <span className="rounded border border-border-subtle bg-subtle px-2 py-0.5 font-mono text-[11px] font-medium text-secondary">
           {tool.tag}
