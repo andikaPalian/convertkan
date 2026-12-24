@@ -77,12 +77,39 @@ test('extracts PDF text locally from fixture without uploading', async ({ page }
   await expect(page.locator('pre')).toContainText('Convertkan Page 1');
 });
 
+test('root path opens Home directly without an EN/ID splash picker', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'networkidle' });
+  await expect(page.getByRole('link', { name: 'Bahasa Indonesia', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'English', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(page).toHaveURL(/\/(en|id)$/);
+});
+
+test('home tool search filters live, handles empty results, and expands FAQ', async ({ page }) => {
+  await page.goto('/en', { waitUntil: 'networkidle' });
+  const searchInput = page.getByRole('searchbox', { name: 'Search tools or presets' });
+  await searchInput.fill('ktp');
+  await expect(page.getByRole('link', { name: /ID Watermark/i }).first()).toBeVisible();
+
+  await searchInput.fill('zzzznotatool');
+  await expect(page.getByText('No tools matched "zzzznotatool".')).toBeVisible();
+  await page.getByRole('button', { name: 'Reset search' }).click();
+  await expect(page.getByRole('heading', { name: 'Popular tasks' })).toBeVisible();
+
+  const faqSummary = page.locator('details summary').first();
+  await faqSummary.click();
+  await expect(page.locator('details').first()).toHaveAttribute('open', '');
+});
+
 test('converts JSON to CSV locally', async ({ page }) => {
   await page.goto('/en/convert/json-to-csv', { waitUntil: 'networkidle' });
   await page.locator('textarea').fill('[{"name":"Alice","role":"Dev"},{"name":"Bob","role":"QA"}]');
   await page.getByRole('button', { name: 'Process Locally' }).click();
   await expect(page.locator('pre')).toContainText('name,role');
   await expect(page.locator('pre')).toContainText('Alice,Dev');
+  const postSupport = page.locator('aside', { hasText: 'Free with no ads or daily limits' });
+  await expect(postSupport.getByRole('link', { name: 'Saweria' })).toBeVisible();
+  await expect(postSupport.getByRole('link', { name: 'Yapp' })).toBeVisible();
 });
 
 test('exposes static compliance, PWA, and SEO endpoints', async ({ request, page }) => {

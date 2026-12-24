@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Andika Palian
 
 import type { ReactNode } from 'react';
-import { AlertTriangle, FlaskConical, Info, XCircle } from 'lucide-react';
+import { Flask, Info, Warning, XCircle } from '@phosphor-icons/react';
 
 export type AlertTone = 'info' | 'warn' | 'experimental' | 'error';
 
@@ -22,8 +22,8 @@ const TONE_BORDER: Record<AlertTone, string> = {
 
 const TONE_ICON = {
   info: Info,
-  warn: AlertTriangle,
-  experimental: FlaskConical,
+  warn: Warning,
+  experimental: Flask,
   error: XCircle,
 };
 
@@ -39,7 +39,7 @@ export function AlertBanner({
       role={tone === 'error' ? 'alert' : 'status'}
       className={`flex gap-3 rounded-xl border border-ink border-l-4 bg-surface p-4 text-sm text-primary ${TONE_BORDER[tone]} ${className}`.trim()}
     >
-      <Icon className="mt-0.5 size-4 shrink-0 text-secondary" aria-hidden="true" />
+      <Icon weight="duotone" className="mt-0.5 size-4 shrink-0 text-secondary" aria-hidden="true" />
       <div className="min-w-0 flex-1">
         {title ? <p className="mb-1 font-semibold text-primary">{title}</p> : null}
         <div className="text-secondary">{children}</div>

@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Andika Palian
 
-import { useEffect } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { useEffect, useMemo } from 'react';
+import { useLocation, useNavigate } from 'react-router';
+import { I18nextProvider } from 'react-i18next';
+import { Layout } from '../components/Layout';
+import HomePage from './home';
+import { getI18nInstance, isSupportedLang, type SupportedLang } from '../lib/i18n';
 
 export function meta() {
   return [
-    { title: 'Convertkan — 100% Local File Converter & Compressor' },
+    { title: 'Convertkan: 100% Local File Converter & Compressor' },
     {
       name: 'description',
       content: 'Convert and compress files right in your browser with zero uploads.',
@@ -16,33 +20,29 @@ export function meta() {
 
 export default function RootRedirect() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const i18n = useMemo(() => getI18nInstance('en'), []);
 
   useEffect(() => {
-    const preferred = navigator.language?.toLowerCase().startsWith('id') ? 'id' : 'en';
-    navigate(`/${preferred}`, { replace: true });
-  }, [navigate]);
+    let saved: string | null = null;
+    try {
+      saved = window.localStorage.getItem('convertkan-lang');
+    } catch {
+      // Ignore storage failures.
+    }
+    const preferred: SupportedLang = isSupportedLang(saved ?? undefined)
+      ? (saved as SupportedLang)
+      : navigator.language?.toLowerCase().startsWith('id')
+        ? 'id'
+        : 'en';
+    navigate(`/${preferred}${location.search}${location.hash}`, { replace: true });
+  }, [location.hash, location.search, navigate]);
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-[640px] flex-col items-center justify-center px-4 text-center">
-      <img src="/icon.svg" alt="Convertkan" className="mb-4 size-14" width={56} height={56} />
-      <h1 className="font-display text-3xl font-extrabold text-primary">Convertkan</h1>
-      <p className="mt-2 text-sm text-secondary">
-        100% browser-local file converter &amp; compressor.
-      </p>
-      <div className="mt-6 flex gap-3">
-        <Link
-          to="/en"
-          className="inline-flex min-h-11 items-center rounded-lg border-[1.5px] border-ink bg-cta px-5 py-2 text-sm font-semibold text-cta-text"
-        >
-          English
-        </Link>
-        <Link
-          to="/id"
-          className="inline-flex min-h-11 items-center rounded-lg border-[1.5px] border-ink bg-surface px-5 py-2 text-sm font-semibold text-primary"
-        >
-          Bahasa Indonesia
-        </Link>
-      </div>
-    </main>
+    <I18nextProvider i18n={i18n}>
+      <Layout lang="en">
+        <HomePage />
+      </Layout>
+    </I18nextProvider>
   );
 }

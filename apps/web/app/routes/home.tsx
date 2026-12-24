@@ -1,30 +1,64 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Andika Palian
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import { AnimatePresence, LazyMotion, MotionConfig, domMax } from 'motion/react';
+import * as m from 'motion/react-m';
 import {
-  Archive,
+  ArrowClockwise,
   ArrowRight,
+  ArrowsLeftRight,
+  BracketsCurly,
+  Camera,
+  CaretDown,
+  ChatCircleDots,
+  CheckCircle,
+  FileArrowUp,
+  FileDoc,
+  FilePdf,
+  Files,
   FileText,
-  Film,
-  Image as ImageIcon,
+  FileZip,
+  FilmSlate,
+  FolderOpen,
+  Gif,
+  Heart,
+  IdentificationCard,
+  ImageSquare,
+  ImagesSquare,
+  ListNumbers,
+  LockKey,
+  LockKeyOpen,
+  MagnifyingGlass,
+  Scan,
+  Scissors,
+  ShareNetwork,
   ShieldCheck,
-  Trash2,
-} from 'lucide-react';
+  SquaresFour,
+  Stamp,
+  Storefront,
+  Subtitles,
+  Table,
+  Trash,
+  TrayArrowUp,
+  VideoCamera,
+  Waveform,
+  X,
+} from '@phosphor-icons/react';
 import { prepareFiles, useWorkspaceStore } from '../lib/store';
 import { HistoryPanel } from '../components/HistoryPanel';
-import { runLocal } from '@convertkan/converters';
-import { PRESETS } from '@convertkan/presets';
 import {
-  AlertBanner,
-  AppWindowFrame,
-  Badge,
-  Button,
-  CategoryCard,
-  Dropzone,
-} from '@convertkan/ui';
+  HOME_TOOLS,
+  filterHomeTools,
+  type HomeToolCategory,
+  type HomeToolIconId,
+  type HomeToolItem,
+} from '../lib/tool-catalog';
+import { APP_ENV } from '../lib/env';
+import { PRESETS } from '@convertkan/presets';
+import { AlertBanner, Badge, Button, CategoryCard } from '@convertkan/ui';
 import { isSupportedLang, type SupportedLang } from '../lib/i18n';
 
 export function meta({ params }: { params: { lang?: string } }) {
@@ -32,46 +66,102 @@ export function meta({ params }: { params: { lang?: string } }) {
   return [
     {
       title: isId
-        ? 'Convertkan — Konverter & Kompresor File 100% Lokal di Browser'
-        : 'Convertkan — 100% Browser-Local File Converter & Compressor',
+        ? 'Convertkan: Konverter & Kompresor File 100% Lokal di Browser'
+        : 'Convertkan: 100% Browser-Local File Converter & Compressor',
     },
     {
       name: 'description',
       content: isId
-        ? 'Konversi dan kompres PDF, gambar, arsip ZIP, dan data langsung di browser tanpa upload.'
-        : 'Convert and compress PDF, images, ZIP archives, and data locally in your browser with zero uploads.',
+        ? 'Konversi dan kompres PDF, gambar, video, audio, dokumen, dan arsip ZIP langsung di browser tanpa upload.'
+        : 'Convert and compress PDF, images, video, audio, documents, and ZIP archives locally in your browser with zero uploads.',
     },
   ];
 }
 
-type HomeTabId = 'all' | 'pdf' | 'image' | 'media' | 'archive' | 'preset';
+type HomeTabId = 'all' | HomeToolCategory;
 
-const TAB_CONFIG: Record<HomeTabId, { accept?: string; hint: string }> = {
-  all: {
-    accept: undefined,
-    hint: 'PDF · JPG · PNG · WebP · DOCX · XLSX · ODS · YAML · XML · MP4 · MP3 · ZIP',
-  },
-  pdf: {
-    accept: 'application/pdf,.pdf',
-    hint: 'PDF (Merge, Split, Rotate, Watermark, Compress, PDF → JPG)',
-  },
-  image: {
-    accept: 'image/*,.heic,.heif,.svg',
-    hint: 'JPG · PNG · WebP · SVG · GIF · BMP · HEIC*',
-  },
-  media: {
-    accept: 'video/*,audio/*,.mp4,.webm,.mov,.mkv,.avi,.wmv,.flv,.3gp,.m4a,.aac,.ogg,.wav,.mp3,.flac,.gif',
-    hint: 'MP4 · WebM · MOV · MKV · AVI · WMV · FLV · 3GP · GIF · M4A · AAC · OGG · WAV · MP3 · FLAC',
-  },
-  archive: {
-    accept: '.zip,.docx,.xlsx,.ods,.json,.yaml,.yml,.xml,.csv,.srt,.vtt,application/zip,application/json,text/csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet',
-    hint: 'DOCX · XLSX · ODS · CSV · JSON · YAML · XML · ZIP · SRT ↔ VTT',
-  },
-  preset: {
-    accept: 'image/*,video/*,application/pdf,.pdf',
-    hint: 'SSCASN / CPNS · WhatsApp · Discord · Instagram · Passport · Marketplace',
-  },
+const TAB_ACCEPT: Record<HomeTabId, string | undefined> = {
+  all: undefined,
+  pdf: 'application/pdf,.pdf',
+  image: 'image/*,.heic,.heif,.svg',
+  media:
+    'video/*,audio/*,.mp4,.webm,.mov,.mkv,.avi,.wmv,.flv,.3gp,.m4a,.aac,.ogg,.wav,.mp3,.flac,.gif',
+  archive:
+    '.zip,.docx,.xlsx,.ods,.json,.yaml,.yml,.xml,.csv,.srt,.vtt,application/zip,application/json,text/csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet',
+  preset: 'image/*,video/*,application/pdf,.pdf',
 };
+
+const CATEGORY_TINT: Record<HomeToolCategory, string> = {
+  pdf: 'bg-cat-pdf',
+  image: 'bg-cat-image',
+  media: 'bg-cat-media',
+  archive: 'bg-cat-office',
+  preset: 'bg-cat-preset',
+};
+
+function renderToolIcon(icon: HomeToolIconId) {
+  const cls = 'size-5';
+  switch (icon) {
+    case 'pdf-compress':
+      return <FilePdf weight="duotone" className={cls} aria-hidden="true" />;
+    case 'pdf-merge':
+      return <Files weight="duotone" className={cls} aria-hidden="true" />;
+    case 'pdf-split':
+      return <Scissors weight="duotone" className={cls} aria-hidden="true" />;
+    case 'pdf-organize':
+      return <SquaresFour weight="duotone" className={cls} aria-hidden="true" />;
+    case 'pdf-numbers':
+      return <ListNumbers weight="duotone" className={cls} aria-hidden="true" />;
+    case 'pdf-rotate':
+      return <ArrowClockwise weight="duotone" className={cls} aria-hidden="true" />;
+    case 'pdf-watermark':
+      return <Stamp weight="duotone" className={cls} aria-hidden="true" />;
+    case 'pdf-protect':
+      return <LockKey weight="duotone" className={cls} aria-hidden="true" />;
+    case 'pdf-unlock':
+      return <LockKeyOpen weight="duotone" className={cls} aria-hidden="true" />;
+    case 'pdf-to-image':
+      return <ImagesSquare weight="duotone" className={cls} aria-hidden="true" />;
+    case 'pdf-to-txt':
+      return <FileText weight="duotone" className={cls} aria-hidden="true" />;
+    case 'ocr':
+      return <Scan weight="duotone" className={cls} aria-hidden="true" />;
+    case 'image-compress':
+      return <ImageSquare weight="duotone" className={cls} aria-hidden="true" />;
+    case 'image-convert':
+      return <ArrowsLeftRight weight="duotone" className={cls} aria-hidden="true" />;
+    case 'heic':
+      return <Camera weight="duotone" className={cls} aria-hidden="true" />;
+    case 'image-to-pdf':
+      return <FileArrowUp weight="duotone" className={cls} aria-hidden="true" />;
+    case 'id-card':
+      return <IdentificationCard weight="duotone" className={cls} aria-hidden="true" />;
+    case 'video-compress':
+      return <FilmSlate weight="duotone" className={cls} aria-hidden="true" />;
+    case 'video-convert':
+      return <VideoCamera weight="duotone" className={cls} aria-hidden="true" />;
+    case 'gif':
+      return <Gif weight="duotone" className={cls} aria-hidden="true" />;
+    case 'audio':
+      return <Waveform weight="duotone" className={cls} aria-hidden="true" />;
+    case 'spreadsheet':
+      return <Table weight="duotone" className={cls} aria-hidden="true" />;
+    case 'docx':
+      return <FileDoc weight="duotone" className={cls} aria-hidden="true" />;
+    case 'code-data':
+      return <BracketsCurly weight="duotone" className={cls} aria-hidden="true" />;
+    case 'subtitles':
+      return <Subtitles weight="duotone" className={cls} aria-hidden="true" />;
+    case 'zip':
+      return <FileZip weight="duotone" className={cls} aria-hidden="true" />;
+    case 'preset-chat':
+      return <ChatCircleDots weight="duotone" className={cls} aria-hidden="true" />;
+    case 'preset-social':
+      return <ShareNetwork weight="duotone" className={cls} aria-hidden="true" />;
+    case 'preset-market':
+      return <Storefront weight="duotone" className={cls} aria-hidden="true" />;
+  }
+}
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -79,12 +169,64 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+function formatPresetSpec(preset: (typeof PRESETS)[number]): string {
+  const parts: string[] = [preset.outputFormat.toUpperCase()];
+  if (preset.maxBytes) {
+    if (preset.maxBytes >= 1024 * 1024) {
+      parts.push(`<= ${Math.round(preset.maxBytes / (1024 * 1024))} MB`);
+    } else {
+      parts.push(`<= ${Math.round(preset.maxBytes / 1024)} KB`);
+    }
+  }
+  if (preset.width && preset.height) {
+    parts.push(`${preset.width}x${preset.height} px`);
+  }
+  return parts.join(' · ');
+}
+
+function ToolLinkCard({ tool, lang }: { tool: HomeToolItem; lang: SupportedLang }) {
+  return (
+    <Link
+      to={`/${lang}${tool.path}`}
+      className="group flex w-full flex-col rounded-xl border-[1.5px] border-ink bg-surface p-4 transition-all duration-150 ease-out hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-card-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div
+          className={`flex size-9 shrink-0 items-center justify-center rounded-lg border border-ink text-primary ${CATEGORY_TINT[tool.category]}`}
+        >
+          {renderToolIcon(tool.icon)}
+        </div>
+        <span className="rounded border border-border-subtle bg-subtle px-2 py-0.5 font-mono text-[11px] font-medium text-secondary">
+          {tool.tag}
+        </span>
+      </div>
+      <div className="mt-3">
+        <h3 className="font-display text-[15px] font-bold leading-snug text-primary group-hover:underline group-hover:underline-offset-2">
+          {tool.label[lang]}
+        </h3>
+        <p className="mt-1 text-xs leading-relaxed text-secondary">{tool.description[lang]}</p>
+      </div>
+    </Link>
+  );
+}
+
+const EXAMPLE_SEARCH_CHIPS = ['PDF', '200KB', 'KTP', 'OCR', 'MP3', 'Excel'];
+const EASE_OUT: [number, number, number, number] = [0.22, 1, 0.36, 1];
+const VIEWPORT_ONCE = { once: true, amount: 0.12 } as const;
+
 export default function HomePage() {
   const params = useParams();
   const lang: SupportedLang = isSupportedLang(params.lang) ? params.lang : 'en';
+  const isId = lang === 'id';
   const { t } = useTranslation();
+
   const [activeTab, setActiveTab] = useState<HomeTabId>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [isDragging, setIsDragging] = useState(false);
   const [zipStatus, setZipStatus] = useState<string | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
   const { files, addFiles, removeFile, clearFiles } = useWorkspaceStore();
 
   const handleFilesSelected = useCallback(
@@ -92,8 +234,8 @@ export default function HomePage() {
       setZipStatus(null);
       try {
         addFiles(await prepareFiles(selected));
-      } catch (error) {
-        setZipStatus(String(error));
+      } catch (err) {
+        setZipStatus(String(err));
       }
     },
     [addFiles],
@@ -117,7 +259,11 @@ export default function HomePage() {
     const channel = new MessageChannel();
     const fail = () => {
       channel.port1.close();
-      setZipStatus(lang === 'id' ? 'Bagikan ulang file atau pilih dari perangkat.' : 'Share again or select files from your device.');
+      setZipStatus(
+        isId
+          ? 'Bagikan ulang file atau pilih dari perangkat.'
+          : 'Share again or select files from your device.',
+      );
     };
     const timer = window.setTimeout(fail, 5000);
     channel.port1.onmessage = ({ data }: MessageEvent<File[]>) => {
@@ -127,10 +273,30 @@ export default function HomePage() {
       else fail();
     };
     navigator.serviceWorker?.controller?.postMessage({ type: 'take-share', token }, [channel.port2]);
-  }, [handleFilesSelected, lang]);
+  }, [handleFilesSelected, isId]);
+
+  const handleDragOver = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    if (!isDragging) setIsDragging(true);
+  };
+
+  const handleDragLeave = (event: DragEvent<HTMLDivElement>) => {
+    if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+    setIsDragging(false);
+  };
+
+  const handleDrop = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setIsDragging(false);
+    const dropped = Array.from(event.dataTransfer.files);
+    if (dropped.length > 0) {
+      void handleFilesSelected(dropped);
+    }
+  };
 
   const handleDownloadZip = async () => {
     if (files.length === 0) return;
+    const { runLocal } = await import('@convertkan/converters');
     const blob = await runLocal((api) => api.zip(files.map((item) => item.file)));
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -141,25 +307,42 @@ export default function HomePage() {
     setZipStatus(t('dropzone.zipSuccess'));
   };
 
+  const isFiltering = searchQuery.trim().length > 0 || activeTab !== 'all';
+
+  const visibleTools = useMemo(() => {
+    if (!isFiltering) {
+      return HOME_TOOLS.filter((tool) => tool.featured);
+    }
+    return filterHomeTools(HOME_TOOLS, {
+      category: activeTab,
+      query: searchQuery,
+      lang,
+    });
+  }, [activeTab, isFiltering, lang, searchQuery]);
+
   const smartSuggestions = useMemo(() => {
     if (files.length === 0) return [];
     const formats = new Set(files.map((item) => item.detected.id));
     const list: Array<{ label: string; to: string }> = [];
+    const seen = new Set<string>();
+    const pushUnique = (label: string, to: string) => {
+      if (seen.has(to)) return;
+      seen.add(to);
+      list.push({ label, to });
+    };
+
     if (formats.has('pdf')) {
-      list.push(
-        { label: lang === 'id' ? 'Kompres PDF' : 'Compress PDF', to: `/${lang}/compress/pdf` },
-        { label: lang === 'id' ? 'Gabung PDF' : 'Merge PDF', to: `/${lang}/pdf/merge` },
-        { label: lang === 'id' ? 'Atur Halaman' : 'Organize Pages', to: `/${lang}/pdf/organize` },
-        { label: lang === 'id' ? 'Pisah PDF' : 'Split PDF', to: `/${lang}/pdf/split` },
-        { label: 'PDF → JPG', to: `/${lang}/convert/pdf-to-jpg` },
-        { label: 'PDF → TXT', to: `/${lang}/convert/pdf-to-txt` },
-        { label: 'OCR · Searchable PDF', to: `/${lang}/tools/ocr` },
-        { label: lang === 'id' ? 'Kunci PDF' : 'Protect', to: `/${lang}/pdf/protect` },
-        { label: lang === 'id' ? 'Buka PDF' : 'Unlock', to: `/${lang}/pdf/unlock` },
-        { label: 'Watermark', to: `/${lang}/pdf/watermark` },
-        { label: lang === 'id' ? 'Watermark KTP / ID' : 'ID Watermark', to: `/${lang}/tools/watermark-id` },
-        { label: 'OCR · Searchable PDF', to: `/${lang}/tools/ocr` },
-      );
+      pushUnique(isId ? 'Kompres PDF' : 'Compress PDF', `/${lang}/compress/pdf`);
+      pushUnique(isId ? 'Gabung PDF' : 'Merge PDF', `/${lang}/pdf/merge`);
+      pushUnique(isId ? 'Atur Halaman' : 'Organize Pages', `/${lang}/pdf/organize`);
+      pushUnique(isId ? 'Pisah PDF' : 'Split PDF', `/${lang}/pdf/split`);
+      pushUnique('PDF → JPG', `/${lang}/convert/pdf-to-jpg`);
+      pushUnique('PDF → TXT', `/${lang}/convert/pdf-to-txt`);
+      pushUnique('OCR · Searchable PDF', `/${lang}/tools/ocr`);
+      pushUnique(isId ? 'Kunci PDF' : 'Protect', `/${lang}/pdf/protect`);
+      pushUnique(isId ? 'Buka PDF' : 'Unlock', `/${lang}/pdf/unlock`);
+      pushUnique('Watermark', `/${lang}/pdf/watermark`);
+      pushUnique(isId ? 'Watermark KTP / ID' : 'ID Watermark', `/${lang}/tools/watermark-id`);
     }
     if (
       formats.has('jpg') ||
@@ -171,20 +354,15 @@ export default function HomePage() {
       formats.has('bmp') ||
       formats.has('gif')
     ) {
-      list.push(
-        {
-          label: lang === 'id' ? 'Kompres Target KB' : 'Compress to Target KB',
-          to: `/${lang}/compress/image`,
-        },
-        { label: lang === 'id' ? 'Ubah Format' : 'Convert Format', to: `/${lang}/convert/image` },
-        { label: 'Images → PDF', to: `/${lang}/convert/image-to-pdf` },
-        { label: 'SSCASN ≤ 200 KB', to: `/${lang}/presets/id-sscasn-photo` },
-        { label: lang === 'id' ? 'Watermark KTP / ID' : 'ID Watermark', to: `/${lang}/tools/watermark-id` },
-        { label: 'OCR · Searchable PDF', to: `/${lang}/tools/ocr` },
-      );
+      pushUnique(isId ? 'Kompres Target KB' : 'Compress to Target KB', `/${lang}/compress/image`);
+      pushUnique(isId ? 'Ubah Format' : 'Convert Format', `/${lang}/convert/image`);
+      pushUnique('Images → PDF', `/${lang}/convert/image-to-pdf`);
+      pushUnique('SSCASN ≤ 200 KB', `/${lang}/presets/id-sscasn-photo`);
+      pushUnique(isId ? 'Watermark KTP / ID' : 'ID Watermark', `/${lang}/tools/watermark-id`);
+      pushUnique('OCR · Searchable PDF', `/${lang}/tools/ocr`);
     }
     if (formats.has('gif')) {
-      list.push({ label: 'GIF → MP4', to: `/${lang}/convert/gif-to-mp4` });
+      pushUnique('GIF → MP4', `/${lang}/convert/gif-to-mp4`);
     }
     if (
       formats.has('mp4') ||
@@ -196,13 +374,11 @@ export default function HomePage() {
       formats.has('flv') ||
       formats.has('3gp')
     ) {
-      list.push(
-        { label: lang === 'id' ? 'Kompres Video' : 'Compress Video', to: `/${lang}/compress/video` },
-        { label: lang === 'id' ? 'Konversi / Potong Video' : 'Convert / Trim Video', to: `/${lang}/convert/video` },
-        { label: 'Video → GIF', to: `/${lang}/convert/video-to-gif` },
-        { label: lang === 'id' ? 'Ekstrak Audio' : 'Extract Audio', to: `/${lang}/convert/audio` },
-        { label: 'Discord ≤ 20 MB', to: `/${lang}/presets/discord-upload-20mb` },
-      );
+      pushUnique(isId ? 'Kompres Video' : 'Compress Video', `/${lang}/compress/video`);
+      pushUnique(isId ? 'Konversi / Potong Video' : 'Convert / Trim Video', `/${lang}/convert/video`);
+      pushUnique('Video → GIF', `/${lang}/convert/video-to-gif`);
+      pushUnique(isId ? 'Ekstrak Audio' : 'Extract Audio', `/${lang}/convert/audio`);
+      pushUnique('Discord ≤ 20 MB', `/${lang}/presets/discord-upload-20mb`);
     }
     if (
       formats.has('m4a') ||
@@ -212,182 +388,383 @@ export default function HomePage() {
       formats.has('mp3') ||
       formats.has('flac')
     ) {
-      list.push({
-        label: lang === 'id' ? 'Konversi Audio' : 'Convert Audio',
-        to: `/${lang}/convert/audio`,
-      });
+      pushUnique(isId ? 'Konversi Audio' : 'Convert Audio', `/${lang}/convert/audio`);
     }
     if (formats.has('zip')) {
-      list.push({ label: lang === 'id' ? 'Ekstrak ZIP' : 'Extract ZIP', to: `/${lang}/tools/zip` });
+      pushUnique(isId ? 'Ekstrak ZIP' : 'Extract ZIP', `/${lang}/tools/zip`);
     }
     if (formats.has('docx')) {
-      list.push({
-        label: 'DOCX → TXT / HTML / MD',
-        to: `/${lang}/convert/docx`,
-      });
+      pushUnique('DOCX → TXT / HTML / MD', `/${lang}/convert/docx`);
     }
     if (formats.has('xlsx') || formats.has('ods') || formats.has('csv')) {
-      list.push({
-        label: 'XLSX ↔ ODS ↔ CSV ↔ JSON',
-        to: `/${lang}/convert/spreadsheet`,
-      });
+      pushUnique('XLSX ↔ ODS ↔ CSV ↔ JSON', `/${lang}/convert/spreadsheet`);
     }
     if (formats.has('json') || formats.has('yaml') || formats.has('xml')) {
-      list.push({
-        label: 'JSON ↔ YAML ↔ XML',
-        to: `/${lang}/convert/data`,
-      });
+      pushUnique('JSON ↔ YAML ↔ XML', `/${lang}/convert/data`);
     }
     if (formats.has('json') || formats.has('csv')) {
-      list.push({ label: 'JSON ↔ CSV', to: `/${lang}/convert/json-to-csv` });
+      pushUnique('JSON ↔ CSV', `/${lang}/convert/json-to-csv`);
     }
     if (formats.has('srt') || formats.has('vtt')) {
-      list.push({ label: 'SRT ↔ VTT', to: `/${lang}/convert/srt-to-vtt` });
+      pushUnique('SRT ↔ VTT', `/${lang}/convert/srt-to-vtt`);
     }
     return list;
-  }, [files, lang]);
+  }, [files, isId, lang]);
 
-  const tabShortcuts = useMemo(() => {
-    switch (activeTab) {
-      case 'pdf':
-        return [
-          { label: 'Merge PDF', to: `/${lang}/pdf/merge` },
-          { label: 'Organize', to: `/${lang}/pdf/organize` },
-          { label: 'Split PDF', to: `/${lang}/pdf/split` },
-          { label: 'Compress PDF', to: `/${lang}/compress/pdf` },
-          { label: 'Page Numbers', to: `/${lang}/pdf/page-numbers` },
-          { label: 'PDF → JPG', to: `/${lang}/convert/pdf-to-jpg` },
-          { label: 'PDF → TXT', to: `/${lang}/convert/pdf-to-txt` },
-          { label: 'OCR · Searchable PDF', to: `/${lang}/tools/ocr` },
-          { label: 'Protect', to: `/${lang}/pdf/protect` },
-          { label: 'Unlock', to: `/${lang}/pdf/unlock` },
-          { label: 'Rotate', to: `/${lang}/pdf/rotate` },
-          { label: 'Watermark', to: `/${lang}/pdf/watermark` },
-        ];
-      case 'image':
-        return [
-          { label: 'Compress Image', to: `/${lang}/compress/image` },
-          { label: 'Convert JPG/PNG/WebP', to: `/${lang}/convert/image` },
-          { label: 'Images → PDF', to: `/${lang}/convert/image-to-pdf` },
-          { label: 'HEIC → JPG', to: `/${lang}/convert/heic-to-jpg` },
-          { label: 'OCR · Searchable PDF', to: `/${lang}/tools/ocr` },
-          { label: lang === 'id' ? 'Watermark KTP / ID' : 'ID Watermark', to: `/${lang}/tools/watermark-id` },
-        ];
-      case 'media':
-        return [
-          { label: lang === 'id' ? 'Kompres Video' : 'Compress Video', to: `/${lang}/compress/video` },
-          { label: lang === 'id' ? 'Konversi / Potong / Putar' : 'Convert / Trim / Rotate', to: `/${lang}/convert/video` },
-          { label: 'Video → GIF', to: `/${lang}/convert/video-to-gif` },
-          { label: 'GIF → MP4', to: `/${lang}/convert/gif-to-mp4` },
-          { label: lang === 'id' ? 'Ekstrak / Konversi Audio' : 'Extract / Convert Audio', to: `/${lang}/convert/audio` },
-          { label: 'Discord ≤ 20 MB', to: `/${lang}/presets/discord-upload-20mb` },
-        ];
-      case 'archive':
-        return [
-          { label: 'DOCX → TXT / HTML / MD', to: `/${lang}/convert/docx` },
-          { label: 'XLSX ↔ ODS ↔ CSV ↔ JSON', to: `/${lang}/convert/spreadsheet` },
-          { label: 'JSON ↔ YAML ↔ XML', to: `/${lang}/convert/data` },
-          { label: 'ZIP Create / Extract', to: `/${lang}/tools/zip` },
-          { label: 'JSON ↔ CSV', to: `/${lang}/convert/json-to-csv` },
-          { label: 'SRT ↔ VTT', to: `/${lang}/convert/srt-to-vtt` },
-        ];
-      case 'preset':
-        return [
-          { label: lang === 'id' ? 'Watermark KTP / ID' : 'ID Watermark', to: `/${lang}/tools/watermark-id` },
-          ...PRESETS.slice(0, 6).map((p) => ({
-            label: p.label[lang],
-            to: `/${lang}/presets/${p.id}`,
-          })),
-        ];
-      default:
-        return [];
-    }
-  }, [activeTab, lang]);
+  const tabs: Array<{ id: HomeTabId; label: string }> = [
+    { id: 'all', label: t('dropzone.tabAll') },
+    { id: 'pdf', label: t('dropzone.tabPdf') },
+    { id: 'image', label: t('dropzone.tabImage') },
+    { id: 'media', label: t('dropzone.tabMedia') },
+    { id: 'archive', label: isId ? 'Arsip & Data' : 'Archive & Data' },
+    { id: 'preset', label: t('dropzone.tabPreset') },
+  ];
+
+  const faqItems = isId
+    ? [
+        {
+          q: 'Apakah dokumen ber-e-Meterai atau tanda tangan digital aman di sini?',
+          a: 'Mengubah atau mengompres ulang PDF bertanda tangan digital dapat membatalkan validitas kriptografis tanda tangan tersebut. Convertkan memeriksa keberadaan tanda tangan PDF di browser sebelum memproses dan menampilkan peringatan otomatis.',
+        },
+        {
+          q: 'Kenapa beberapa fitur seperti MP3, Ghostscript, atau OCR perlu mengunduh file tambahan?',
+          a: 'Agar halaman utama tetap ringan, mesin besar seperti Ghostscript WASM, ffmpeg.wasm (untuk MP3/FLAC/video lawas), dan model OCR Bahasa Indonesia/Inggris (tessdata) hanya diunduh satu kali saat Anda membutuhkannya. Unduhan diperiksa dengan hash SHA-256 sebelum dijalankan lalu disimpan di cache browser.',
+        },
+        {
+          q: 'Apakah ada batas ukuran file atau kuota harian?',
+          a: 'Tidak ada kuota harian, akun, atau watermark dari server. Batas praktis hanya bergantung pada RAM perangkat dan browser Anda. Untuk file sangat besar, Convertkan menampilkan peringatan memori agar proses tetap stabil.',
+        },
+        {
+          q: 'Bisakah Convertkan dipakai saat offline?',
+          a: 'Ya. Setelah halaman dan tool yang Anda pakai selesai dimuat, Service Worker menyimpan aset lokal sehingga konversi seperti gambar, PDF, DOCX, spreadsheet, dan data tetap berjalan bahkan dalam Mode Pesawat.',
+        },
+      ]
+    : [
+        {
+          q: 'Is it safe to compress or edit digitally signed PDFs?',
+          a: 'Re-saving or compressing a PDF with a digital signature (including e-Meterai) can invalidate its cryptographic signature. Convertkan scans PDFs locally before processing and warns you automatically when a signature is detected.',
+        },
+        {
+          q: 'Why do MP3 encoding, Ghostscript, or OCR download extra files?',
+          a: 'To keep the initial page fast and lightweight, heavy engines like Ghostscript WASM, ffmpeg.wasm (for MP3, FLAC, and legacy video), and OCR language models (eng, ind) download once on demand. Files are verified against pinned SHA-256 hashes before running and cached locally.',
+        },
+        {
+          q: 'Are there daily limits or maximum file sizes?',
+          a: 'There are no server quotas, accounts, or watermarks. Practical limits depend only on your browser and device RAM. When a large file is queued, Convertkan shows a memory stability notice before processing.',
+        },
+        {
+          q: 'Does Convertkan work offline?',
+          a: 'Yes. Once visited, the Service Worker caches the app shell and visited local engines so image, PDF, DOCX, spreadsheet, and data tools keep working in Airplane Mode.',
+        },
+      ];
 
   const hasHighRisk = files.some((item) => item.memory.level !== 'safe');
-  const activeTabConfig = TAB_CONFIG[activeTab];
+  const hasDonateLinks = Boolean(APP_ENV.donateSaweriaUrl || APP_ENV.donateYappUrl);
 
   return (
-    <div className="mx-auto max-w-[1120px] px-4 py-10 sm:px-6 sm:py-14">
-      <section className="relative text-center">
-        <svg
-          className="pointer-events-none absolute -top-2 left-4 hidden size-14 lg:block"
-          viewBox="0 0 64 64"
-          fill="none"
-          aria-hidden="true"
-        >
-          <polygon points="32,8 56,52 8,52" fill="#E0F2FE" stroke="#111111" strokeWidth="2.5" />
-        </svg>
-        <svg
-          className="pointer-events-none absolute top-2 right-6 hidden size-12 lg:block"
-          viewBox="0 0 64 64"
-          fill="none"
-          aria-hidden="true"
-        >
-          <circle cx="32" cy="32" r="22" fill="#EDE9FE" stroke="#111111" strokeWidth="2.5" />
-        </svg>
-
-        <h1 className="mx-auto max-w-3xl font-display text-3xl font-extrabold leading-tight tracking-tight text-primary sm:text-[44px]">
-          {t('hero.titlePrefix')}{' '}
-          <span className="inline-block rounded-full border-[1.5px] border-[#111111] bg-highlight px-3 py-0.5 text-[#111111]">
-            {t('hero.highlight')}
-          </span>{' '}
-          {t('hero.titleSuffix')}
-        </h1>
-        <p className="mx-auto mt-4 max-w-xl text-[15px] text-secondary">{t('hero.subtitle')}</p>
+    <MotionConfig reducedMotion="user">
+      <LazyMotion features={domMax} strict>
+        <div className="mx-auto max-w-[1120px] px-4 py-8 sm:px-6 sm:py-12">
+      <section className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="max-w-2xl">
+          <h1 className="font-display text-3xl font-extrabold leading-tight tracking-tight text-primary sm:text-[42px]">
+            {t('hero.titlePrefix')}{' '}
+            <span className="inline-block rounded-full border-[1.5px] border-[#111111] bg-highlight px-3 py-0.5 text-[#111111]">
+              {t('hero.highlight')}
+            </span>{' '}
+            {t('hero.titleSuffix')}
+          </h1>
+          <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-secondary">
+            {t('hero.subtitle')}
+          </p>
+        </div>
+        <div className="shrink-0">
+          <Badge tone="privacy">{t('badges.offlineReady')}</Badge>
+        </div>
       </section>
 
-      <section className="mt-8">
-        <AppWindowFrame
-          tabs={[
-            { id: 'all', label: t('dropzone.tabAll') },
-            { id: 'pdf', label: t('dropzone.tabPdf') },
-            { id: 'image', label: t('dropzone.tabImage') },
-            { id: 'media', label: t('dropzone.tabMedia') },
-            { id: 'archive', label: lang === 'id' ? 'Arsip & Data' : 'Archive & Data' },
-            { id: 'preset', label: t('dropzone.tabPreset') },
-          ]}
-          activeTabId={activeTab}
-          onTabChange={(id) => setActiveTab(id as HomeTabId)}
-          privacyLabel={t('badges.local')}
-        >
-          {tabShortcuts.length > 0 ? (
-            <div className="mb-4 flex flex-wrap gap-2">
-              {tabShortcuts.map((shortcut) => (
-                <Link
-                  key={shortcut.to}
-                  to={shortcut.to}
-                  className="inline-flex min-h-8 items-center gap-1 rounded-full border border-ink bg-subtle px-3 py-1 text-xs font-semibold text-primary hover:bg-highlight hover:text-[#111111]"
-                >
-                  {shortcut.label}
-                  <ArrowRight className="size-3" aria-hidden="true" />
-                </Link>
-              ))}
-            </div>
-          ) : null}
+      <section id="tools-hub" className="mt-7 space-y-4">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="relative w-full lg:max-w-sm">
+            <label htmlFor="tool-search" className="sr-only">
+              {isId ? 'Cari tool atau preset' : 'Search tools or presets'}
+            </label>
+            <MagnifyingGlass
+              weight="bold"
+              className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-secondary"
+              aria-hidden="true"
+            />
+            <input
+              id="tool-search"
+              type="search"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder={
+                isId
+                  ? 'Cari tool: KTP, 200KB, OCR, Excel, MP3...'
+                  : 'Search tools: PDF, 200KB, OCR, Excel, MP3...'
+              }
+              className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-surface py-2 pr-10 pl-10 text-sm text-primary placeholder:text-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+            />
+            {searchQuery ? (
+              <button
+                type="button"
+                aria-label={isId ? 'Hapus pencarian' : 'Clear search'}
+                onClick={() => setSearchQuery('')}
+                className="absolute top-1/2 right-1.5 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-lg text-secondary hover:bg-subtle hover:text-primary focus-visible:outline-2 focus-visible:outline-focus"
+              >
+                <X weight="bold" className="size-4" aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
 
-          <Dropzone
-            title={t('dropzone.title')}
-            dragTitle={t('dropzone.dragTitle')}
-            selectFilesLabel={t('dropzone.selectFiles')}
-            selectFolderLabel={t('dropzone.selectFolder')}
-            pasteHint={t('dropzone.pasteHint')}
-            formatsHint={activeTabConfig.hint}
-            accept={activeTabConfig.accept}
-            onFilesSelected={(selected) => {
-              void handleFilesSelected(selected);
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-label={isId ? 'Filter kategori tool' : 'Filter tool categories'}
+          >
+            {tabs.map((tab) => {
+              const isActive = tab.id === activeTab;
+              return (
+                <m.button
+                  key={tab.id}
+                  type="button"
+                  aria-pressed={isActive}
+                  whileTap={{ scale: 0.985 }}
+                  transition={{ duration: 0.12, ease: EASE_OUT }}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`relative inline-flex min-h-11 items-center overflow-hidden rounded-lg border-[1.5px] border-ink px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:min-h-9 ${
+                    isActive
+                      ? 'bg-transparent text-cta-text'
+                      : 'bg-surface text-primary hover:bg-subtle'
+                  }`}
+                >
+                  {isActive ? (
+                    <m.span
+                      layoutId="home-active-tab"
+                      transition={{ type: 'spring', stiffness: 460, damping: 36 }}
+                      className="absolute inset-0 rounded-[6px] bg-cta"
+                      aria-hidden="true"
+                    />
+                  ) : null}
+                  <span className="relative z-10">{tab.label}</span>
+                </m.button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-display text-sm font-bold text-primary">
+            {searchQuery.trim()
+              ? isId
+                ? `Hasil pencarian (${visibleTools.length})`
+                : `Search results (${visibleTools.length})`
+              : activeTab === 'all'
+                ? isId
+                  ? 'Tugas populer'
+                  : 'Popular tasks'
+                : tabs.find((tab) => tab.id === activeTab)?.label}
+          </h2>
+          {!isFiltering ? (
+            <a
+              href="#categories"
+              className="text-xs font-semibold text-secondary underline-offset-2 hover:text-primary hover:underline"
+            >
+              {isId ? 'Lihat semua kategori' : 'Browse all categories'}
+            </a>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                setActiveTab('all');
+              }}
+              className="text-xs font-semibold text-secondary underline-offset-2 hover:text-primary hover:underline"
+            >
+              {isId ? 'Reset filter' : 'Reset filters'}
+            </button>
+          )}
+        </div>
+
+        {visibleTools.length === 0 ? (
+          <AnimatePresence mode="wait" initial={false}>
+            <m.div
+              key="empty-tools"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.2, ease: EASE_OUT }}
+              className="rounded-xl border border-dashed border-ink bg-subtle/50 p-6 text-center"
+            >
+              <p className="text-sm font-semibold text-primary">
+                {isId
+                  ? `Tidak ada tool yang cocok untuk "${searchQuery.trim()}".`
+                  : `No tools matched "${searchQuery.trim()}".`}
+              </p>
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                {EXAMPLE_SEARCH_CHIPS.map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => setSearchQuery(chip)}
+                    className="inline-flex min-h-9 items-center rounded-full border border-ink bg-surface px-3 py-1 text-xs font-medium text-primary hover:bg-highlight hover:text-[#111111]"
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
+              <div className="mt-4">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setActiveTab('all');
+                  }}
+                >
+                  {isId ? 'Reset pencarian' : 'Reset search'}
+                </Button>
+              </div>
+            </m.div>
+          </AnimatePresence>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <AnimatePresence mode="popLayout" initial={false}>
+              {visibleTools.map((tool, index) => {
+                const stagger = Math.min(index * 0.025, 0.18);
+                return (
+                  <m.div
+                    key={tool.id}
+                    layout="position"
+                    initial={{ opacity: 0, y: 12, scale: 0.97 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{
+                      opacity: 0,
+                      scale: 0.96,
+                      transition: { duration: 0.14, ease: EASE_OUT },
+                    }}
+                    transition={{
+                      layout: { type: 'spring', stiffness: 420, damping: 34 },
+                      opacity: { duration: 0.24, delay: stagger, ease: EASE_OUT },
+                      y: { duration: 0.28, delay: stagger, ease: EASE_OUT },
+                      scale: { duration: 0.24, delay: stagger, ease: EASE_OUT },
+                    }}
+                    className="flex"
+                  >
+                    <ToolLinkCard tool={tool} lang={lang} />
+                  </m.div>
+                );
+              })}
+            </AnimatePresence>
+          </div>
+        )}
+      </section>
+
+      <m.section
+        layout="position"
+        transition={{ type: 'spring', stiffness: 380, damping: 34 }}
+        className="mt-6"
+        aria-label={isId ? 'Area jatuhkan file cepat' : 'Quick file drop bar'}
+      >
+        <div
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+          className={`rounded-2xl border-[1.5px] p-4 transition-colors duration-150 ease-out sm:p-5 ${
+            isDragging
+              ? 'border-solid border-ink bg-cat-image shadow-frame'
+              : 'border-dashed border-ink bg-surface'
+          }`}
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border-[1.5px] border-ink bg-subtle text-primary">
+                <TrayArrowUp weight="duotone" className="size-5" aria-hidden="true" />
+              </div>
+              <div>
+                <p className="font-display text-sm font-bold text-primary">
+                  {isDragging
+                    ? t('dropzone.dragTitle')
+                    : isId
+                      ? 'Punya file siap proses? Jatuhkan di sini atau tempel (Ctrl+V)'
+                      : 'Have a file ready? Drop it here or paste (Ctrl+V)'}
+                </p>
+                <p className="mt-0.5 text-xs text-secondary">
+                  {isId
+                    ? 'File disimpan sementara di memori browser dan ikut terbawa saat Anda memilih tool.'
+                    : 'Files stay in browser memory and carry straight into the tool you pick next.'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="primary"
+                size="sm"
+                className="min-h-11 sm:min-h-9"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <TrayArrowUp weight="duotone" className="size-4" aria-hidden="true" />
+                {t('dropzone.selectFiles')}
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                className="min-h-11 sm:min-h-9"
+                onClick={() => folderInputRef.current?.click()}
+              >
+                <FolderOpen weight="duotone" className="size-4" aria-hidden="true" />
+                {t('dropzone.selectFolder')}
+              </Button>
+            </div>
+          </div>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            accept={TAB_ACCEPT[activeTab]}
+            className="hidden"
+            onChange={(event) => {
+              const selected = Array.from(event.target.files ?? []);
+              if (selected.length > 0) void handleFilesSelected(selected);
+              event.target.value = '';
+            }}
+          />
+          <input
+            ref={folderInputRef}
+            type="file"
+            multiple
+            className="hidden"
+            {...({ webkitdirectory: '' } as Record<string, string>)}
+            onChange={(event) => {
+              const selected = Array.from(event.target.files ?? []);
+              if (selected.length > 0) void handleFilesSelected(selected);
+              event.target.value = '';
             }}
           />
 
           {files.length > 0 ? (
-            <div className="mt-6 space-y-3">
+            <m.div
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.2, ease: EASE_OUT }}
+              className="mt-4 space-y-3 border-t border-border-subtle pt-4"
+            >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-bold text-primary">
                   {t('dropzone.queuedTitle')} ({files.length})
                 </h2>
                 <div className="flex items-center gap-2">
-                  <Button variant="primary" size="sm" onClick={() => void handleDownloadZip().catch((error) => setZipStatus(String(error)))}>
-                    <Archive className="size-3.5" aria-hidden="true" />
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() =>
+                      void handleDownloadZip().catch((err) => setZipStatus(String(err)))
+                    }
+                  >
+                    <FileZip weight="duotone" className="size-4" aria-hidden="true" />
                     {t('dropzone.downloadZip')}
                   </Button>
                   <Button variant="ghost" size="sm" onClick={clearFiles}>
@@ -399,7 +776,7 @@ export default function HomePage() {
               {smartSuggestions.length > 0 ? (
                 <div className="flex flex-wrap items-center gap-2 rounded-lg border border-ink bg-cat-image/40 p-3">
                   <span className="text-xs font-semibold text-primary">
-                    {lang === 'id' ? 'Aksi cepat:' : 'Quick actions:'}
+                    {isId ? 'Lanjutkan ke tool:' : 'Open in tool:'}
                   </span>
                   {smartSuggestions.map((action) => (
                     <Link
@@ -408,15 +785,13 @@ export default function HomePage() {
                       className="inline-flex min-h-8 items-center gap-1 rounded-full border border-ink bg-surface px-3 py-1 text-xs font-semibold text-primary hover:bg-cta hover:text-cta-text"
                     >
                       {action.label}
-                      <ArrowRight className="size-3" aria-hidden="true" />
+                      <ArrowRight weight="bold" className="size-3" aria-hidden="true" />
                     </Link>
                   ))}
                 </div>
               ) : null}
 
-              {hasHighRisk ? (
-                <AlertBanner tone="warn">{t('dropzone.memoryWarn')}</AlertBanner>
-              ) : null}
+              {hasHighRisk ? <AlertBanner tone="warn">{t('dropzone.memoryWarn')}</AlertBanner> : null}
 
               {zipStatus ? <AlertBanner tone="info">{zipStatus}</AlertBanner> : null}
 
@@ -438,129 +813,360 @@ export default function HomePage() {
                         type="button"
                         aria-label={`Remove ${item.file.name}`}
                         onClick={() => removeFile(item.id)}
-                        className="inline-flex size-8 items-center justify-center rounded-md text-secondary hover:bg-surface hover:text-status-error focus-visible:outline-2 focus-visible:outline-focus"
+                        className="inline-flex size-9 items-center justify-center rounded-md text-secondary hover:bg-surface hover:text-status-error focus-visible:outline-2 focus-visible:outline-focus sm:size-8"
                       >
-                        <Trash2 className="size-4" aria-hidden="true" />
+                        <Trash weight="duotone" className="size-4" aria-hidden="true" />
                       </button>
                     </div>
                   </li>
                 ))}
               </ul>
+            </m.div>
+          ) : zipStatus ? (
+            <div className="mt-3">
+              <AlertBanner tone="info">{zipStatus}</AlertBanner>
             </div>
           ) : null}
-        </AppWindowFrame>
-      </section>
+        </div>
+      </m.section>
 
       <HistoryPanel lang={lang} />
 
-      <section id="categories" className="mt-16">
-        <div className="mb-6 flex flex-col items-start gap-2">
-          <Badge tone="highlight">{t('categories.pill')}</Badge>
+      <m.section
+        id="categories"
+        className="mt-14"
+        initial={{ opacity: 0.72, y: 18 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={VIEWPORT_ONCE}
+        transition={{ duration: 0.38, ease: EASE_OUT }}
+      >
+        <div className="mb-6">
           <h2 className="font-display text-2xl font-bold tracking-tight text-primary sm:text-[28px]">
             {t('categories.heading')}
           </h2>
         </div>
 
         <div className="grid gap-4 md:grid-cols-2">
-          <CategoryCard
-            tone="pdf"
-            icon={<FileText className="size-5" aria-hidden="true" />}
-            title={t('categories.pdf.title')}
-            description={t('categories.pdf.desc')}
-            links={[
-              { label: 'Merge PDF', href: `/${lang}/pdf/merge` },
-              { label: 'Organize', href: `/${lang}/pdf/organize` },
-              { label: 'Split PDF', href: `/${lang}/pdf/split` },
-              { label: 'Compress PDF', href: `/${lang}/compress/pdf` },
-              { label: 'Page Numbers', href: `/${lang}/pdf/page-numbers` },
-              { label: 'PDF → JPG', href: `/${lang}/convert/pdf-to-jpg` },
-              { label: 'PDF → TXT', href: `/${lang}/convert/pdf-to-txt` },
-              { label: 'OCR · Searchable PDF', href: `/${lang}/tools/ocr` },
-              { label: 'Protect', href: `/${lang}/pdf/protect` },
-              { label: 'Unlock', href: `/${lang}/pdf/unlock` },
-              { label: 'Rotate', href: `/${lang}/pdf/rotate` },
-              { label: 'Watermark', href: `/${lang}/pdf/watermark` },
-            ]}
-          />
-          <CategoryCard
-            tone="image"
-            icon={<ImageIcon className="size-5" aria-hidden="true" />}
-            title={t('categories.image.title')}
-            description={t('categories.image.desc')}
-            links={[
-              { label: 'Compress Target KB', href: `/${lang}/compress/image` },
-              { label: 'Convert JPG/PNG/WebP', href: `/${lang}/convert/image` },
-              { label: 'Images → PDF', href: `/${lang}/convert/image-to-pdf` },
-              { label: lang === 'id' ? 'Watermark KTP / ID' : 'ID Watermark', href: `/${lang}/tools/watermark-id` },
-              { label: 'SSCASN ≤ 200 KB', href: `/${lang}/presets/id-sscasn-photo` },
-            ]}
-          />
-          <CategoryCard
-            tone="office"
-            icon={<Archive className="size-5" aria-hidden="true" />}
-            title={lang === 'id' ? 'Office, Data & Arsip' : 'Office, Data & Archive'}
-            description={
-              lang === 'id'
-                ? 'Konversi DOCX → TXT/HTML/MD, XLSX ↔ ODS ↔ CSV ↔ JSON, JSON ↔ YAML ↔ XML, ZIP, dan subtitle.'
-                : 'Convert DOCX → TXT/HTML/MD, XLSX ↔ ODS ↔ CSV ↔ JSON, JSON ↔ YAML ↔ XML, ZIP archives, and subtitles.'
-            }
-            links={[
-              { label: 'DOCX → TXT / HTML / MD', href: `/${lang}/convert/docx` },
-              { label: 'OCR · Searchable PDF', href: `/${lang}/tools/ocr` },
-              { label: 'XLSX ↔ ODS ↔ CSV ↔ JSON', href: `/${lang}/convert/spreadsheet` },
-              { label: 'JSON ↔ YAML ↔ XML', href: `/${lang}/convert/data` },
-              { label: 'ZIP Create / Extract', href: `/${lang}/tools/zip` },
-              { label: 'JSON ↔ CSV', href: `/${lang}/convert/json-to-csv` },
-              { label: 'SRT ↔ VTT', href: `/${lang}/convert/srt-to-vtt` },
-            ]}
-          />
-          <CategoryCard
-            tone="media"
-            icon={<Film className="size-5" aria-hidden="true" />}
-            title={t('categories.media.title')}
-            description={t('categories.media.desc')}
-            links={[
-              { label: lang === 'id' ? 'Kompres Video' : 'Compress Video', href: `/${lang}/compress/video` },
-              { label: lang === 'id' ? 'Konversi / Potong Video' : 'Convert / Trim Video', href: `/${lang}/convert/video` },
-              { label: 'Video → GIF', href: `/${lang}/convert/video-to-gif` },
-              { label: 'GIF → MP4', href: `/${lang}/convert/gif-to-mp4` },
-              { label: lang === 'id' ? 'Ekstrak Audio' : 'Extract Audio', href: `/${lang}/convert/audio` },
-              { label: 'Discord ≤ 20 MB', href: `/${lang}/presets/discord-upload-20mb` },
-            ]}
-          />
-          <CategoryCard
-            tone="preset"
-            icon={<ShieldCheck className="size-5" aria-hidden="true" />}
-            title={t('categories.preset.title')}
-            description={t('categories.preset.desc')}
-            className="md:col-span-2"
-            links={[
-              { label: lang === 'id' ? 'Watermark KTP / ID' : 'ID Watermark', href: `/${lang}/tools/watermark-id` },
-              ...PRESETS.slice(0, 6).map((preset) => ({
-                label: preset.label[lang],
-                href: `/${lang}/presets/${preset.id}`,
-              })),
-            ]}
-          />
+          <m.div
+            initial={{ opacity: 0.72, y: 14 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={VIEWPORT_ONCE}
+            transition={{ duration: 0.34, delay: 0, ease: EASE_OUT }}
+            className="flex"
+          >
+            <CategoryCard
+              tone="pdf"
+              icon={<FilePdf weight="duotone" className="size-5" aria-hidden="true" />}
+              title={t('categories.pdf.title')}
+              description={t('categories.pdf.desc')}
+              className="w-full"
+              links={[
+                { label: 'Merge PDF', href: `/${lang}/pdf/merge` },
+                { label: 'Organize', href: `/${lang}/pdf/organize` },
+                { label: 'Split PDF', href: `/${lang}/pdf/split` },
+                { label: 'Compress PDF', href: `/${lang}/compress/pdf` },
+                { label: 'Page Numbers', href: `/${lang}/pdf/page-numbers` },
+                { label: 'PDF → JPG', href: `/${lang}/convert/pdf-to-jpg` },
+                { label: 'PDF → TXT', href: `/${lang}/convert/pdf-to-txt` },
+                { label: 'OCR · Searchable PDF', href: `/${lang}/tools/ocr` },
+                { label: 'Protect', href: `/${lang}/pdf/protect` },
+                { label: 'Unlock', href: `/${lang}/pdf/unlock` },
+                { label: 'Rotate', href: `/${lang}/pdf/rotate` },
+                { label: 'Watermark', href: `/${lang}/pdf/watermark` },
+              ]}
+            />
+          </m.div>
+          <m.div
+            initial={{ opacity: 0.72, y: 14 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={VIEWPORT_ONCE}
+            transition={{ duration: 0.34, delay: 0.05, ease: EASE_OUT }}
+            className="flex"
+          >
+            <CategoryCard
+              tone="image"
+              icon={<ImagesSquare weight="duotone" className="size-5" aria-hidden="true" />}
+              title={t('categories.image.title')}
+              description={t('categories.image.desc')}
+              className="w-full"
+              links={[
+                { label: 'Compress Target KB', href: `/${lang}/compress/image` },
+                { label: 'Convert JPG/PNG/WebP', href: `/${lang}/convert/image` },
+                { label: 'HEIC → JPG', href: `/${lang}/convert/heic-to-jpg` },
+                { label: 'Images → PDF', href: `/${lang}/convert/image-to-pdf` },
+                { label: isId ? 'Watermark KTP / ID' : 'ID Watermark', href: `/${lang}/tools/watermark-id` },
+                { label: 'SSCASN ≤ 200 KB', href: `/${lang}/presets/id-sscasn-photo` },
+              ]}
+            />
+          </m.div>
+          <m.div
+            initial={{ opacity: 0.72, y: 14 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={VIEWPORT_ONCE}
+            transition={{ duration: 0.34, delay: 0.1, ease: EASE_OUT }}
+            className="flex"
+          >
+            <CategoryCard
+              tone="office"
+              icon={<FileZip weight="duotone" className="size-5" aria-hidden="true" />}
+              title={isId ? 'Office, Data & Arsip' : 'Office, Data & Archive'}
+              description={
+                isId
+                  ? 'Konversi DOCX → TXT/HTML/MD, XLSX ↔ ODS ↔ CSV ↔ JSON, JSON ↔ YAML ↔ XML, ZIP, dan subtitle.'
+                  : 'Convert DOCX → TXT/HTML/MD, XLSX ↔ ODS ↔ CSV ↔ JSON, JSON ↔ YAML ↔ XML, ZIP archives, and subtitles.'
+              }
+              className="w-full"
+              links={[
+                { label: 'DOCX → TXT / HTML / MD', href: `/${lang}/convert/docx` },
+                { label: 'OCR · Searchable PDF', href: `/${lang}/tools/ocr` },
+                { label: 'XLSX ↔ ODS ↔ CSV ↔ JSON', href: `/${lang}/convert/spreadsheet` },
+                { label: 'JSON ↔ YAML ↔ XML', href: `/${lang}/convert/data` },
+                { label: 'ZIP Create / Extract', href: `/${lang}/tools/zip` },
+                { label: 'JSON ↔ CSV', href: `/${lang}/convert/json-to-csv` },
+                { label: 'SRT ↔ VTT', href: `/${lang}/convert/srt-to-vtt` },
+              ]}
+            />
+          </m.div>
+          <m.div
+            initial={{ opacity: 0.72, y: 14 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={VIEWPORT_ONCE}
+            transition={{ duration: 0.34, delay: 0.15, ease: EASE_OUT }}
+            className="flex"
+          >
+            <CategoryCard
+              tone="media"
+              icon={<FilmSlate weight="duotone" className="size-5" aria-hidden="true" />}
+              title={t('categories.media.title')}
+              description={t('categories.media.desc')}
+              className="w-full"
+              links={[
+                { label: isId ? 'Kompres Video' : 'Compress Video', href: `/${lang}/compress/video` },
+                { label: isId ? 'Konversi / Potong Video' : 'Convert / Trim Video', href: `/${lang}/convert/video` },
+                { label: 'Video → GIF', href: `/${lang}/convert/video-to-gif` },
+                { label: 'GIF → MP4', href: `/${lang}/convert/gif-to-mp4` },
+                { label: isId ? 'Ekstrak Audio' : 'Extract Audio', href: `/${lang}/convert/audio` },
+                { label: 'Discord ≤ 20 MB', href: `/${lang}/presets/discord-upload-20mb` },
+              ]}
+            />
+          </m.div>
+          <m.div
+            initial={{ opacity: 0.72, y: 14 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={VIEWPORT_ONCE}
+            transition={{ duration: 0.34, delay: 0.2, ease: EASE_OUT }}
+            className="flex md:col-span-2"
+          >
+            <CategoryCard
+              tone="preset"
+              icon={<ShieldCheck weight="duotone" className="size-5" aria-hidden="true" />}
+              title={t('categories.preset.title')}
+              description={t('categories.preset.desc')}
+              className="w-full"
+              links={[
+                { label: isId ? 'Watermark KTP / ID' : 'ID Watermark', href: `/${lang}/tools/watermark-id` },
+                ...PRESETS.slice(0, 6).map((preset) => ({
+                  label: preset.label[lang],
+                  href: `/${lang}/presets/${preset.id}`,
+                })),
+              ]}
+            />
+          </m.div>
         </div>
-      </section>
+      </m.section>
 
-      <section id="presets" className="mt-14">
-        <h2 className="mb-4 font-display text-xl font-bold text-primary">
+      <m.section
+        id="presets"
+        className="mt-14"
+        initial={{ opacity: 0.72, y: 18 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={VIEWPORT_ONCE}
+        transition={{ duration: 0.38, ease: EASE_OUT }}
+      >
+        <h2 className="mb-4 font-display text-2xl font-bold tracking-tight text-primary">
           {t('presetsSection.heading')}
         </h2>
-        <div className="flex flex-wrap gap-2">
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
           {PRESETS.map((preset) => (
             <Link
               key={preset.id}
               to={`/${lang}/presets/${preset.id}`}
-              className="inline-flex min-h-9 items-center rounded-full border border-ink bg-surface px-3.5 py-1.5 text-xs font-medium text-primary hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+              className="flex flex-col gap-1 rounded-xl border border-ink bg-surface px-4 py-3 text-sm transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
             >
-              {preset.label[lang]}
+              <span className="font-semibold leading-snug text-primary">{preset.label[lang]}</span>
+              <span className="font-mono text-[11px] text-secondary">
+                {formatPresetSpec(preset)}
+              </span>
             </Link>
           ))}
         </div>
-      </section>
-    </div>
+      </m.section>
+
+      <m.section
+        className="mt-16 border-t border-border-subtle pt-12"
+        aria-labelledby="verify-local-heading"
+        initial={{ opacity: 0.72, y: 18 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={VIEWPORT_ONCE}
+        transition={{ duration: 0.38, ease: EASE_OUT }}
+      >
+        <div className="grid gap-8 lg:grid-cols-12">
+          <div className="lg:col-span-5">
+            <h2
+              id="verify-local-heading"
+              className="font-display text-2xl font-bold tracking-tight text-primary"
+            >
+              {isId ? 'Mengapa 100% lokal bisa dibuktikan sendiri?' : 'Why 100% local is verifiable'}
+            </h2>
+            <p className="mt-3 text-sm leading-relaxed text-secondary">
+              {isId
+                ? 'Convertkan tidak memiliki server penerima file. Semua konversi berjalan memakai Web Worker, WebAssembly, dan WebCodecs di perangkat Anda.'
+                : 'Convertkan has no file upload servers. Every conversion runs through Web Workers, WebAssembly, and WebCodecs directly on your device.'}
+            </p>
+            <div className="mt-4 flex flex-wrap gap-3 text-xs font-semibold">
+              <Link
+                to={`/${lang}/privacy`}
+                className="underline decoration-ink underline-offset-4 hover:text-secondary"
+              >
+                {isId ? 'Baca jaminan privasi' : 'Read privacy guarantee'}
+              </Link>
+              <a
+                href={`${APP_ENV.repoUrl}/tree/${APP_ENV.commitSha}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline decoration-ink underline-offset-4 hover:text-secondary"
+              >
+                {isId ? 'Audit kode sumber' : 'Audit source code'}
+              </a>
+            </div>
+          </div>
+
+          <ul className="divide-y divide-border-subtle rounded-2xl border-[1.5px] border-ink bg-surface lg:col-span-7">
+            <li className="flex gap-3 p-4">
+              <CheckCircle weight="duotone" className="mt-0.5 size-4.5 shrink-0 text-status-privacy" aria-hidden="true" />
+              <div>
+                <p className="text-sm font-bold text-primary">
+                  {isId ? 'Uji dengan Mode Pesawat' : 'Test in Airplane Mode'}
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-secondary">
+                  {isId
+                    ? 'Matikan koneksi setelah halaman dimuat. Tool gambar, PDF, DOCX, spreadsheet, dan data tetap bisa dijalankan penuh.'
+                    : 'Disconnect after the page loads. Image, PDF, DOCX, spreadsheet, and data tools keep running locally.'}
+                </p>
+              </div>
+            </li>
+            <li className="flex gap-3 p-4">
+              <CheckCircle weight="duotone" className="mt-0.5 size-4.5 shrink-0 text-status-privacy" aria-hidden="true" />
+              <div>
+                <p className="text-sm font-bold text-primary">
+                  {isId ? 'Periksa tab Network di DevTools' : 'Inspect the DevTools Network tab'}
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-secondary">
+                  {isId
+                    ? 'Saat menjatuhkan dokumen sensitif, tidak ada request POST atau PUT yang mengirim isi file Anda keluar perangkat.'
+                    : 'When dropping sensitive documents, zero POST or PUT payloads leave your browser.'}
+                </p>
+              </div>
+            </li>
+            <li className="flex gap-3 p-4">
+              <CheckCircle weight="duotone" className="mt-0.5 size-4.5 shrink-0 text-status-privacy" aria-hidden="true" />
+              <div>
+                <p className="text-sm font-bold text-primary">
+                  {isId ? 'Open source di bawah AGPL-3.0' : 'Open source under AGPL-3.0'}
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-secondary">
+                  {isId
+                    ? 'Kode sumber aktif ditautkan langsung di footer ke commit build yang sedang Anda buka.'
+                    : 'The footer links directly to the exact Git commit serving this build.'}
+                </p>
+              </div>
+            </li>
+          </ul>
+        </div>
+      </m.section>
+
+      <m.section
+        className="mt-16"
+        aria-labelledby="faq-heading"
+        initial={{ opacity: 0.72, y: 18 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={VIEWPORT_ONCE}
+        transition={{ duration: 0.38, ease: EASE_OUT }}
+      >
+        <h2
+          id="faq-heading"
+          className="mb-4 font-display text-2xl font-bold tracking-tight text-primary"
+        >
+          {isId ? 'Pertanyaan umum' : 'Frequently asked questions'}
+        </h2>
+        <div className="divide-y divide-border-subtle rounded-2xl border-[1.5px] border-ink bg-surface">
+          {faqItems.map((item) => (
+            <details key={item.q} className="group p-4 sm:p-5">
+              <summary className="flex list-none items-center justify-between gap-4 text-sm font-bold text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+                <span>{item.q}</span>
+                <CaretDown
+                  weight="bold"
+                  className="size-4 shrink-0 text-secondary transition-transform duration-150 group-open:rotate-180"
+                  aria-hidden="true"
+                />
+              </summary>
+              <p className="mt-3 max-w-3xl text-sm leading-relaxed text-secondary">{item.a}</p>
+            </details>
+          ))}
+        </div>
+      </m.section>
+
+      {hasDonateLinks ? (
+        <m.section
+          className="mt-14 rounded-2xl border-[1.5px] border-ink bg-cat-image/50 p-6 sm:flex sm:items-center sm:justify-between sm:gap-6"
+          aria-labelledby="support-heading"
+          initial={{ opacity: 0.72, y: 18 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={VIEWPORT_ONCE}
+          transition={{ duration: 0.38, ease: EASE_OUT }}
+        >
+          <div className="max-w-xl">
+            <h2 id="support-heading" className="font-display text-lg font-bold text-primary">
+              {isId ? 'Dukung Convertkan tetap gratis' : 'Help keep Convertkan free'}
+            </h2>
+            <p className="mt-1 text-sm leading-relaxed text-secondary">
+              {isId
+                ? 'Saat ini Convertkan 100% gratis tanpa iklan, akun, atau batas harian. Jika alat ini membantu pekerjaan Anda, dukungan sukarela sangat berarti untuk biaya domain dan pengembangan.'
+                : 'Convertkan is currently 100% free with no ads, accounts, or daily limits. If these tools save you time, optional support helps cover hosting and ongoing development.'}
+            </p>
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2.5 sm:mt-0 sm:shrink-0">
+            {APP_ENV.donateSaweriaUrl ? (
+              <m.a
+                href={APP_ENV.donateSaweriaUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                whileTap={{ scale: 0.985 }}
+                transition={{ duration: 0.12, ease: EASE_OUT }}
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg border-[1.5px] border-ink bg-cta px-4 py-2 text-sm font-semibold text-cta-text hover:-translate-x-px hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+              >
+                <Heart weight="duotone" className="size-4" aria-hidden="true" />
+                Saweria
+              </m.a>
+            ) : null}
+            {APP_ENV.donateYappUrl ? (
+              <m.a
+                href={APP_ENV.donateYappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                whileTap={{ scale: 0.985 }}
+                transition={{ duration: 0.12, ease: EASE_OUT }}
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg border-[1.5px] border-ink bg-surface px-4 py-2 text-sm font-semibold text-primary hover:bg-subtle hover:-translate-x-px hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+              >
+                <Heart weight="duotone" className="size-4" aria-hidden="true" />
+                Yapp
+              </m.a>
+            ) : null}
+          </div>
+        </m.section>
+      ) : null}
+        </div>
+      </LazyMotion>
+    </MotionConfig>
   );
 }

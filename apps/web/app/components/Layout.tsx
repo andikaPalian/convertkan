@@ -4,7 +4,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Heart, Moon, Sun } from 'lucide-react';
+import { Heart, MoonStars, SunDim } from '@phosphor-icons/react';
 import { APP_ENV } from '../lib/env';
 import type { SupportedLang } from '../lib/i18n';
 
@@ -34,7 +34,17 @@ export function Layout({ lang, children }: LayoutProps) {
   };
 
   const otherLang: SupportedLang = lang === 'en' ? 'id' : 'en';
-  const switchedPath = location.pathname.replace(/^\/(en|id)(?=\/|$)/, `/${otherLang}`);
+  const switchedPath = /^\/(en|id)(?=\/|$)/.test(location.pathname)
+    ? location.pathname.replace(/^\/(en|id)(?=\/|$)/, `/${otherLang}`)
+    : `/${otherLang}`;
+
+  const rememberLanguage = (nextLang: SupportedLang) => {
+    try {
+      window.localStorage.setItem('convertkan-lang', nextLang);
+    } catch {
+      // Ignore storage failures.
+    }
+  };
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas text-primary">
@@ -65,9 +75,10 @@ export function Layout({ lang, children }: LayoutProps) {
 
           <div className="flex items-center gap-2">
             <Link
-              to={switchedPath || `/${otherLang}`}
-              className="inline-flex min-h-9 items-center rounded-lg border-[1.5px] border-ink bg-surface px-2.5 py-1 font-mono text-xs font-semibold text-primary hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-              aria-label={lang === 'en' ? 'EN | ID — Switch to Indonesian' : 'ID | EN — Ganti ke bahasa Inggris'}
+              to={switchedPath}
+              onClick={() => rememberLanguage(otherLang)}
+              className="inline-flex min-h-11 items-center rounded-lg border-[1.5px] border-ink bg-surface px-3 py-1 font-mono text-xs font-semibold text-primary hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:min-h-9 sm:px-2.5"
+              aria-label={lang === 'en' ? 'EN | ID: Switch to Indonesian' : 'ID | EN: Ganti ke bahasa Inggris'}
             >
               {lang.toUpperCase()} | {otherLang.toUpperCase()}
             </Link>
@@ -75,9 +86,13 @@ export function Layout({ lang, children }: LayoutProps) {
               type="button"
               onClick={toggleTheme}
               aria-label={lang === 'en' ? 'Toggle color theme' : 'Ubah tema warna'}
-              className="inline-flex size-9 items-center justify-center rounded-lg border-[1.5px] border-ink bg-surface text-primary hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+              className="inline-flex size-11 items-center justify-center rounded-lg border-[1.5px] border-ink bg-surface text-primary hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:size-9"
             >
-              {isDark ? <Sun className="size-4" aria-hidden="true" /> : <Moon className="size-4" aria-hidden="true" />}
+              {isDark ? (
+                <SunDim weight="duotone" className="size-[18px]" aria-hidden="true" />
+              ) : (
+                <MoonStars weight="duotone" className="size-[18px]" aria-hidden="true" />
+              )}
             </button>
           </div>
         </div>
@@ -109,7 +124,7 @@ export function Layout({ lang, children }: LayoutProps) {
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 hover:text-primary"
               >
-                <Heart className="size-3" aria-hidden="true" />
+                <Heart weight="duotone" className="size-3.5" aria-hidden="true" />
                 Saweria
               </a>
             ) : null}
@@ -120,7 +135,7 @@ export function Layout({ lang, children }: LayoutProps) {
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 hover:text-primary"
               >
-                <Heart className="size-3" aria-hidden="true" />
+                <Heart weight="duotone" className="size-3.5" aria-hidden="true" />
                 Yapp
               </a>
             ) : null}

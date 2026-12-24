@@ -41,6 +41,32 @@
   --shadow-card-hover: var(--shadow-card-hover);
 }
 
+@layer base {
+  a[href],
+  button:not(:disabled),
+  summary,
+  select:not(:disabled),
+  label[for],
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"]:not([aria-disabled="true"]),
+  [role="switch"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled,
+  input:disabled {
+    cursor: not-allowed;
+  }
+
+  ::selection {
+    background-color: var(--highlight-yellow);
+    color: #111111;
+  }
+}
+
 html {
   background-color: var(--bg-canvas);
   color: var(--text-primary);

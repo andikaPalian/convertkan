@@ -5,19 +5,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
-  Archive,
+  ArrowClockwise,
   ArrowDown,
   ArrowLeft,
   ArrowRight,
   ArrowUp,
   Copy,
-  Download,
+  DownloadSimple,
   Eye,
-  EyeOff,
+  EyeSlash,
+  FileZip,
+  Heart,
   Play,
-  RotateCw,
-  Trash2,
-} from 'lucide-react';
+  Trash,
+} from '@phosphor-icons/react';
 import { prepareFiles, useWorkspaceStore } from '../lib/store';
 import {
   MediaError,
@@ -1302,7 +1303,7 @@ export default function ToolPage() {
             to={`/${lang}`}
             className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-ink bg-surface px-3 py-1 text-xs font-semibold text-primary hover:bg-subtle"
           >
-            <ArrowLeft className="size-3.5" aria-hidden="true" />
+            <ArrowLeft weight="bold" className="size-3.5" aria-hidden="true" />
             {t('workspace.back')}
           </Link>
           <h1 className="font-display text-2xl font-bold capitalize text-primary">{titleLabel}</h1>
@@ -1350,7 +1351,7 @@ export default function ToolPage() {
                       <option value="yaml">YAML</option>
                       <option value="xml">XML</option>
                     </select>
-                    <ArrowRight className="size-3.5 text-secondary" aria-hidden="true" />
+                    <ArrowRight weight="bold" className="size-3.5 text-secondary" aria-hidden="true" />
                     <select
                       aria-label={lang === 'id' ? 'Format target' : 'Target format'}
                       value={structuredTo}
@@ -1439,7 +1440,7 @@ export default function ToolPage() {
                             });
                           }}
                         >
-                          <Copy className="size-3.5" aria-hidden="true" />
+                          <Copy weight="duotone" className="size-3.5" aria-hidden="true" />
                           {copiedStructured ? (lang === 'id' ? 'Disalin!' : 'Copied!') : lang === 'id' ? 'Salin' : 'Copy'}
                         </Button>
                       ) : null}
@@ -1463,7 +1464,7 @@ export default function ToolPage() {
                           setTimeout(() => URL.revokeObjectURL(url), 1000);
                         }}
                       >
-                        <Download className="size-3.5" aria-hidden="true" />
+                        <DownloadSimple weight="bold" className="size-3.5" aria-hidden="true" />
                         Download
                       </Button>
                     </div>
@@ -1523,7 +1524,7 @@ export default function ToolPage() {
                                 disabled={idx === 0}
                                 className="rounded p-1 hover:bg-surface disabled:opacity-30"
                               >
-                                <ArrowUp className="size-3.5" aria-hidden="true" />
+                                <ArrowUp weight="bold" className="size-3.5" aria-hidden="true" />
                               </button>
                               <button
                                 type="button"
@@ -1532,7 +1533,7 @@ export default function ToolPage() {
                                 disabled={idx === files.length - 1}
                                 className="rounded p-1 hover:bg-surface disabled:opacity-30"
                               >
-                                <ArrowDown className="size-3.5" aria-hidden="true" />
+                                <ArrowDown weight="bold" className="size-3.5" aria-hidden="true" />
                               </button>
                             </>
                           ) : null}
@@ -1542,7 +1543,7 @@ export default function ToolPage() {
                             onClick={() => removeFile(item.id)}
                             className="rounded p-1 text-secondary hover:bg-surface hover:text-status-error"
                           >
-                            <Trash2 className="size-3.5" aria-hidden="true" />
+                            <Trash weight="duotone" className="size-3.5" aria-hidden="true" />
                           </button>
                         </div>
                       </li>
@@ -1606,7 +1607,7 @@ export default function ToolPage() {
                         }
                         className="rounded border border-ink bg-surface p-1 hover:bg-highlight disabled:opacity-30"
                       >
-                        <ArrowLeft className="size-3.5" aria-hidden="true" />
+                        <ArrowLeft weight="bold" className="size-3.5" aria-hidden="true" />
                       </button>
                       <button
                         type="button"
@@ -1622,7 +1623,7 @@ export default function ToolPage() {
                         }
                         className="rounded border border-ink bg-surface p-1 hover:bg-highlight disabled:opacity-30"
                       >
-                        <ArrowRight className="size-3.5" aria-hidden="true" />
+                        <ArrowRight weight="bold" className="size-3.5" aria-hidden="true" />
                       </button>
                       <button
                         type="button"
@@ -1638,7 +1639,7 @@ export default function ToolPage() {
                         }
                         className="rounded border border-ink bg-surface p-1 hover:bg-highlight"
                       >
-                        <RotateCw className="size-3.5" aria-hidden="true" />
+                        <ArrowClockwise weight="bold" className="size-3.5" aria-hidden="true" />
                       </button>
                       <button
                         type="button"
@@ -1649,7 +1650,7 @@ export default function ToolPage() {
                         }
                         className="rounded border border-ink bg-surface p-1 text-status-error hover:bg-cat-pdf disabled:opacity-30"
                       >
-                        <Trash2 className="size-3.5" aria-hidden="true" />
+                        <Trash weight="duotone" className="size-3.5" aria-hidden="true" />
                       </button>
                     </div>
                   </div>
@@ -1683,7 +1684,7 @@ export default function ToolPage() {
                     });
                   }}
                 >
-                  <Copy className="size-3.5" aria-hidden="true" />
+                  <Copy weight="duotone" className="size-3.5" aria-hidden="true" />
                   {copiedOcr ? (lang === 'id' ? 'Disalin!' : 'Copied!') : lang === 'id' ? 'Salin' : 'Copy'}
                 </Button>
               </div>
@@ -1741,7 +1742,7 @@ export default function ToolPage() {
                       });
                     }}
                   >
-                    <Copy className="size-3.5" aria-hidden="true" />
+                    <Copy weight="duotone" className="size-3.5" aria-hidden="true" />
                     {copiedDocx ? (lang === 'id' ? 'Disalin!' : 'Copied!') : lang === 'id' ? 'Salin' : 'Copy'}
                   </Button>
                 </div>
@@ -1776,7 +1777,7 @@ export default function ToolPage() {
                     setTimeout(() => setCopiedText(false), 1500);
                   }}
                 >
-                  <Copy className="size-3.5" aria-hidden="true" />
+                  <Copy weight="duotone" className="size-3.5" aria-hidden="true" />
                   {copiedText ? (lang === 'id' ? 'Disalin!' : 'Copied!') : (lang === 'id' ? 'Salin' : 'Copy')}
                 </Button>
               </div>
@@ -1794,7 +1795,7 @@ export default function ToolPage() {
                 </h2>
                 {outputs.length > 1 ? (
                   <Button variant="primary" size="sm" onClick={() => void handleDownloadAllZip().catch((error) => setError(String(error)))}>
-                    <Archive className="size-3.5" aria-hidden="true" />
+                    <FileZip weight="duotone" className="size-4" aria-hidden="true" />
                     {lang === 'id' ? 'Unduh Semua (.ZIP)' : 'Download All (.ZIP)'}
                   </Button>
                 ) : null}
@@ -1828,7 +1829,7 @@ export default function ToolPage() {
                         size="sm"
                         onClick={() => triggerDownload(item.url, item.name)}
                       >
-                        <Download className="size-3.5" aria-hidden="true" />
+                        <DownloadSimple weight="bold" className="size-3.5" aria-hidden="true" />
                         Download
                       </Button>
                     </div>
@@ -2185,7 +2186,11 @@ export default function ToolPage() {
                       onClick={() => setShowPassword((s) => !s)}
                       className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-ink bg-surface text-primary hover:bg-subtle"
                     >
-                      {showPassword ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
+                      {showPassword ? (
+                        <EyeSlash weight="duotone" className="size-4" aria-hidden="true" />
+                      ) : (
+                        <Eye weight="duotone" className="size-4" aria-hidden="true" />
+                      )}
                     </button>
                   </div>
                 </label>
@@ -2315,7 +2320,7 @@ export default function ToolPage() {
               disabled={busy || preparing > 0 || scanning || (!isTextTool && files.length === 0)}
               onClick={() => void handleRun()}
             >
-              <Play className="size-4" aria-hidden="true" />
+              <Play weight="fill" className="size-4" aria-hidden="true" />
               {needsFfmpeg && !ffmpegCached
                 ? lang === 'id'
                   ? 'Unduh ffmpeg.wasm (~7 MB) & Proses'
@@ -2327,6 +2332,47 @@ export default function ToolPage() {
           </div>
         </aside>
       </div>
+
+      {(outputs.length > 0 ||
+        Boolean(textOutput) ||
+        Boolean(extractedText) ||
+        Boolean(docxPreviewText) ||
+        Boolean(ocrPreviewText)) &&
+      (APP_ENV.donateSaweriaUrl || APP_ENV.donateYappUrl) ? (
+        <aside
+          className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-subtle bg-subtle/60 px-4 py-3 text-xs text-secondary"
+          aria-label={lang === 'id' ? 'Dukung pengembangan Convertkan' : 'Support Convertkan'}
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <Heart weight="duotone" className="size-4 shrink-0 text-primary" aria-hidden="true" />
+            {lang === 'id'
+              ? 'Gratis tanpa iklan atau batas harian. Jika bermanfaat, Anda bisa traktir lewat:'
+              : 'Free with no ads or daily limits. If this saved you time, optional support helps:'}
+          </span>
+          <div className="flex flex-wrap items-center gap-3 font-semibold text-primary">
+            {APP_ENV.donateSaweriaUrl ? (
+              <a
+                href={APP_ENV.donateSaweriaUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline decoration-ink underline-offset-2 hover:opacity-80"
+              >
+                Saweria
+              </a>
+            ) : null}
+            {APP_ENV.donateYappUrl ? (
+              <a
+                href={APP_ENV.donateYappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline decoration-ink underline-offset-2 hover:opacity-80"
+              >
+                Yapp
+              </a>
+            ) : null}
+          </div>
+        </aside>
+      ) : null}
 
       <section className="mt-10 rounded-xl border border-border-subtle bg-surface p-6">
         <h2 className="font-display text-lg font-bold text-primary">

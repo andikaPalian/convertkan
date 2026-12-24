@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Andika Palian
 
 import type { ReactNode } from 'react';
-import { Lock } from 'lucide-react';
+import { LockKey } from '@phosphor-icons/react';
 
 export type BadgeTone =
   | 'privacy'
@@ -40,7 +40,7 @@ export function Badge({ tone = 'neutral', children, className = '' }: BadgeProps
     <span
       className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium leading-snug ${TONE_CLASS[tone]} ${className}`.trim()}
     >
-      {tone === 'privacy' ? <Lock className="size-3 shrink-0" aria-hidden="true" /> : null}
+      {tone === 'privacy' ? <LockKey weight="duotone" className="size-3.5 shrink-0" aria-hidden="true" /> : null}
       {children}
     </span>
   );

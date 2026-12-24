@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Andika Palian
 
 import { useRef, useState, type DragEvent } from 'react';
-import { FolderOpen, Upload } from 'lucide-react';
+import { FolderOpen, TrayArrowUp } from '@phosphor-icons/react';
 import { Button } from './Button';
 
 export interface DropzoneProps {
@@ -61,18 +61,18 @@ export function Dropzone({
       }`}
     >
       <div className="mb-4 flex size-12 items-center justify-center rounded-xl border-[1.5px] border-ink bg-subtle text-primary">
-        <Upload className="size-5" aria-hidden="true" />
+        <TrayArrowUp weight="duotone" className="size-6" aria-hidden="true" />
       </div>
       <p className="font-display text-lg font-bold tracking-tight text-primary sm:text-xl">
         {isDragging ? dragTitle : title}
       </p>
       <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
         <Button variant="primary" onClick={() => fileInputRef.current?.click()}>
-          <Upload className="size-4" aria-hidden="true" />
+          <TrayArrowUp weight="duotone" className="size-4" aria-hidden="true" />
           {selectFilesLabel}
         </Button>
         <Button variant="secondary" onClick={() => folderInputRef.current?.click()}>
-          <FolderOpen className="size-4" aria-hidden="true" />
+          <FolderOpen weight="duotone" className="size-4" aria-hidden="true" />
           {selectFolderLabel}
         </Button>
       </div>
