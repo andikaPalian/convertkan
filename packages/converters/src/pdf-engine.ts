@@ -5,6 +5,12 @@ import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib';
 import { compressToTargetSize } from '@convertkan/core';
 import { convertAndCompressImage, type RasterOutputFormat } from './image-engine';
 import { compressPdfWithGhostscript } from './pdf-ghostscript';
+import {
+  WATERMARK_RGB,
+  clampWatermarkOpacity,
+  sanitizePdfWatermarkText,
+  type WatermarkOptions,
+} from './watermark';
 
 const DEFAULT_MAX_STRONG_COMPRESS_PAGES = 40;
 
@@ -163,27 +169,91 @@ export async function rotatePdf(
 
 export async function watermarkPdf(
   file: Blob,
-  options: { text?: string; opacity?: number; stripMetadata?: boolean },
+  options: WatermarkOptions,
 ): Promise<Blob> {
   const doc = await PDFDocument.load(await file.arrayBuffer());
-  const text = options.text?.trim() ?? '';
-  const opacity = Math.min(0.9, Math.max(0.05, options.opacity ?? 0.25));
+  const text = sanitizePdfWatermarkText(options.text);
+  const subtext = sanitizePdfWatermarkText(options.subtext);
+  const opacity = clampWatermarkOpacity(options.opacity, 0.25);
+  const pattern = options.pattern ?? 'diagonal';
+  const angle = typeof options.angle === 'number' && Number.isFinite(options.angle) ? options.angle : 35;
+  const [r, g, b] = WATERMARK_RGB[options.color ?? 'slate'] ?? WATERMARK_RGB.slate;
+  const color = rgb(r, g, b);
 
-  if (text) {
+  if (text || subtext) {
     const font = await doc.embedFont(StandardFonts.HelveticaBold);
+    const subFont = await doc.embedFont(StandardFonts.Helvetica);
+
     for (const page of doc.getPages()) {
       const { width, height } = page.getSize();
-      const fontSize = Math.max(16, Math.min(48, width / 12));
-      const textWidth = font.widthOfTextAtSize(text, fontSize);
-      page.drawText(text, {
-        x: Math.max(24, (width - textWidth * 0.7) / 2),
-        y: height / 2,
-        size: fontSize,
-        font,
-        color: rgb(0.45, 0.45, 0.45),
-        opacity,
-        rotate: degrees(35),
-      });
+      const primaryText = text || subtext;
+      const secondaryText = text && subtext ? subtext : '';
+
+      if (pattern === 'tiled') {
+        const fontSize = Math.max(11, Math.min(20, width / 30));
+        const subFontSize = Math.max(9, fontSize * 0.72);
+        const textWidth = font.widthOfTextAtSize(primaryText, fontSize);
+        const subWidth = secondaryText ? subFont.widthOfTextAtSize(secondaryText, subFontSize) : 0;
+        const maxLabelWidth = Math.max(textWidth, subWidth);
+        const stepX = Math.max(maxLabelWidth + 72, width / 2.2);
+        const stepY = Math.max(fontSize * 4.5, 110);
+
+        let row = 0;
+        for (let y = -height * 0.1; y <= height * 1.1; y += stepY) {
+          const offsetX = row % 2 === 1 ? stepX / 2 : 0;
+          for (let x = -width * 0.2 - offsetX; x <= width * 1.1; x += stepX) {
+            page.drawText(primaryText, {
+              x,
+              y,
+              size: fontSize,
+              font,
+              color,
+              opacity,
+              rotate: degrees(angle),
+            });
+            if (secondaryText) {
+              page.drawText(secondaryText, {
+                x: x + fontSize * 0.6,
+                y: y - fontSize * 1.15,
+                size: subFontSize,
+                font: subFont,
+                color,
+                opacity: Math.max(0.05, opacity * 0.9),
+                rotate: degrees(angle),
+              });
+            }
+          }
+          row += 1;
+        }
+      } else {
+        const fontSize = Math.max(16, Math.min(48, width / 12));
+        const textWidth = font.widthOfTextAtSize(primaryText, fontSize);
+        const centerX = Math.max(24, (width - textWidth * 0.7) / 2);
+        const centerY = height / 2;
+
+        page.drawText(primaryText, {
+          x: centerX,
+          y: centerY,
+          size: fontSize,
+          font,
+          color,
+          opacity,
+          rotate: degrees(angle),
+        });
+        if (secondaryText) {
+          const subFontSize = Math.max(11, fontSize * 0.62);
+          const subWidth = subFont.widthOfTextAtSize(secondaryText, subFontSize);
+          page.drawText(secondaryText, {
+            x: Math.max(24, (width - subWidth * 0.7) / 2),
+            y: centerY - fontSize * 1.1,
+            size: subFontSize,
+            font: subFont,
+            color,
+            opacity: Math.max(0.05, opacity * 0.9),
+            rotate: degrees(angle),
+          });
+        }
+      }
     }
   }
 

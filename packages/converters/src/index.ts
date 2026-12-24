@@ -12,11 +12,22 @@ export {
 export { runLocal, createManagedWorker, type ManagedWorker } from './worker-host';
 export {
   convertAndCompressImage,
+  watermarkImage,
   type ImageCodecMode,
   type ImageProcessOptions,
   type ImageProcessResult,
+  type ImageWatermarkOptions,
   type RasterOutputFormat,
 } from './image-engine';
+export {
+  WATERMARK_RGB,
+  clampWatermarkOpacity,
+  sanitizePdfWatermarkText,
+  watermarkCssColor,
+  type WatermarkColor,
+  type WatermarkOptions,
+  type WatermarkPattern,
+} from './watermark';
 export {
   decodeAvifToRgba,
   encodeAvif,

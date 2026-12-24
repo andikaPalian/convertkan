@@ -33,6 +33,7 @@ const LOCALIZED_PATHS = [
   '/convert/gif-to-mp4',
   '/convert/audio',
   '/tools/zip',
+  '/tools/watermark-id',
   '/presets/id-sscasn-photo',
   '/presets/id-sscasn-document-pdf',
   '/presets/whatsapp-image',

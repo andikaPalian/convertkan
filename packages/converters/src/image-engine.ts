@@ -4,6 +4,12 @@
 import { compressToTargetSize } from '@convertkan/core';
 import { decodeAvifToRgba, encodeAvif, encodeMozJpeg, optimizePngOxiPng } from './image-codecs';
 import { decodeHeicToRgba, isHeicBytes } from './image-heic';
+import { clampWatermarkOpacity, watermarkCssColor, type WatermarkOptions } from './watermark';
+
+export interface ImageWatermarkOptions extends WatermarkOptions {
+  outputFormat?: Exclude<RasterOutputFormat, 'avif'>;
+  quality?: number;
+}
 
 export type RasterOutputFormat = 'jpg' | 'png' | 'webp' | 'avif';
 export type ImageCodecMode = 'pro' | 'fast';
@@ -390,6 +396,126 @@ export async function convertAndCompressImage(
 
     return bestResult!;
   } finally {
+    source.cleanup();
+  }
+}
+
+export async function watermarkImage(
+  file: File,
+  options: ImageWatermarkOptions,
+): Promise<ImageProcessResult> {
+  const source = await decodeImageSource(file);
+  const canvas = document.createElement('canvas');
+  try {
+    const width = Math.max(16, source.width);
+    const height = Math.max(16, source.height);
+    canvas.width = width;
+    canvas.height = height;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Canvas 2D context is unavailable in this browser.');
+    }
+
+    const outputFormat = options.outputFormat ?? 'jpg';
+    const quality = Math.min(0.95, Math.max(0.1, options.quality ?? 0.88));
+
+    if (outputFormat === 'jpg') {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, width, height);
+    }
+    source.draw(ctx, 0, 0, source.width, source.height, width, height);
+
+    const text = options.text?.trim() ?? '';
+    const subtext = options.subtext?.trim() ?? '';
+    const primaryText = text || subtext;
+    const secondaryText = text && subtext ? subtext : '';
+
+    if (primaryText) {
+      const pattern = options.pattern ?? 'tiled';
+      const opacity = clampWatermarkOpacity(options.opacity, 0.32);
+      const angle = typeof options.angle === 'number' && Number.isFinite(options.angle) ? options.angle : 35;
+      const color = options.color ?? 'slate';
+      const fillStyle = watermarkCssColor(color, opacity);
+      const subFillStyle = watermarkCssColor(color, Math.max(0.05, opacity * 0.9));
+
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      if (pattern === 'tiled') {
+        const minSide = Math.min(width, height);
+        const fontSize = Math.max(14, Math.min(40, Math.round(minSide / 18)));
+        const subFontSize = Math.max(10, Math.round(fontSize * 0.72));
+
+        ctx.font = `700 ${fontSize}px system-ui, -apple-system, sans-serif`;
+        const primaryWidth = ctx.measureText(primaryText).width;
+        ctx.font = `600 ${subFontSize}px system-ui, -apple-system, sans-serif`;
+        const subWidth = secondaryText ? ctx.measureText(secondaryText).width : 0;
+
+        const stepX = Math.max(Math.max(primaryWidth, subWidth) + fontSize * 2.5, width / 2.2);
+        const stepY = Math.max(fontSize * 4.2, height / 4);
+        const diagonalSpan = Math.ceil(Math.hypot(width, height));
+
+        ctx.translate(width / 2, height / 2);
+        ctx.rotate((-angle * Math.PI) / 180);
+
+        let row = 0;
+        for (let y = -diagonalSpan; y <= diagonalSpan; y += stepY) {
+          const offsetX = row % 2 === 1 ? stepX / 2 : 0;
+          for (let x = -diagonalSpan - offsetX; x <= diagonalSpan; x += stepX) {
+            ctx.fillStyle = fillStyle;
+            ctx.font = `700 ${fontSize}px system-ui, -apple-system, sans-serif`;
+            ctx.fillText(primaryText, x, y);
+            if (secondaryText) {
+              ctx.fillStyle = subFillStyle;
+              ctx.font = `600 ${subFontSize}px system-ui, -apple-system, sans-serif`;
+              ctx.fillText(secondaryText, x, y + fontSize * 1.15);
+            }
+          }
+          row += 1;
+        }
+      } else {
+        let fontSize = Math.max(18, Math.min(72, Math.round(width / 10)));
+        ctx.font = `700 ${fontSize}px system-ui, -apple-system, sans-serif`;
+        const measured = ctx.measureText(primaryText).width;
+        const maxAllowed = width * 0.78;
+        if (measured > maxAllowed && measured > 0) {
+          fontSize = Math.max(14, Math.floor((fontSize * maxAllowed) / measured));
+        }
+        const subFontSize = Math.max(12, Math.round(fontSize * 0.58));
+
+        ctx.translate(width / 2, height / 2);
+        ctx.rotate((-angle * Math.PI) / 180);
+
+        ctx.fillStyle = fillStyle;
+        ctx.font = `700 ${fontSize}px system-ui, -apple-system, sans-serif`;
+        ctx.fillText(primaryText, 0, secondaryText ? -fontSize * 0.35 : 0);
+
+        if (secondaryText) {
+          ctx.fillStyle = subFillStyle;
+          ctx.font = `600 ${subFontSize}px system-ui, -apple-system, sans-serif`;
+          ctx.fillText(secondaryText, 0, fontSize * 0.62);
+        }
+      }
+
+      ctx.restore();
+    }
+
+    const blob = await canvasToBlob(canvas, MIME_BY_FORMAT[outputFormat], quality);
+    return {
+      blob,
+      width,
+      height,
+      quality,
+      metTarget: true,
+      originalBytes: file.size,
+      outputBytes: blob.size,
+      beforePreviewBlob: source.beforePreviewBlob,
+    };
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
     source.cleanup();
   }
 }

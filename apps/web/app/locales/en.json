@@ -78,7 +78,9 @@
     "step2": "Turn off Wi-Fi or enable Airplane Mode — cached local tools keep working.",
     "step3": "Open DevTools (F12) → Network tab while dropping files. Zero POST/PUT file payloads leave your device.",
     "wasmHeading": "Optional large WASM engines (ffmpeg.wasm)",
-    "wasmBody": "MP3 encoding, FLAC, legacy video formats (AVI, WMV, FLV, 3GP), and browsers without WebCodecs optionally use the single-thread ffmpeg.wasm engine. It is fetched read-only on demand from cdn.jsdelivr.net (or self-hosted assets.convertkan.com), verified against a pinned SHA-256 hash before execution, and cached locally for offline use. That CDN only sees the initial read request (IP/User-Agent); your files are never uploaded."
+    "wasmBody": "MP3 encoding, FLAC, legacy video formats (AVI, WMV, FLV, 3GP), and browsers without WebCodecs optionally use the single-thread ffmpeg.wasm engine. It is fetched read-only on demand from cdn.jsdelivr.net (or self-hosted assets.convertkan.com), verified against a pinned SHA-256 hash before execution, and cached locally for offline use. That CDN only sees the initial read request (IP/User-Agent); your files are never uploaded.",
+    "historyHeading": "Local History (Metadata Only)",
+    "historyBody": "Convertkan stores lightweight job metadata (file name, format, byte size, tool link, and timestamp) strictly inside your browser's IndexedDB so you can quickly reopen recent tools. Raw file bytes and document contents are never saved, and you can pause logging or delete all entries in one click from the Home page."
   },
   "licenses": {
     "title": "Open Source Licenses",

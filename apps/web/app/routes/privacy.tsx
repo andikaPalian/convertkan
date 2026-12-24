@@ -43,6 +43,15 @@ export default function PrivacyPage() {
           {t('privacy.wasmBody')}
         </p>
       </section>
+
+      <section className="mt-6 rounded-xl border-[1.5px] border-ink bg-surface p-6">
+        <h2 className="font-display text-xl font-bold text-primary">
+          {t('privacy.historyHeading')}
+        </h2>
+        <p className="mt-3 text-sm leading-relaxed text-secondary">
+          {t('privacy.historyBody')}
+        </p>
+      </section>
     </article>
   );
 }

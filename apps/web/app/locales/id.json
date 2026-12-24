@@ -78,7 +78,9 @@
     "step2": "Matikan Wi-Fi atau aktifkan Mode Pesawat — tool lokal yang sudah di-cache tetap berjalan.",
     "step3": "Buka DevTools (F12) → tab Network saat menjatuhkan file. Tidak ada payload POST/PUT yang keluar.",
     "wasmHeading": "Mesin WASM besar opsional (ffmpeg.wasm)",
-    "wasmBody": "Encoding MP3, FLAC, format video lawas (AVI, WMV, FLV, 3GP), dan browser tanpa WebCodecs secara opsional memakai mesin single-thread ffmpeg.wasm. File mesin diunduh secara read-only sesuai kebutuhan dari cdn.jsdelivr.net (atau assets.convertkan.com milik sendiri), diverifikasi dengan hash SHA-256 sebelum dijalankan, lalu di-cache lokal agar tetap jalan offline. CDN hanya menerima permintaan unduh awal (IP/User-Agent); file Anda tidak pernah diunggah."
+    "wasmBody": "Encoding MP3, FLAC, format video lawas (AVI, WMV, FLV, 3GP), dan browser tanpa WebCodecs secara opsional memakai mesin single-thread ffmpeg.wasm. File mesin diunduh secara read-only sesuai kebutuhan dari cdn.jsdelivr.net (atau assets.convertkan.com milik sendiri), diverifikasi dengan hash SHA-256 sebelum dijalankan, lalu di-cache lokal agar tetap jalan offline. CDN hanya menerima permintaan unduh awal (IP/User-Agent); file Anda tidak pernah diunggah.",
+    "historyHeading": "Riwayat Lokal (Metadata Saja)",
+    "historyBody": "Convertkan menyimpan metadata pekerjaan ringan (nama file, format, ukuran byte, tautan tool, dan waktu) hanya di IndexedDB browser Anda agar tool terakhir mudah dibuka ulang. Isi file dan byte dokumen tidak pernah disimpan, dan Anda dapat menonaktifkan pencatatan atau menghapus semua riwayat dalam satu klik dari halaman Beranda."
   },
   "licenses": {
     "title": "Lisensi Open Source",

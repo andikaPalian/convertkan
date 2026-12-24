@@ -40,6 +40,7 @@ import {
   rotatePdf,
   splitPdf,
   unlockPdf,
+  watermarkImage,
   watermarkPdf,
   type FfmpegStage,
   type ImageCodecMode,
@@ -51,6 +52,12 @@ import {
   type RasterOutputFormat,
 } from '@convertkan/converters';
 import { APP_ENV } from '../lib/env';
+import { recordHistory } from '../lib/history';
+import {
+  WatermarkControls,
+  defaultWatermarkState,
+  type WatermarkUiState,
+} from '../components/WatermarkControls';
 import {
   MediaInputPreview,
   MediaSettingsPanel,
@@ -81,6 +88,7 @@ type ToolKind =
   | 'pdf-page-numbers'
   | 'pdf-rotate'
   | 'pdf-watermark'
+  | 'watermark-id'
   | 'pdf-protect'
   | 'pdf-unlock'
   | 'pdf-compress'
@@ -122,6 +130,7 @@ function resolveToolKind(pathname: string, presetOutput?: string): ToolKind {
   if (pathname.includes('/pdf/page-numbers')) return 'pdf-page-numbers';
   if (pathname.includes('/pdf/rotate')) return 'pdf-rotate';
   if (pathname.includes('/pdf/watermark')) return 'pdf-watermark';
+  if (pathname.includes('/tools/watermark-id')) return 'watermark-id';
   if (pathname.includes('/pdf/protect')) return 'pdf-protect';
   if (pathname.includes('/pdf/unlock')) return 'pdf-unlock';
   if (pathname.includes('/compress/pdf')) return 'pdf-compress';
@@ -146,6 +155,7 @@ const ROUTE_TITLES: Record<string, { en: string; id: string }> = {
   'video-to-gif': { en: 'Video to GIF Converter', id: 'Konverter Video ke GIF' },
   'gif-to-mp4': { en: 'GIF to Video Converter', id: 'Konverter GIF ke Video' },
   audio: { en: 'Extract & Convert Audio', id: 'Ekstrak & Konversi Audio' },
+  'watermark-id': { en: 'ID & Document Watermark', id: 'Watermark KTP & Dokumen' },
 };
 
 export function meta({ params }: { params: Record<string, string | undefined> }) {
@@ -208,7 +218,9 @@ export default function ToolPage() {
     files: typeof files;
     signed: boolean;
   }>();
-  const scanRequired = toolKind.startsWith('pdf') && files.some((item) => item.detected.id === 'pdf');
+  const scanRequired =
+    (toolKind.startsWith('pdf') || toolKind === 'watermark-id') &&
+    files.some((item) => item.detected.id === 'pdf');
   const scanning = scanRequired && signatureScan?.files !== files;
   const signedWarning = scanRequired && !scanning && signatureScan?.signed;
 
@@ -246,8 +258,9 @@ export default function ToolPage() {
   const [splitMode, setSplitMode] = useState<'range' | 'each'>('range');
   const [pageRange, setPageRange] = useState('1-2');
   const [rotateAngle, setRotateAngle] = useState<90 | 180 | 270>(90);
-  const [watermarkText, setWatermarkText] = useState('HANYA UNTUK VERIFIKASI');
-  const [stripMetadata, setStripMetadata] = useState(true);
+  const [watermarkState, setWatermarkState] = useState<WatermarkUiState>(() =>
+    defaultWatermarkState(lang, toolKind === 'watermark-id' ? 'id' : 'pdf'),
+  );
   const [pdfCompressMode, setPdfCompressMode] = useState<'vector' | 'balanced' | 'strong'>(
     slug.includes('200kb') || activePresetFromRoute?.maxBytes ? 'strong' : 'vector',
   );
@@ -290,6 +303,9 @@ export default function ToolPage() {
     abortRef.current?.abort();
     setError(null);
     replaceOutputs([]);
+    if (toolKind === 'watermark-id' || toolKind === 'pdf-watermark') {
+      setWatermarkState(defaultWatermarkState(lang, toolKind === 'watermark-id' ? 'id' : 'pdf'));
+    }
     if (isMediaToolKind(toolKind)) {
       setMediaSettings(defaultMediaSettings(toolKind, activePresetFromRoute));
       setSelectedPresetId(activePresetFromRoute?.id ?? '');
@@ -309,7 +325,7 @@ export default function ToolPage() {
         setAspectRatio(activePresetFromRoute.aspectRatio);
       }
     }
-  }, [activePresetFromRoute, toolKind]);
+  }, [activePresetFromRoute, lang, toolKind]);
 
   // Lazy-probe WebCodecs capabilities and ffmpeg.wasm cache state once when entering a media tool
   useEffect(() => {
@@ -474,6 +490,33 @@ export default function ToolPage() {
     });
   };
 
+  const logJobHistory = (next: OutputItem[], presetId?: string) => {
+    if (next.length === 0) return;
+    const firstFile = files[0];
+    const firstOut = next[0]!;
+    const outExt = firstOut.name.includes('.')
+      ? firstOut.name.split('.').pop() ?? 'file'
+      : 'file';
+    const totalIn = files.reduce((sum, item) => sum + item.file.size, 0);
+    const totalOut = next.reduce((sum, item) => sum + item.blob.size, 0);
+    void recordHistory({
+      toolPath: location.pathname,
+      toolLabel: titleLabel,
+      fileCount: Math.max(files.length, 1),
+      sampleFileName: firstFile?.file.name ?? firstOut.name,
+      inputFormat: firstFile?.detected.id ?? 'file',
+      outputFormat: outExt,
+      totalInputBytes: totalIn,
+      totalOutputBytes: totalOut,
+      presetId,
+    });
+  };
+
+  const finishOutputs = (next: OutputItem[], presetId?: string) => {
+    replaceOutputs(next);
+    logJobHistory(next, presetId);
+  };
+
   const handleRun = async () => {
     setError(null);
     setBusy(true);
@@ -485,12 +528,32 @@ export default function ToolPage() {
         const result = await runLocal((api) => dataDirection === 'forward' ? api.jsonToCsv(textInput) : api.csvToJson(textInput));
         setTextOutput(result);
         setProgress(100);
+        void recordHistory({
+          toolPath: location.pathname,
+          toolLabel: titleLabel,
+          fileCount: 1,
+          sampleFileName: files[0]?.file.name ?? (dataDirection === 'forward' ? 'data.json' : 'data.csv'),
+          inputFormat: dataDirection === 'forward' ? 'json' : 'csv',
+          outputFormat: dataDirection === 'forward' ? 'csv' : 'json',
+          totalInputBytes: new Blob([textInput]).size,
+          totalOutputBytes: new Blob([result]).size,
+        });
         return;
       }
       if (toolKind === 'srt-vtt') {
         const result = await runLocal((api) => dataDirection === 'forward' ? api.srtToVtt(textInput) : api.vttToSrt(textInput));
         setTextOutput(result);
         setProgress(100);
+        void recordHistory({
+          toolPath: location.pathname,
+          toolLabel: titleLabel,
+          fileCount: 1,
+          sampleFileName: files[0]?.file.name ?? (dataDirection === 'forward' ? 'subtitles.srt' : 'subtitles.vtt'),
+          inputFormat: dataDirection === 'forward' ? 'srt' : 'vtt',
+          outputFormat: dataDirection === 'forward' ? 'vtt' : 'srt',
+          totalInputBytes: new Blob([textInput]).size,
+          totalOutputBytes: new Blob([result]).size,
+        });
         return;
       }
 
@@ -535,20 +598,20 @@ export default function ToolPage() {
           });
           setProgress(Math.round(((i + 1) / files.length) * 100));
         }
-        replaceOutputs(next);
+        finishOutputs(next, activePreset?.id);
         return;
       }
 
       if (toolKind === 'pdf-merge') {
         const blob = await mergePdfs(files.map((f) => f.file));
-        replaceOutputs([{ name: 'merged.pdf', blob, url: URL.createObjectURL(blob) }]);
+        finishOutputs([{ name: 'merged.pdf', blob, url: URL.createObjectURL(blob) }]);
         setProgress(100);
         return;
       }
 
       if (toolKind === 'pdf-split') {
         const parts = await splitPdf(files[0]!.file, splitMode, pageRange);
-        replaceOutputs(parts.map((p) => ({ name: p.name, blob: p.blob, url: URL.createObjectURL(p.blob) })));
+        finishOutputs(parts.map((p) => ({ name: p.name, blob: p.blob, url: URL.createObjectURL(p.blob) })));
         setProgress(100);
         return;
       }
@@ -561,7 +624,7 @@ export default function ToolPage() {
             rotationDelta: tItem.rotationDelta,
           })),
         );
-        replaceOutputs([
+        finishOutputs([
           {
             name: files[0]!.file.name.replace(/\.pdf$/i, '-organized.pdf'),
             blob,
@@ -579,7 +642,7 @@ export default function ToolPage() {
           format: pageNumberFormat,
           startAt: pageNumberStart,
         });
-        replaceOutputs([
+        finishOutputs([
           {
             name: files[0]!.file.name.replace(/\.pdf$/i, '-numbered.pdf'),
             blob,
@@ -599,7 +662,7 @@ export default function ToolPage() {
           throw new Error(lang === 'id' ? 'Konfirmasi password tidak cocok.' : 'Password confirmation does not match.');
         }
         const blob = await protectPdf(files[0]!.file, { userPassword: pdfPassword });
-        replaceOutputs([
+        finishOutputs([
           {
             name: files[0]!.file.name.replace(/\.pdf$/i, '-protected.pdf'),
             blob,
@@ -616,7 +679,7 @@ export default function ToolPage() {
           throw new Error(lang === 'id' ? 'Masukkan password PDF.' : 'Enter the PDF password.');
         }
         const blob = await unlockPdf(files[0]!.file, pdfPassword);
-        replaceOutputs([
+        finishOutputs([
           {
             name: files[0]!.file.name.replace(/\.pdf$/i, '-unlocked.pdf'),
             blob,
@@ -632,7 +695,7 @@ export default function ToolPage() {
         const res = await extractPdfText(files[0]!.file, setProgress);
         setExtractedText(res.text);
         const blob = new Blob([res.text], { type: 'text/plain;charset=utf-8' });
-        replaceOutputs([
+        finishOutputs([
           {
             name: files[0]!.file.name.replace(/\.pdf$/i, '.txt'),
             blob,
@@ -656,24 +719,56 @@ export default function ToolPage() {
           });
           setProgress(Math.round(((i + 1) / files.length) * 100));
         }
-        replaceOutputs(next);
+        finishOutputs(next);
         return;
       }
 
-      if (toolKind === 'pdf-watermark') {
+      if (toolKind === 'pdf-watermark' || toolKind === 'watermark-id') {
         const next: OutputItem[] = [];
+        const subtext = watermarkState.includeDate ? watermarkState.dateLabel.trim() : undefined;
         for (let i = 0; i < files.length; i += 1) {
-          const f = files[i]!.file;
-          const blob = await watermarkPdf(f, { text: watermarkText, stripMetadata });
-          next.push({
-            name: f.name.replace(/\.pdf$/i, '-watermarked.pdf'),
-            blob,
-            url: URL.createObjectURL(blob),
-            originalBytes: f.size,
-          });
+          const item = files[i]!;
+          const f = item.file;
+          if (item.detected.id === 'pdf') {
+            const blob = await watermarkPdf(f, {
+              text: watermarkState.text,
+              subtext,
+              opacity: watermarkState.opacity,
+              pattern: watermarkState.pattern,
+              color: watermarkState.color,
+              stripMetadata: watermarkState.stripMetadata,
+            });
+            next.push({
+              name: f.name.replace(/\.pdf$/i, '-watermarked.pdf'),
+              blob,
+              url: URL.createObjectURL(blob),
+              originalBytes: f.size,
+            });
+          } else {
+            const res = await watermarkImage(f, {
+              text: watermarkState.text,
+              subtext,
+              opacity: watermarkState.opacity,
+              pattern: watermarkState.pattern,
+              color: watermarkState.color,
+              outputFormat: watermarkState.outputFormat,
+              stripMetadata: watermarkState.stripMetadata,
+            });
+            const base = f.name.replace(/\.[^.]+$/, '');
+            next.push({
+              name: `${base}-watermarked.${watermarkState.outputFormat}`,
+              blob: res.blob,
+              url: URL.createObjectURL(res.blob),
+              beforeUrl: res.beforePreviewBlob
+                ? URL.createObjectURL(res.beforePreviewBlob)
+                : URL.createObjectURL(f),
+              originalBytes: res.originalBytes,
+              metTarget: true,
+            });
+          }
           setProgress(Math.round(((i + 1) / files.length) * 100));
         }
-        replaceOutputs(next);
+        finishOutputs(next);
         return;
       }
 
@@ -697,7 +792,7 @@ export default function ToolPage() {
             metTarget: res.metTarget,
           });
         }
-        replaceOutputs(next);
+        finishOutputs(next, activePreset?.id);
         setProgress(100);
         return;
       }
@@ -705,7 +800,7 @@ export default function ToolPage() {
       if (toolKind === 'pdf-to-image') {
         const converter = await registry.load('pdf.to-image');
         const pages = await converter.run([files[0]!.file], { outputFormat: pdfImageFormat }, setProgress);
-        replaceOutputs(pages.map((blob, index) => ({
+        finishOutputs(pages.map((blob, index) => ({
           name: blob instanceof File ? blob.name : `page-${index + 1}.${pdfImageFormat}`,
           blob,
           url: URL.createObjectURL(blob),
@@ -717,7 +812,7 @@ export default function ToolPage() {
         const converter = await registry.load('image.to-pdf');
         const [blob] = await converter.run(files.map((f) => f.file), {}, setProgress);
         if (!blob) throw new Error('PDF output is missing.');
-        replaceOutputs([{ name: 'images.pdf', blob, url: URL.createObjectURL(blob) }]);
+        finishOutputs([{ name: 'images.pdf', blob, url: URL.createObjectURL(blob) }]);
         setProgress(100);
         return;
       }
@@ -826,7 +921,7 @@ export default function ToolPage() {
               validationIssues: validation?.issues,
             });
           }
-          replaceOutputs(next);
+          finishOutputs(next, activePreset?.id);
           setProgress(100);
           return;
         } finally {
@@ -839,12 +934,12 @@ export default function ToolPage() {
         const isSingleZip = files.length === 1 && files[0]!.detected.id === 'zip';
         if (isSingleZip) {
           const extracted = await runLocal((api) => api.extractZipBlob(files[0]!.file));
-          replaceOutputs(
+          finishOutputs(
             extracted.map((e) => ({ name: e.name, blob: e.blob, url: URL.createObjectURL(e.blob) })),
           );
         } else {
           const blob = await runLocal((api) => api.zip(files.map((f) => f.file)));
-          replaceOutputs([{ name: 'archive.zip', blob, url: URL.createObjectURL(blob) }]);
+          finishOutputs([{ name: 'archive.zip', blob, url: URL.createObjectURL(blob) }]);
         }
         setProgress(100);
       }
@@ -904,26 +999,32 @@ export default function ToolPage() {
           : lang === 'id'
             ? 'Memproses lokal…'
             : 'Processing locally…';
-  const dropzoneAccept = toolKind.startsWith('pdf')
-    ? 'application/pdf,.pdf'
-    : toolKind === 'gif-to-video'
-      ? 'image/gif,.gif'
-      : toolKind === 'video-to-gif' || toolKind === 'video-convert' || toolKind === 'video-compress'
-        ? 'video/*,.mp4,.webm,.mov,.mkv,.avi,.wmv,.flv,.3gp'
-        : toolKind === 'audio'
-          ? 'audio/*,video/*,.mp4,.webm,.mov,.mkv,.avi,.wmv,.flv,.3gp,.m4a,.aac,.ogg,.wav,.mp3,.flac'
-          : undefined;
-  const dropzoneHint = toolKind.startsWith('pdf')
-    ? 'PDF'
-    : toolKind === 'zip'
-      ? 'ZIP (extract) or any files (create ZIP)'
-      : toolKind === 'gif-to-video'
-        ? 'GIF (animated)'
-        : toolKind === 'video-to-gif' || toolKind === 'video-convert' || toolKind === 'video-compress'
-          ? 'MP4 · WebM · MOV · MKV · AVI · WMV · FLV · 3GP'
-          : toolKind === 'audio'
-            ? 'MP4 · WebM · MOV · MKV · AVI · WMV · FLV · 3GP · M4A · AAC · OGG · WAV · MP3 · FLAC'
-            : 'JPG · PNG · WebP · AVIF · HEIC · SVG · GIF · BMP';
+  const dropzoneAccept =
+    toolKind === 'watermark-id'
+      ? 'image/*,.heic,.heif,application/pdf,.pdf'
+      : toolKind.startsWith('pdf')
+        ? 'application/pdf,.pdf'
+        : toolKind === 'gif-to-video'
+          ? 'image/gif,.gif'
+          : toolKind === 'video-to-gif' || toolKind === 'video-convert' || toolKind === 'video-compress'
+            ? 'video/*,.mp4,.webm,.mov,.mkv,.avi,.wmv,.flv,.3gp'
+            : toolKind === 'audio'
+              ? 'audio/*,video/*,.mp4,.webm,.mov,.mkv,.avi,.wmv,.flv,.3gp,.m4a,.aac,.ogg,.wav,.mp3,.flac'
+              : undefined;
+  const dropzoneHint =
+    toolKind === 'watermark-id'
+      ? 'JPG · PNG · WebP · HEIC · PDF'
+      : toolKind.startsWith('pdf')
+        ? 'PDF'
+        : toolKind === 'zip'
+          ? 'ZIP (extract) or any files (create ZIP)'
+          : toolKind === 'gif-to-video'
+            ? 'GIF (animated)'
+            : toolKind === 'video-to-gif' || toolKind === 'video-convert' || toolKind === 'video-compress'
+              ? 'MP4 · WebM · MOV · MKV · AVI · WMV · FLV · 3GP'
+              : toolKind === 'audio'
+                ? 'MP4 · WebM · MOV · MKV · AVI · WMV · FLV · 3GP · M4A · AAC · OGG · WAV · MP3 · FLAC'
+                : 'JPG · PNG · WebP · AVIF · HEIC · SVG · GIF · BMP';
 
   return (
     <div className="mx-auto max-w-[1040px] px-4 py-8 sm:px-6">
@@ -1522,26 +1623,13 @@ export default function ToolPage() {
               </label>
             ) : null}
 
-            {toolKind === 'pdf-watermark' ? (
-              <div className="space-y-3 text-sm">
-                <label className="block space-y-1">
-                  <span className="text-xs font-semibold text-secondary">Watermark text</span>
-                  <input
-                    type="text"
-                    value={watermarkText}
-                    onChange={(e) => setWatermarkText(e.target.value)}
-                    className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
-                  />
-                </label>
-                <label className="flex items-center gap-2 text-xs font-semibold text-primary">
-                  <input
-                    type="checkbox"
-                    checked={stripMetadata}
-                    onChange={(e) => setStripMetadata(e.target.checked)}
-                  />
-                  {lang === 'id' ? 'Hapus metadata penulis/title' : 'Strip author/title metadata'}
-                </label>
-              </div>
+            {toolKind === 'pdf-watermark' || toolKind === 'watermark-id' ? (
+              <WatermarkControls
+                lang={lang}
+                mode={toolKind === 'watermark-id' ? 'id' : 'pdf'}
+                state={watermarkState}
+                onChange={setWatermarkState}
+              />
             ) : null}
 
             {toolKind === 'pdf-page-numbers' ? (

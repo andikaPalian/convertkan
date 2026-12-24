@@ -80,7 +80,9 @@ test('exposes static compliance, PWA, and SEO endpoints', async ({ request, page
   for (const path of [
     '/en/licenses',
     '/en/privacy',
+    '/en/tools/watermark-id',
     '/id',
+    '/id/tools/watermark-id',
     '/manifest.webmanifest',
     '/sw.js',
     '/sitemap.xml',
@@ -211,4 +213,27 @@ test('renders each page through the PDF registry adapter', async ({ page }) => {
   await page.locator('input[type=file]').first().setInputFiles(FIXTURE_PDF);
   await page.getByRole('button', { name: 'Process Locally' }).click();
   await expect(page.getByText('sample-multi-page-page-3.jpg')).toBeVisible({ timeout: 15000 });
+});
+
+test('watermarks an ID image locally, records metadata history, and clears it in one click', async ({ page }) => {
+  await page.goto('/id/tools/watermark-id', { waitUntil: 'networkidle' });
+  await page.getByRole('button', { name: 'Verifikasi Bank' }).click();
+  await page.locator('input[type=file]').first().setInputFiles({
+    name: 'local-only-canary-ktp.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2P4//8/AwAI/AL+KDvEeAAAAABJRU5ErkJggg==',
+      'base64',
+    ),
+  });
+  await page.getByRole('button', { name: 'Proses Lokal' }).click();
+  await expect(page.getByText('local-only-canary-ktp-watermarked.jpg')).toBeVisible({
+    timeout: 15000,
+  });
+
+  await page.goto('/id', { waitUntil: 'networkidle' });
+  await expect(page.getByRole('heading', { name: 'Riwayat Lokal' })).toBeVisible();
+  await expect(page.getByText('local-only-canary-ktp.png')).toBeVisible();
+  await page.getByRole('button', { name: 'Hapus Semua' }).click();
+  await expect(page.getByText('local-only-canary-ktp.png')).toHaveCount(0);
 });

@@ -14,6 +14,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { prepareFiles, useWorkspaceStore } from '../lib/store';
+import { HistoryPanel } from '../components/HistoryPanel';
 import { runLocal } from '@convertkan/converters';
 import { PRESETS } from '@convertkan/presets';
 import {
@@ -155,6 +156,7 @@ export default function HomePage() {
         { label: lang === 'id' ? 'Kunci PDF' : 'Protect', to: `/${lang}/pdf/protect` },
         { label: lang === 'id' ? 'Buka PDF' : 'Unlock', to: `/${lang}/pdf/unlock` },
         { label: 'Watermark', to: `/${lang}/pdf/watermark` },
+        { label: lang === 'id' ? 'Watermark KTP / ID' : 'ID Watermark', to: `/${lang}/tools/watermark-id` },
       );
     }
     if (
@@ -175,6 +177,7 @@ export default function HomePage() {
         { label: lang === 'id' ? 'Ubah Format' : 'Convert Format', to: `/${lang}/convert/image` },
         { label: 'Images → PDF', to: `/${lang}/convert/image-to-pdf` },
         { label: 'SSCASN ≤ 200 KB', to: `/${lang}/presets/id-sscasn-photo` },
+        { label: lang === 'id' ? 'Watermark KTP / ID' : 'ID Watermark', to: `/${lang}/tools/watermark-id` },
       );
     }
     if (formats.has('gif')) {
@@ -245,6 +248,7 @@ export default function HomePage() {
           { label: 'Convert JPG/PNG/WebP', to: `/${lang}/convert/image` },
           { label: 'Images → PDF', to: `/${lang}/convert/image-to-pdf` },
           { label: 'HEIC → JPG', to: `/${lang}/convert/heic-to-jpg` },
+          { label: lang === 'id' ? 'Watermark KTP / ID' : 'ID Watermark', to: `/${lang}/tools/watermark-id` },
         ];
       case 'media':
         return [
@@ -262,10 +266,13 @@ export default function HomePage() {
           { label: 'SRT ↔ VTT', to: `/${lang}/convert/srt-to-vtt` },
         ];
       case 'preset':
-        return PRESETS.slice(0, 6).map((p) => ({
-          label: p.label[lang],
-          to: `/${lang}/presets/${p.id}`,
-        }));
+        return [
+          { label: lang === 'id' ? 'Watermark KTP / ID' : 'ID Watermark', to: `/${lang}/tools/watermark-id` },
+          ...PRESETS.slice(0, 6).map((p) => ({
+            label: p.label[lang],
+            to: `/${lang}/presets/${p.id}`,
+          })),
+        ];
       default:
         return [];
     }
@@ -418,6 +425,8 @@ export default function HomePage() {
         </AppWindowFrame>
       </section>
 
+      <HistoryPanel lang={lang} />
+
       <section id="categories" className="mt-16">
         <div className="mb-6 flex flex-col items-start gap-2">
           <Badge tone="highlight">{t('categories.pill')}</Badge>
@@ -455,6 +464,7 @@ export default function HomePage() {
               { label: 'Compress Target KB', href: `/${lang}/compress/image` },
               { label: 'Convert JPG/PNG/WebP', href: `/${lang}/convert/image` },
               { label: 'Images → PDF', href: `/${lang}/convert/image-to-pdf` },
+              { label: lang === 'id' ? 'Watermark KTP / ID' : 'ID Watermark', href: `/${lang}/tools/watermark-id` },
               { label: 'SSCASN ≤ 200 KB', href: `/${lang}/presets/id-sscasn-photo` },
             ]}
           />
@@ -493,10 +503,13 @@ export default function HomePage() {
             title={t('categories.preset.title')}
             description={t('categories.preset.desc')}
             className="md:col-span-2"
-            links={PRESETS.slice(0, 6).map((preset) => ({
-              label: preset.label[lang],
-              href: `/${lang}/presets/${preset.id}`,
-            }))}
+            links={[
+              { label: lang === 'id' ? 'Watermark KTP / ID' : 'ID Watermark', href: `/${lang}/tools/watermark-id` },
+              ...PRESETS.slice(0, 6).map((preset) => ({
+                label: preset.label[lang],
+                href: `/${lang}/presets/${preset.id}`,
+              })),
+            ]}
           />
         </div>
       </section>
