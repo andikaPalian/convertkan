@@ -50,7 +50,11 @@ import {
   type PageNumberOptions,
   type PdfThumbnailItem,
   type RasterOutputFormat,
+  type SpreadsheetFormat,
+  type SpreadsheetInspectResult,
+  type StructuredDataFormat,
 } from '@convertkan/converters';
+import { SpreadsheetControls } from '../components/SpreadsheetControls';
 import { APP_ENV } from '../lib/env';
 import { recordHistory } from '../lib/history';
 import {
@@ -98,6 +102,8 @@ type ToolKind =
   | 'zip'
   | 'json-csv'
   | 'srt-vtt'
+  | 'spreadsheet'
+  | 'structured-data'
   | MediaToolKind;
 
 interface OutputItem {
@@ -145,6 +151,8 @@ function resolveToolKind(pathname: string, presetOutput?: string): ToolKind {
   if (pathname.includes('/tools/zip')) return 'zip';
   if (pathname.includes('/convert/json-to-csv')) return 'json-csv';
   if (pathname.includes('/convert/srt-to-vtt')) return 'srt-vtt';
+  if (pathname.includes('/convert/spreadsheet')) return 'spreadsheet';
+  if (pathname.includes('/convert/data')) return 'structured-data';
   if (presetOutput === 'pdf') return 'pdf-compress';
   if (presetOutput === 'mp4') return 'video-compress';
   return 'image';
@@ -156,6 +164,8 @@ const ROUTE_TITLES: Record<string, { en: string; id: string }> = {
   'gif-to-mp4': { en: 'GIF to Video Converter', id: 'Konverter GIF ke Video' },
   audio: { en: 'Extract & Convert Audio', id: 'Ekstrak & Konversi Audio' },
   'watermark-id': { en: 'ID & Document Watermark', id: 'Watermark KTP & Dokumen' },
+  spreadsheet: { en: 'Spreadsheet Converter (XLSX · ODS · CSV · JSON)', id: 'Konverter Spreadsheet (XLSX · ODS · CSV · JSON)' },
+  data: { en: 'JSON · YAML · XML Converter', id: 'Konverter JSON · YAML · XML' },
 };
 
 export function meta({ params }: { params: Record<string, string | undefined> }) {
@@ -280,6 +290,13 @@ export default function ToolPage() {
   const [textInput, setTextInput] = useState('');
   const [textOutput, setTextOutput] = useState('');
   const [dataDirection, setDataDirection] = useState<'forward' | 'reverse'>('forward');
+  const [structuredFrom, setStructuredFrom] = useState<StructuredDataFormat>('json');
+  const [structuredTo, setStructuredTo] = useState<StructuredDataFormat>('yaml');
+  const [sheetOutputFormat, setSheetOutputFormat] = useState<SpreadsheetFormat>('xlsx');
+  const [sheetIndex, setSheetIndex] = useState(0);
+  const [sheetInspect, setSheetInspect] = useState<SpreadsheetInspectResult | undefined>();
+  const [inspectingSheet, setInspectingSheet] = useState(false);
+  const [copiedStructured, setCopiedStructured] = useState(false);
 
   // Cleanup generated object URLs when replaced/unmounted
   useEffect(() => {
@@ -305,6 +322,14 @@ export default function ToolPage() {
     replaceOutputs([]);
     if (toolKind === 'watermark-id' || toolKind === 'pdf-watermark') {
       setWatermarkState(defaultWatermarkState(lang, toolKind === 'watermark-id' ? 'id' : 'pdf'));
+    }
+    if (toolKind === 'spreadsheet') {
+      setSheetInspect(undefined);
+      setSheetIndex(0);
+    }
+    if (toolKind === 'structured-data') {
+      setTextOutput('');
+      setCopiedStructured(false);
     }
     if (isMediaToolKind(toolKind)) {
       setMediaSettings(defaultMediaSettings(toolKind, activePresetFromRoute));
@@ -456,9 +481,46 @@ export default function ToolPage() {
       setError(null);
       setPreparing((count) => count + 1);
       try {
-        addFiles(await prepareFiles(selected));
-        if ((toolKind === 'json-csv' || toolKind === 'srt-vtt') && selected[0]) {
+        const prepared = await prepareFiles(selected);
+        addFiles(prepared);
+        if ((toolKind === 'json-csv' || toolKind === 'srt-vtt' || toolKind === 'structured-data') && selected[0]) {
           setTextInput(await selected[0].text());
+          if (toolKind === 'structured-data' && prepared[0]) {
+            const det = prepared[0].detected.id;
+            if (det === 'json' || det === 'yaml' || det === 'xml') {
+              setStructuredFrom(det);
+              if (det === structuredTo) {
+                setStructuredTo(det === 'json' ? 'yaml' : 'json');
+              }
+            }
+          }
+        }
+        if (toolKind === 'spreadsheet' && prepared[0]) {
+          const det = prepared[0].detected.id;
+          const inFmt: SpreadsheetFormat =
+            det === 'xlsx' || det === 'ods' || det === 'csv' || det === 'json'
+              ? det
+              : selected[0]!.name.toLowerCase().endsWith('.xlsx')
+                ? 'xlsx'
+                : selected[0]!.name.toLowerCase().endsWith('.ods')
+                  ? 'ods'
+                  : selected[0]!.name.toLowerCase().endsWith('.json')
+                    ? 'json'
+                    : 'csv';
+          setInspectingSheet(true);
+          try {
+            const info = await runLocal((api) => api.inspectSpreadsheet(selected[0]!, inFmt));
+            setSheetInspect(info);
+            setSheetIndex(0);
+            if (inFmt === sheetOutputFormat) {
+              setSheetOutputFormat(inFmt === 'xlsx' ? 'csv' : 'xlsx');
+            }
+          } catch (inspectErr) {
+            setSheetInspect(undefined);
+            setError(inspectErr instanceof Error ? inspectErr.message : String(inspectErr));
+          } finally {
+            setInspectingSheet(false);
+          }
         }
       } catch (error) {
         setError(String(error));
@@ -466,7 +528,7 @@ export default function ToolPage() {
         setPreparing((count) => count - 1);
       }
     },
-    [addFiles, toolKind],
+    [addFiles, sheetOutputFormat, structuredTo, toolKind],
   );
 
   const moveFile = (index: number, delta: -1 | 1) => {
@@ -930,6 +992,54 @@ export default function ToolPage() {
         }
       }
 
+      if (toolKind === 'structured-data') {
+        const result = await runLocal((api) =>
+          api.convertStructuredData(textInput, structuredFrom, structuredTo),
+        );
+        setTextOutput(result);
+        setCopiedStructured(false);
+        setProgress(100);
+        void recordHistory({
+          toolPath: location.pathname,
+          toolLabel: titleLabel,
+          fileCount: 1,
+          sampleFileName: files[0]?.file.name ?? `data.${structuredFrom}`,
+          inputFormat: structuredFrom,
+          outputFormat: structuredTo,
+          totalInputBytes: new Blob([textInput]).size,
+          totalOutputBytes: new Blob([result]).size,
+        });
+        return;
+      }
+
+      if (toolKind === 'spreadsheet') {
+        const next: OutputItem[] = [];
+        for (let i = 0; i < files.length; i += 1) {
+          const item = files[i]!;
+          const det = item.detected.id;
+          const inFmt: SpreadsheetFormat | undefined =
+            det === 'xlsx' || det === 'ods' || det === 'csv' || det === 'json' ? det : undefined;
+          const res = await runLocal((api) =>
+            api.convertSpreadsheet(item.file, {
+              inputFormat: inFmt,
+              outputFormat: sheetOutputFormat,
+              sheetIndex,
+            }),
+          );
+          const base = item.file.name.replace(/\.[^.]+$/, '');
+          next.push({
+            name: `${base}.${sheetOutputFormat}`,
+            blob: res.blob,
+            url: URL.createObjectURL(res.blob),
+            originalBytes: item.file.size,
+            metTarget: true,
+          });
+          setProgress(Math.round(((i + 1) / files.length) * 100));
+        }
+        finishOutputs(next);
+        return;
+      }
+
       if (toolKind === 'zip') {
         const isSingleZip = files.length === 1 && files[0]!.detected.id === 'zip';
         if (isSingleZip) {
@@ -974,7 +1084,7 @@ export default function ToolPage() {
         : 'Compress Video (Target MB)'
       : ROUTE_TITLES[slug]?.[lang] ?? slug.replaceAll('-', ' ');
 
-  const isTextTool = toolKind === 'json-csv' || toolKind === 'srt-vtt';
+  const isTextTool = toolKind === 'json-csv' || toolKind === 'srt-vtt' || toolKind === 'structured-data';
   const hasMediaRamWarning = isMediaTool && files.some((item) => item.memory.level !== 'safe');
   const activeMediaMeta =
     files[0] && mediaMetadata?.file === files[0].file ? mediaMetadata.data : undefined;
@@ -1000,7 +1110,9 @@ export default function ToolPage() {
             ? 'Memproses lokal…'
             : 'Processing locally…';
   const dropzoneAccept =
-    toolKind === 'watermark-id'
+    toolKind === 'spreadsheet'
+      ? '.xlsx,.ods,.csv,.json,text/csv,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet'
+      : toolKind === 'watermark-id'
       ? 'image/*,.heic,.heif,application/pdf,.pdf'
       : toolKind.startsWith('pdf')
         ? 'application/pdf,.pdf'
@@ -1012,7 +1124,9 @@ export default function ToolPage() {
               ? 'audio/*,video/*,.mp4,.webm,.mov,.mkv,.avi,.wmv,.flv,.3gp,.m4a,.aac,.ogg,.wav,.mp3,.flac'
               : undefined;
   const dropzoneHint =
-    toolKind === 'watermark-id'
+    toolKind === 'spreadsheet'
+      ? 'XLSX · ODS · CSV · JSON'
+      : toolKind === 'watermark-id'
       ? 'JPG · PNG · WebP · HEIC · PDF'
       : toolKind.startsWith('pdf')
         ? 'PDF'
@@ -1070,24 +1184,72 @@ export default function ToolPage() {
           {isTextTool ? (
             <div className="space-y-3 rounded-2xl border-[1.5px] border-ink bg-surface p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm font-bold text-primary">
-                  {toolKind === 'json-csv'
-                    ? dataDirection === 'forward'
-                      ? 'JSON → CSV'
-                      : 'CSV → JSON'
-                    : dataDirection === 'forward'
-                      ? 'SRT → VTT'
-                      : 'VTT → SRT'}
-                </span>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() =>
-                    setDataDirection((d) => (d === 'forward' ? 'reverse' : 'forward'))
-                  }
-                >
-                  {lang === 'id' ? 'Balik Arah' : 'Swap Direction'}
-                </Button>
+                {toolKind === 'structured-data' ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      aria-label={lang === 'id' ? 'Format sumber' : 'Source format'}
+                      value={structuredFrom}
+                      onChange={(e) => setStructuredFrom(e.target.value as StructuredDataFormat)}
+                      className="rounded-lg border border-ink bg-canvas px-2.5 py-1.5 font-mono text-xs font-semibold text-primary"
+                    >
+                      <option value="json">JSON</option>
+                      <option value="yaml">YAML</option>
+                      <option value="xml">XML</option>
+                    </select>
+                    <ArrowRight className="size-3.5 text-secondary" aria-hidden="true" />
+                    <select
+                      aria-label={lang === 'id' ? 'Format target' : 'Target format'}
+                      value={structuredTo}
+                      onChange={(e) => setStructuredTo(e.target.value as StructuredDataFormat)}
+                      className="rounded-lg border border-ink bg-canvas px-2.5 py-1.5 font-mono text-xs font-semibold text-primary"
+                    >
+                      <option value="json">JSON</option>
+                      <option value="yaml">YAML</option>
+                      <option value="xml">XML</option>
+                    </select>
+                  </div>
+                ) : (
+                  <span className="text-sm font-bold text-primary">
+                    {toolKind === 'json-csv'
+                      ? dataDirection === 'forward'
+                        ? 'JSON → CSV'
+                        : 'CSV → JSON'
+                      : dataDirection === 'forward'
+                        ? 'SRT → VTT'
+                        : 'VTT → SRT'}
+                  </span>
+                )}
+                <div className="flex items-center gap-2">
+                  {toolKind === 'structured-data' ? (
+                    <label className="inline-flex min-h-8 cursor-pointer items-center rounded-lg border border-ink bg-subtle px-2.5 py-1 text-xs font-semibold text-primary hover:bg-highlight hover:text-[#111111]">
+                      {lang === 'id' ? 'Muat File' : 'Load File'}
+                      <input
+                        type="file"
+                        accept=".json,.yaml,.yml,.xml,application/json,application/yaml,application/xml,text/xml"
+                        className="sr-only"
+                        onChange={(e) => {
+                          const picked = e.target.files ? Array.from(e.target.files) : [];
+                          if (picked.length > 0) void handleFilesSelected(picked);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                  ) : null}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      if (toolKind === 'structured-data') {
+                        setStructuredFrom(structuredTo);
+                        setStructuredTo(structuredFrom);
+                      } else {
+                        setDataDirection((d) => (d === 'forward' ? 'reverse' : 'forward'));
+                      }
+                    }}
+                  >
+                    {lang === 'id' ? 'Balik Arah' : 'Swap Direction'}
+                  </Button>
+                </div>
               </div>
               <textarea
                 aria-label={lang === 'id' ? 'Teks masukan' : 'Input text'}
@@ -1097,35 +1259,60 @@ export default function ToolPage() {
                 placeholder={
                   toolKind === 'json-csv'
                     ? '[{"name":"Alice","role":"Dev"}]'
-                    : '1\n00:00:01,000 --> 00:00:03,000\nHello world'
+                    : toolKind === 'structured-data'
+                      ? structuredFrom === 'yaml'
+                        ? 'name: Convertkan\nlocal: true\nformats:\n  - json\n  - yaml'
+                        : structuredFrom === 'xml'
+                          ? '<?xml version="1.0"?>\n<root><name>Convertkan</name></root>'
+                          : '{"name":"Convertkan","local":true}'
+                      : '1\n00:00:01,000 --> 00:00:03,000\nHello world'
                 }
                 className="w-full rounded-lg border border-ink bg-canvas p-3 font-mono text-xs text-primary focus-visible:outline-2 focus-visible:outline-focus"
               />
               {textOutput ? (
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-secondary">Output</span>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => {
-                        const ext =
-                          toolKind === 'json-csv'
-                            ? dataDirection === 'forward'
-                              ? 'csv'
-                              : 'json'
-                            : dataDirection === 'forward'
-                              ? 'vtt'
-                              : 'srt';
-                        const blob = new Blob([textOutput], { type: 'text/plain' });
-                        const url = URL.createObjectURL(blob);
-                        triggerDownload(url, `converted.${ext}`);
-                        setTimeout(() => URL.revokeObjectURL(url), 1000);
-                      }}
-                    >
-                      <Download className="size-3.5" aria-hidden="true" />
-                      Download
-                    </Button>
+                    <div className="flex items-center gap-2">
+                      {toolKind === 'structured-data' ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            void navigator.clipboard?.writeText(textOutput).then(() => {
+                              setCopiedStructured(true);
+                              setTimeout(() => setCopiedStructured(false), 1500);
+                            });
+                          }}
+                        >
+                          <Copy className="size-3.5" aria-hidden="true" />
+                          {copiedStructured ? (lang === 'id' ? 'Disalin!' : 'Copied!') : lang === 'id' ? 'Salin' : 'Copy'}
+                        </Button>
+                      ) : null}
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => {
+                          const ext =
+                            toolKind === 'structured-data'
+                              ? structuredTo
+                              : toolKind === 'json-csv'
+                                ? dataDirection === 'forward'
+                                  ? 'csv'
+                                  : 'json'
+                                : dataDirection === 'forward'
+                                  ? 'vtt'
+                                  : 'srt';
+                          const blob = new Blob([textOutput], { type: 'text/plain;charset=utf-8' });
+                          const url = URL.createObjectURL(blob);
+                          triggerDownload(url, `converted.${ext}`);
+                          setTimeout(() => URL.revokeObjectURL(url), 1000);
+                        }}
+                      >
+                        <Download className="size-3.5" aria-hidden="true" />
+                        Download
+                      </Button>
+                    </div>
                   </div>
                   <pre className="max-h-64 overflow-auto rounded-lg border border-border-subtle bg-subtle p-3 font-mono text-xs text-primary">
                     {textOutput}
@@ -1621,6 +1808,18 @@ export default function ToolPage() {
                   <option value={270}>270° (90° Counter-clockwise)</option>
                 </select>
               </label>
+            ) : null}
+
+            {toolKind === 'spreadsheet' ? (
+              <SpreadsheetControls
+                lang={lang}
+                outputFormat={sheetOutputFormat}
+                onOutputFormatChange={setSheetOutputFormat}
+                sheetIndex={sheetIndex}
+                onSheetIndexChange={setSheetIndex}
+                inspect={sheetInspect}
+                inspecting={inspectingSheet}
+              />
             ) : null}
 
             {toolKind === 'pdf-watermark' || toolKind === 'watermark-id' ? (

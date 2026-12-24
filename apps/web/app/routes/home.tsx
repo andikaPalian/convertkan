@@ -49,7 +49,7 @@ type HomeTabId = 'all' | 'pdf' | 'image' | 'media' | 'archive' | 'preset';
 const TAB_CONFIG: Record<HomeTabId, { accept?: string; hint: string }> = {
   all: {
     accept: undefined,
-    hint: 'PDF · JPG · PNG · WebP · SVG · MP4 · WebM · MOV · MKV · MP3 · WAV · OGG · M4A · ZIP',
+    hint: 'PDF · JPG · PNG · WebP · XLSX · ODS · YAML · XML · MP4 · MP3 · ZIP',
   },
   pdf: {
     accept: 'application/pdf,.pdf',
@@ -64,8 +64,8 @@ const TAB_CONFIG: Record<HomeTabId, { accept?: string; hint: string }> = {
     hint: 'MP4 · WebM · MOV · MKV · AVI · WMV · FLV · 3GP · GIF · M4A · AAC · OGG · WAV · MP3 · FLAC',
   },
   archive: {
-    accept: '.zip,.json,.csv,.srt,.vtt,application/zip,application/json,text/csv',
-    hint: 'ZIP (Create / Extract) · JSON ↔ CSV · SRT ↔ VTT',
+    accept: '.zip,.xlsx,.ods,.json,.yaml,.yml,.xml,.csv,.srt,.vtt,application/zip,application/json,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet',
+    hint: 'XLSX · ODS · CSV · JSON · YAML · XML · ZIP · SRT ↔ VTT',
   },
   preset: {
     accept: 'image/*,video/*,application/pdf,.pdf',
@@ -217,6 +217,18 @@ export default function HomePage() {
     if (formats.has('zip')) {
       list.push({ label: lang === 'id' ? 'Ekstrak ZIP' : 'Extract ZIP', to: `/${lang}/tools/zip` });
     }
+    if (formats.has('xlsx') || formats.has('ods') || formats.has('csv')) {
+      list.push({
+        label: 'XLSX ↔ ODS ↔ CSV ↔ JSON',
+        to: `/${lang}/convert/spreadsheet`,
+      });
+    }
+    if (formats.has('json') || formats.has('yaml') || formats.has('xml')) {
+      list.push({
+        label: 'JSON ↔ YAML ↔ XML',
+        to: `/${lang}/convert/data`,
+      });
+    }
     if (formats.has('json') || formats.has('csv')) {
       list.push({ label: 'JSON ↔ CSV', to: `/${lang}/convert/json-to-csv` });
     }
@@ -261,6 +273,8 @@ export default function HomePage() {
         ];
       case 'archive':
         return [
+          { label: 'XLSX ↔ ODS ↔ CSV ↔ JSON', to: `/${lang}/convert/spreadsheet` },
+          { label: 'JSON ↔ YAML ↔ XML', to: `/${lang}/convert/data` },
           { label: 'ZIP Create / Extract', to: `/${lang}/tools/zip` },
           { label: 'JSON ↔ CSV', to: `/${lang}/convert/json-to-csv` },
           { label: 'SRT ↔ VTT', to: `/${lang}/convert/srt-to-vtt` },
@@ -471,13 +485,15 @@ export default function HomePage() {
           <CategoryCard
             tone="office"
             icon={<Archive className="size-5" aria-hidden="true" />}
-            title={lang === 'id' ? 'Arsip & Data' : 'Archive & Data'}
+            title={lang === 'id' ? 'Spreadsheet, Data & Arsip' : 'Spreadsheet, Data & Archive'}
             description={
               lang === 'id'
-                ? 'Buat & ekstrak arsip ZIP (anti zip-bomb), konversi JSON ↔ CSV dan SRT ↔ VTT.'
-                : 'Create & safely extract ZIP archives (zip-bomb guard), convert JSON ↔ CSV and SRT ↔ VTT.'
+                ? 'Konversi XLSX ↔ ODS ↔ CSV ↔ JSON, JSON ↔ YAML ↔ XML, ZIP (anti zip-bomb), dan subtitle SRT ↔ VTT.'
+                : 'Convert XLSX ↔ ODS ↔ CSV ↔ JSON, JSON ↔ YAML ↔ XML, ZIP archives (zip-bomb guard), and SRT ↔ VTT subtitles.'
             }
             links={[
+              { label: 'XLSX ↔ ODS ↔ CSV ↔ JSON', href: `/${lang}/convert/spreadsheet` },
+              { label: 'JSON ↔ YAML ↔ XML', href: `/${lang}/convert/data` },
               { label: 'ZIP Create / Extract', href: `/${lang}/tools/zip` },
               { label: 'JSON ↔ CSV', href: `/${lang}/convert/json-to-csv` },
               { label: 'SRT ↔ VTT', href: `/${lang}/convert/srt-to-vtt` },

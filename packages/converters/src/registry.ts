@@ -3,6 +3,8 @@
 
 import type { RasterOutputFormat } from './image-engine';
 import type { MediaFormat, MediaOptions } from './media';
+import type { SpreadsheetFormat } from './spreadsheet-engine';
+import type { StructuredDataFormat } from './data-engine';
 import { ConverterRegistry, type Converter, type ConverterRegistration } from '@convertkan/core';
 
 function registerEngine(
@@ -90,7 +92,7 @@ export function createDefaultRegistry(): ConverterRegistry {
 
   registry.register({
     id: 'archive.zip-create',
-    from: ['pdf', 'jpg', 'png', 'webp', 'avif', 'heic', 'gif', 'bmp', 'txt', 'md', 'json', 'csv'],
+    from: ['pdf', 'jpg', 'png', 'webp', 'avif', 'heic', 'gif', 'bmp', 'txt', 'md', 'json', 'yaml', 'xml', 'csv', 'xlsx', 'ods'],
     to: ['zip'],
     engine: 'local',
     quality: 'lossless',
@@ -196,6 +198,57 @@ export function createDefaultRegistry(): ConverterRegistry {
     quality: 'high',
     phase: 2,
   }, convertMediaFiles);
+
+  // Phase 3A — Spreadsheet (XLSX/ODS/CSV/JSON) & Structured Data (JSON/YAML/XML)
+  registerEngine(registry, {
+    id: 'spreadsheet.convert',
+    from: ['xlsx', 'ods', 'csv', 'json'],
+    to: ['xlsx', 'ods', 'csv', 'json'],
+    engine: 'local',
+    quality: 'high',
+    phase: 3,
+  }, async (files, options, progress) => {
+    const { convertSpreadsheet } = await import('./spreadsheet-engine');
+    const outputFormat = options.outputFormat as SpreadsheetFormat;
+    const sheetIndex = typeof options.sheetIndex === 'number' ? options.sheetIndex : 0;
+    const results: Blob[] = [];
+    for (let i = 0; i < files.length; i += 1) {
+      const { blob } = await convertSpreadsheet(files[i]!, { outputFormat, sheetIndex });
+      results.push(blob);
+      progress(Math.round(((i + 1) / files.length) * 100));
+    }
+    return results;
+  });
+
+  registerEngine(registry, {
+    id: 'data.structured',
+    from: ['json', 'yaml', 'xml'],
+    to: ['json', 'yaml', 'xml'],
+    engine: 'local',
+    quality: 'lossless',
+    phase: 3,
+  }, async (files, options, progress) => {
+    const { detectFormat } = await import('@convertkan/core');
+    const { convertStructuredData } = await import('./data-engine');
+    const outputFormat = options.outputFormat as StructuredDataFormat;
+    const mime =
+      outputFormat === 'json'
+        ? 'application/json;charset=utf-8'
+        : outputFormat === 'yaml'
+          ? 'application/yaml;charset=utf-8'
+          : 'application/xml;charset=utf-8';
+    const results: Blob[] = [];
+    for (let i = 0; i < files.length; i += 1) {
+      const file = files[i]!;
+      const detected = await detectFormat(file);
+      const fromFormat: StructuredDataFormat =
+        detected.id === 'yaml' || detected.id === 'xml' ? detected.id : 'json';
+      const converted = convertStructuredData(await file.text(), fromFormat, outputFormat);
+      results.push(new Blob([converted], { type: mime }));
+      progress(Math.round(((i + 1) / files.length) * 100));
+    }
+    return results;
+  });
 
   return registry;
 }

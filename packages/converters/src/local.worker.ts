@@ -4,7 +4,8 @@
 import { expose } from 'comlink';
 import { detectFormat } from '@convertkan/core';
 import { extractZipBlob, zipCreateConverter } from './archive-zip';
-import { csvToJson, jsonToCsv, srtToVtt, vttToSrt } from './data-engine';
+import { convertStructuredData, csvToJson, jsonToCsv, srtToVtt, vttToSrt } from './data-engine';
+import { convertSpreadsheet, inspectSpreadsheet } from './spreadsheet-engine';
 
 const jobs = {
   detect: (files: File[]) => Promise.all(files.map(detectFormat)),
@@ -13,10 +14,13 @@ const jobs = {
     return blob!;
   },
   extractZipBlob,
+  convertStructuredData,
   csvToJson,
   jsonToCsv,
   srtToVtt,
   vttToSrt,
+  inspectSpreadsheet,
+  convertSpreadsheet,
 };
 
 export type LocalJobs = typeof jobs;

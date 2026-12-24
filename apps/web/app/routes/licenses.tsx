@@ -6,7 +6,9 @@ import { getI18nInstance } from '../lib/i18n';
 import { Badge } from '@convertkan/ui';
 
 const ENGINES = [
-  { name: 'fflate', purpose: 'ZIP archive creation & safe extraction (anti zip-bomb)', license: 'MIT' },
+  { name: 'fflate', purpose: 'ZIP archive creation, safe extraction & XLSX/ODS containers (anti zip-bomb)', license: 'MIT' },
+  { name: 'fast-xml-parser', purpose: 'Safe XML parsing/building (XXE-disabled) for JSON/YAML/XML & XLSX/ODS (active, Phase 3A)', license: 'MIT' },
+  { name: 'yaml', purpose: 'YAML 1.2 parsing & serialization for JSON ↔ YAML ↔ XML (active, Phase 3A)', license: 'ISC' },
   { name: 'pdf-lib', purpose: 'PDF merge, split, rotate, watermark, metadata strip, images → PDF', license: 'MIT' },
   { name: 'pdfjs-dist', purpose: 'PDF rendering (PDF → images & strong target-size compression)', license: 'Apache-2.0' },
   { name: 'comlink', purpose: 'Web Worker RPC wrapper', license: 'Apache-2.0' },

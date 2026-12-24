@@ -61,7 +61,36 @@ export {
   type GhostscriptCompressOptions,
   type GhostscriptPreset,
 } from './pdf-ghostscript';
-export { csvToJson, jsonToCsv, srtToVtt, vttToSrt } from './data-engine';
+export {
+  convertStructuredData,
+  csvToJson,
+  jsonToCsv,
+  jsonToXml,
+  jsonToYaml,
+  srtToVtt,
+  vttToSrt,
+  xmlToJson,
+  xmlToYaml,
+  yamlToJson,
+  yamlToXml,
+  type StructuredDataFormat,
+} from './data-engine';
+export {
+  convertSpreadsheet,
+  inspectSpreadsheet,
+  readOds,
+  readXlsx,
+  spreadsheetMimeForFormat,
+  writeOds,
+  writeXlsx,
+  type CellValue,
+  type SpreadsheetConvertOptions,
+  type SpreadsheetConvertResult,
+  type SpreadsheetFormat,
+  type SpreadsheetInspectResult,
+  type SpreadsheetSheet,
+  type SpreadsheetWorkbook,
+} from './spreadsheet-engine';
 export {
   convertMedia,
   inspectMedia,

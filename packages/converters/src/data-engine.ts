@@ -1,6 +1,137 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Andika Palian
 
+import { XMLBuilder, XMLParser } from 'fast-xml-parser';
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
+
+export type StructuredDataFormat = 'json' | 'yaml' | 'xml';
+
+const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function sanitizeDataValue(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(sanitizeDataValue);
+  }
+  if (value && typeof value === 'object') {
+    const clean: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+      if (DANGEROUS_KEYS.has(key)) continue;
+      clean[key] = sanitizeDataValue(val);
+    }
+    return clean;
+  }
+  return value;
+}
+
+function createSafeXmlParser(): XMLParser {
+  return new XMLParser({
+    ignoreAttributes: false,
+    attributeNamePrefix: '@_',
+    processEntities: false,
+    parseTagValue: true,
+    parseAttributeValue: true,
+    trimValues: true,
+    allowBooleanAttributes: true,
+  });
+}
+
+function createXmlBuilder(): XMLBuilder {
+  return new XMLBuilder({
+    ignoreAttributes: false,
+    attributeNamePrefix: '@_',
+    format: true,
+    indentBy: '  ',
+    suppressEmptyNode: false,
+    processEntities: false,
+  });
+}
+
+function wrapForXml(value: unknown, rootName = 'root'): Record<string, unknown> {
+  const sanitized = sanitizeDataValue(value);
+  if (Array.isArray(sanitized)) {
+    return { [rootName]: { item: sanitized } };
+  }
+  if (sanitized && typeof sanitized === 'object') {
+    const keys = Object.keys(sanitized as Record<string, unknown>);
+    if (keys.length === 1 && !keys[0]!.startsWith('@_')) {
+      return sanitized as Record<string, unknown>;
+    }
+    return { [rootName]: sanitized };
+  }
+  return { [rootName]: sanitized ?? '' };
+}
+
+function parseJsonSafe(text: string): unknown {
+  const trimmed = text.trim();
+  if (!trimmed) throw new Error('Input JSON is empty.');
+  return sanitizeDataValue(JSON.parse(trimmed));
+}
+
+function parseYamlSafe(text: string): unknown {
+  const trimmed = text.trim();
+  if (!trimmed) throw new Error('Input YAML is empty.');
+  return sanitizeDataValue(parseYaml(trimmed));
+}
+
+function parseXmlSafe(text: string): unknown {
+  const trimmed = text.trim();
+  if (!trimmed) throw new Error('Input XML is empty.');
+  if (/<!DOCTYPE|<!ENTITY/i.test(trimmed)) {
+    // Reject DOCTYPE/ENTITY declarations outright in addition to processEntities: false.
+    const stripped = trimmed.replace(/<!DOCTYPE[\s\S]*?>/gi, '').replace(/<!ENTITY[\s\S]*?>/gi, '');
+    const parser = createSafeXmlParser();
+    return sanitizeDataValue(parser.parse(stripped));
+  }
+  const parser = createSafeXmlParser();
+  return sanitizeDataValue(parser.parse(trimmed));
+}
+
+export function jsonToYaml(jsonText: string): string {
+  return stringifyYaml(parseJsonSafe(jsonText), { indent: 2 });
+}
+
+export function yamlToJson(yamlText: string): string {
+  return JSON.stringify(parseYamlSafe(yamlText), null, 2);
+}
+
+export function jsonToXml(jsonText: string, rootName = 'root'): string {
+  const builder = createXmlBuilder();
+  const xmlBody = builder.build(wrapForXml(parseJsonSafe(jsonText), rootName));
+  return `<?xml version="1.0" encoding="UTF-8"?>\n${xmlBody}`;
+}
+
+export function xmlToJson(xmlText: string): string {
+  return JSON.stringify(parseXmlSafe(xmlText), null, 2);
+}
+
+export function yamlToXml(yamlText: string, rootName = 'root'): string {
+  const builder = createXmlBuilder();
+  const xmlBody = builder.build(wrapForXml(parseYamlSafe(yamlText), rootName));
+  return `<?xml version="1.0" encoding="UTF-8"?>\n${xmlBody}`;
+}
+
+export function xmlToYaml(xmlText: string): string {
+  return stringifyYaml(parseXmlSafe(xmlText), { indent: 2 });
+}
+
+export function convertStructuredData(
+  input: string,
+  from: StructuredDataFormat,
+  to: StructuredDataFormat,
+): string {
+  const data =
+    from === 'json'
+      ? parseJsonSafe(input)
+      : from === 'yaml'
+        ? parseYamlSafe(input)
+        : parseXmlSafe(input);
+
+  if (to === 'json') return JSON.stringify(data, null, 2);
+  if (to === 'yaml') return stringifyYaml(data, { indent: 2 });
+  const builder = createXmlBuilder();
+  return `<?xml version="1.0" encoding="UTF-8"?>\n${builder.build(wrapForXml(data))}`;
+}
+
 function escapeCsvCell(value: unknown): string {
   const str = value === null || value === undefined ? '' : String(value);
   if (str.includes('"') || str.includes(',') || str.includes('\n') || str.includes('\r')) {

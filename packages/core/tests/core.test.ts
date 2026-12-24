@@ -100,6 +100,42 @@ describe('detectFormatFromBytes', () => {
     });
   });
 
+  it('detects ODS, XLSX, XML, and YAML formats', () => {
+    const odsHeader = new Uint8Array([
+      0x50, 0x4b, 0x03, 0x04,
+      ...new TextEncoder().encode('mimetypeapplication/vnd.oasis.opendocument.spreadsheet'),
+    ]);
+    expect(detectFormatFromBytes(odsHeader, 'renamed.zip')).toMatchObject({
+      id: 'ods',
+      confidence: 'magic',
+    });
+
+    const xlsxHeader = new Uint8Array([
+      0x50, 0x4b, 0x03, 0x04,
+      ...new TextEncoder().encode('xl/workbook.xml'),
+    ]);
+    expect(detectFormatFromBytes(xlsxHeader, 'renamed.bin')).toMatchObject({
+      id: 'xlsx',
+      confidence: 'magic',
+    });
+
+    const xml = new TextEncoder().encode('<?xml version="1.0"?><root><item>1</item></root>');
+    expect(detectFormatFromBytes(xml, 'data.txt')).toMatchObject({
+      id: 'xml',
+      confidence: 'text',
+    });
+
+    const yamlDoc = new TextEncoder().encode('---\nname: Convertkan\nlocal: true\n');
+    expect(detectFormatFromBytes(yamlDoc, 'config.txt')).toMatchObject({
+      id: 'yaml',
+      confidence: 'text',
+    });
+    expect(detectFormatFromBytes(new TextEncoder().encode('key: value'), 'config.yml')).toMatchObject({
+      id: 'yaml',
+      confidence: 'extension',
+    });
+  });
+
   it('returns unknown for unrecognized binary data', () => {
     expect(detectFormatFromBytes(new Uint8Array([1, 2, 3, 4]), 'file.bin').id).toBe('unknown');
   });

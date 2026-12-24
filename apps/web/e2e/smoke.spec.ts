@@ -81,8 +81,12 @@ test('exposes static compliance, PWA, and SEO endpoints', async ({ request, page
     '/en/licenses',
     '/en/privacy',
     '/en/tools/watermark-id',
+    '/en/convert/spreadsheet',
+    '/en/convert/data',
     '/id',
     '/id/tools/watermark-id',
+    '/id/convert/spreadsheet',
+    '/id/convert/data',
     '/manifest.webmanifest',
     '/sw.js',
     '/sitemap.xml',
@@ -213,6 +217,24 @@ test('renders each page through the PDF registry adapter', async ({ page }) => {
   await page.locator('input[type=file]').first().setInputFiles(FIXTURE_PDF);
   await page.getByRole('button', { name: 'Process Locally' }).click();
   await expect(page.getByText('sample-multi-page-page-3.jpg')).toBeVisible({ timeout: 15000 });
+});
+
+test('converts JSON to YAML and CSV to XLSX locally without uploading', async ({ page }) => {
+  await page.goto('/en/convert/data', { waitUntil: 'networkidle' });
+  await page.locator('textarea').fill('{"name":"Convertkan","local":true}');
+  await page.getByRole('button', { name: 'Process Locally' }).click();
+  await expect(page.locator('pre')).toContainText('name: Convertkan');
+  await expect(page.locator('pre')).toContainText('local: true');
+
+  await page.goto('/en/convert/spreadsheet', { waitUntil: 'networkidle' });
+  await page.locator('input[type=file]').first().setInputFiles({
+    name: 'local-only-canary.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('name,score\nAlice,95\nBob,88\n'),
+  });
+  await expect(page.getByText('Alice')).toBeVisible({ timeout: 10000 });
+  await page.getByRole('button', { name: 'Process Locally' }).click();
+  await expect(page.getByText('local-only-canary.xlsx')).toBeVisible({ timeout: 10000 });
 });
 
 test('watermarks an ID image locally, records metadata history, and clears it in one click', async ({ page }) => {

@@ -27,6 +27,8 @@ const LOCALIZED_PATHS = [
   '/convert/image-to-pdf',
   '/convert/json-to-csv',
   '/convert/srt-to-vtt',
+  '/convert/spreadsheet',
+  '/convert/data',
   '/convert/video',
   '/compress/video',
   '/convert/video-to-gif',

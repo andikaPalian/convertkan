@@ -39,6 +39,10 @@ const FORMAT_META: Record<FormatId, { mime: string; extension: string }> = {
     mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     extension: 'xlsx',
   },
+  ods: {
+    mime: 'application/vnd.oasis.opendocument.spreadsheet',
+    extension: 'ods',
+  },
   pptx: {
     mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
     extension: 'pptx',
@@ -49,6 +53,8 @@ const FORMAT_META: Record<FormatId, { mime: string; extension: string }> = {
   '7z': { mime: 'application/x-7z-compressed', extension: '7z' },
   gz: { mime: 'application/gzip', extension: 'gz' },
   json: { mime: 'application/json', extension: 'json' },
+  yaml: { mime: 'application/yaml', extension: 'yaml' },
+  xml: { mime: 'application/xml', extension: 'xml' },
   csv: { mime: 'text/csv', extension: 'csv' },
   srt: { mime: 'application/x-subrip', extension: 'srt' },
   vtt: { mime: 'text/vtt', extension: 'vtt' },
@@ -91,8 +97,10 @@ function getExtension(filename?: string): string {
 function sniffZipContainer(bytes: Uint8Array, ext: string): FormatId {
   const sample = asciiAt(bytes, 0, Math.min(bytes.length, 4096));
   if (sample.includes('mimetypeapplication/epub+zip')) return 'epub';
+  if (sample.includes('mimetypeapplication/vnd.oasis.opendocument.spreadsheet')) return 'ods';
   if (ext === 'docx' || sample.includes('word/')) return 'docx';
   if (ext === 'xlsx' || sample.includes('xl/')) return 'xlsx';
+  if (ext === 'ods') return 'ods';
   if (ext === 'pptx' || sample.includes('ppt/')) return 'pptx';
   if (ext === 'epub') return 'epub';
   return 'zip';
@@ -107,6 +115,12 @@ function detectTextFormat(bytes: Uint8Array, ext: string): DetectedFormat | null
   if (text.startsWith('<svg') || (text.startsWith('<?xml') && text.includes('<svg'))) {
     return makeResult('svg', 'text');
   }
+  if (text.startsWith('<?xml')) {
+    return makeResult('xml', 'text');
+  }
+  if (ext === 'xml') {
+    return makeResult('xml', text.startsWith('<') ? 'text' : 'extension');
+  }
   if (text.startsWith('WEBVTT')) return makeResult('vtt', 'text');
   if (ext === 'srt' && /^\d+\r?\n\d{2}:\d{2}:\d{2},\d{3}\s+-->/m.test(text)) {
     return makeResult('srt', 'text');
@@ -119,6 +133,12 @@ function detectTextFormat(bytes: Uint8Array, ext: string): DetectedFormat | null
     } catch {
       // Partial header buffer may truncate valid JSON; keep checking below.
     }
+  }
+  if (ext === 'yaml' || ext === 'yml') {
+    return makeResult('yaml', 'extension');
+  }
+  if (text.startsWith('---') && /^---\s*\r?\n[A-Za-z0-9_"-]+\s*:/m.test(text)) {
+    return makeResult('yaml', 'text');
   }
   if (ext === 'csv') return makeResult('csv', 'extension');
   if (ext === 'md' || ext === 'markdown') return makeResult('md', 'extension');
