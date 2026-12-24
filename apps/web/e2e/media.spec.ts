@@ -122,7 +122,8 @@ test('trims WAV audio locally and offline without uploading', async ({ page, con
   await expect(page.getByText('0:02.0')).toBeVisible({ timeout: 10000 });
   await expect(page.locator('audio')).toHaveCount(1);
 
-  await page.getByLabel('Audio Format').selectOption('wav');
+  await page.getByLabel('Audio Format').click();
+  await page.getByRole('option', { name: /^WAV\b/i }).click();
   await page.getByLabel('Trim start (s)').fill('0.2');
   await page.getByLabel('Trim end (s)').fill('1.0');
   await page.getByRole('button', { name: 'Process Locally' }).click();
@@ -145,7 +146,8 @@ test('trims WAV audio locally and offline without uploading', async ({ page, con
     buffer: wav,
   });
   await expect(page.getByText('0:02.0')).toBeVisible({ timeout: 10000 });
-  await page.getByLabel('Audio Format').selectOption('wav');
+  await page.getByLabel('Audio Format').click();
+  await page.getByRole('option', { name: /^WAV\b/i }).click();
   await page.getByLabel('Trim end (s)').fill('0.8');
   await page.getByRole('button', { name: 'Process Locally' }).click();
   await expect(page.getByText(/Ready to Download/)).toBeVisible({ timeout: 15000 });
@@ -183,7 +185,8 @@ test('opt-in downloads ffmpeg.wasm once, encodes MP3, and encodes FLAC offline f
     buffer: makeWavBuffer(1.0, 8000),
   });
   await expect(page.getByText('0:01.0')).toBeVisible({ timeout: 10000 });
-  await page.getByLabel('Audio Format').selectOption('mp3');
+  await page.getByLabel('Audio Format').click();
+  await page.getByRole('option', { name: /^MP3\b/i }).click();
 
   const optInBtn = page.getByRole('button', { name: 'Download ffmpeg.wasm (~7 MB) & Process' });
   await expect(optInBtn).toBeVisible();
@@ -213,7 +216,8 @@ test('opt-in downloads ffmpeg.wasm once, encodes MP3, and encodes FLAC offline f
     buffer: makeWavBuffer(1.0, 8000),
   });
   await expect(page.getByText('0:01.0')).toBeVisible({ timeout: 10000 });
-  await page.getByLabel('Audio Format').selectOption('flac');
+  await page.getByLabel('Audio Format').click();
+  await page.getByRole('option', { name: /^FLAC\b/i }).click();
   const cachedBtn = page.getByRole('button', { name: 'Process Locally' });
   await expect(cachedBtn).toBeVisible();
   await cachedBtn.click();
@@ -257,7 +261,8 @@ test('blocks tampered ffmpeg.wasm bytes via SHA-256 integrity verification', asy
     buffer: makeWavBuffer(1.0, 8000),
   });
   await expect(page.getByText('0:01.0')).toBeVisible({ timeout: 10000 });
-  await page.getByLabel('Audio Format').selectOption('mp3');
+  await page.getByLabel('Audio Format').click();
+  await page.getByRole('option', { name: /^MP3\b/i }).click();
   await page.getByRole('button', { name: 'Download ffmpeg.wasm (~7 MB) & Process' }).click();
 
   await expect(page.getByRole('alert')).toContainText(/SHA-256|verifikasi/i, { timeout: 15000 });
@@ -297,7 +302,8 @@ test('runs GIF -> Video -> GIF and target-size video compression when WebCodecs 
     mimeType: 'image/gif',
     buffer: gif,
   });
-  await page.getByLabel('Output Format').selectOption('webm');
+  await page.getByLabel('Output Format').click();
+  await page.getByRole('option', { name: /^WEBM$/i }).click();
 
   if (!supportsGifToWebm) {
     await expect(
@@ -326,9 +332,11 @@ test('runs GIF -> Video -> GIF and target-size video compression when WebCodecs 
 
   await page.goto('/en/compress/video', { waitUntil: 'networkidle' });
   await page.locator('input[type=file]').first().setInputFiles(webmPath!);
-  await page.getByLabel('Output Format').selectOption('webm');
+  await page.getByLabel('Output Format').click();
+  await page.getByRole('option', { name: /^WEBM$/i }).click();
   await page.getByLabel('Target max (MB)').fill('1');
-  await page.getByLabel('Rotate').selectOption('90');
+  await page.getByLabel('Rotate').click();
+  await page.getByRole('option', { name: '90°' }).click();
   await page.getByRole('button', { name: 'Process Locally' }).click();
   await expect(page.getByText(/Ready to Download/)).toBeVisible({ timeout: 25000 });
   await expect(page.locator('video')).toHaveCount(2);

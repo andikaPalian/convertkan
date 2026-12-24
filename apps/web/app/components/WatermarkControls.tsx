@@ -7,6 +7,7 @@ import {
   type WatermarkColor,
   type WatermarkPattern,
 } from '@convertkan/converters';
+import { CustomSelect } from './CustomSelect';
 import type { SupportedLang } from '../lib/i18n';
 
 export interface WatermarkUiState {
@@ -114,7 +115,7 @@ export function WatermarkControls({
                     : `FOR ${chip.toUpperCase()} ONLY`,
                 })
               }
-              className="rounded-full border border-ink bg-subtle px-2.5 py-1 text-[11px] font-semibold text-primary hover:bg-highlight hover:text-[#111111]"
+              className="rounded-full border border-ink bg-subtle px-2.5 py-1 text-[11px] font-semibold text-primary transition-all duration-150 ease-out hover:bg-highlight hover:text-[#111111] active:scale-[0.98]"
             >
               {chip}
             </button>
@@ -135,9 +136,10 @@ export function WatermarkControls({
       </label>
 
       <div className="space-y-2">
-        <label className="flex items-center gap-2 text-xs font-semibold text-primary">
+        <label className="flex items-center gap-2.5 text-xs font-semibold text-primary">
           <input
             type="checkbox"
+            className="size-4 rounded border-ink accent-cta"
             checked={state.includeDate}
             onChange={(e) => onChange({ ...state, includeDate: e.target.checked })}
           />
@@ -163,7 +165,7 @@ export function WatermarkControls({
             type="button"
             aria-pressed={state.pattern === 'tiled'}
             onClick={() => onChange({ ...state, pattern: 'tiled' })}
-            className={`rounded-lg border border-ink px-3 py-2 text-xs font-semibold ${
+            className={`rounded-lg border border-ink px-3 py-2 text-xs font-semibold transition-all duration-150 ease-out active:scale-[0.98] ${
               state.pattern === 'tiled'
                 ? 'bg-cta text-cta-text'
                 : 'bg-canvas text-primary hover:bg-subtle'
@@ -175,7 +177,7 @@ export function WatermarkControls({
             type="button"
             aria-pressed={state.pattern === 'diagonal'}
             onClick={() => onChange({ ...state, pattern: 'diagonal' })}
-            className={`rounded-lg border border-ink px-3 py-2 text-xs font-semibold ${
+            className={`rounded-lg border border-ink px-3 py-2 text-xs font-semibold transition-all duration-150 ease-out active:scale-[0.98] ${
               state.pattern === 'diagonal'
                 ? 'bg-cta text-cta-text'
                 : 'bg-canvas text-primary hover:bg-subtle'
@@ -198,7 +200,7 @@ export function WatermarkControls({
                 type="button"
                 aria-pressed={state.color === opt.id}
                 onClick={() => onChange({ ...state, color: opt.id })}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-semibold ${
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-semibold transition-all duration-150 ease-out active:scale-[0.98] ${
                   state.color === opt.id
                     ? 'border-ink bg-subtle text-primary ring-1 ring-ink'
                     : 'border-border-subtle bg-canvas text-secondary hover:border-ink'
@@ -232,34 +234,26 @@ export function WatermarkControls({
       </div>
 
       {mode === 'id' ? (
-        <label className="block space-y-1">
-          <span className="text-xs font-semibold text-secondary">
-            {isId ? 'Format output gambar' : 'Image output format'}
-          </span>
-          <select
-            value={state.outputFormat}
-            onChange={(e) =>
-              onChange({
-                ...state,
-                outputFormat: e.target.value as Exclude<RasterOutputFormat, 'avif'>,
-              })
-            }
-            className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
-          >
-            <option value="jpg">JPG</option>
-            <option value="png">PNG</option>
-            <option value="webp">WebP</option>
-          </select>
-        </label>
+        <CustomSelect<Exclude<RasterOutputFormat, 'avif'>>
+          label={isId ? 'Format output gambar' : 'Image output format'}
+          value={state.outputFormat}
+          onChange={(fmt) => onChange({ ...state, outputFormat: fmt })}
+          options={[
+            { value: 'jpg', label: 'JPG' },
+            { value: 'png', label: 'PNG' },
+            { value: 'webp', label: 'WebP' },
+          ]}
+        />
       ) : null}
 
-      <label className="flex items-center gap-2 text-xs font-semibold text-primary">
+      <label className="flex items-center gap-2.5 text-xs font-semibold text-primary">
         <input
           type="checkbox"
+          className="size-4 rounded border-ink accent-cta"
           checked={state.stripMetadata}
           onChange={(e) => onChange({ ...state, stripMetadata: e.target.checked })}
         />
-        {isId ? 'Hapus metadata (EXIF / info PDF)' : 'Strip metadata (EXIF / PDF info)'}
+        {isId ? 'Hapus info lokasi & kamera (EXIF / info PDF)' : 'Remove location & camera info (EXIF / PDF)'}
       </label>
 
       <div className="space-y-1">

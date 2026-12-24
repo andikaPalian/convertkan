@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Andika Palian
 
 import { useRef, useState, type DragEvent } from 'react';
-import { FolderOpen, TrayArrowUp } from '@phosphor-icons/react';
+import { FolderOpen, Plus, TrayArrowUp } from '@phosphor-icons/react';
 import { Button } from './Button';
 
 export interface DropzoneProps {
@@ -13,6 +13,8 @@ export interface DropzoneProps {
   pasteHint: string;
   formatsHint: string;
   accept?: string;
+  variant?: 'default' | 'embedded' | 'compact';
+  compactTitle?: string;
   onFilesSelected: (files: File[]) => void;
 }
 
@@ -24,6 +26,8 @@ export function Dropzone({
   pasteHint,
   formatsHint,
   accept,
+  variant = 'default',
+  compactTitle,
   onFilesSelected,
 }: DropzoneProps) {
   const [isDragging, setIsDragging] = useState(false);
@@ -49,36 +53,8 @@ export function Dropzone({
     }
   };
 
-  return (
-    <div
-      onDragOver={handleDragOver}
-      onDragLeave={handleDragLeave}
-      onDrop={handleDrop}
-      className={`flex flex-col items-center justify-center rounded-xl border-[1.5px] px-4 py-8 text-center transition-colors duration-150 ease-out sm:px-6 sm:py-10 ${
-        isDragging
-          ? 'border-solid border-ink bg-cat-image'
-          : 'border-dashed border-ink bg-surface'
-      }`}
-    >
-      <div className="mb-4 flex size-12 items-center justify-center rounded-xl border-[1.5px] border-ink bg-subtle text-primary">
-        <TrayArrowUp weight="duotone" className="size-6" aria-hidden="true" />
-      </div>
-      <p className="font-display text-lg font-bold tracking-tight text-primary sm:text-xl">
-        {isDragging ? dragTitle : title}
-      </p>
-      <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
-        <Button variant="primary" onClick={() => fileInputRef.current?.click()}>
-          <TrayArrowUp weight="duotone" className="size-4" aria-hidden="true" />
-          {selectFilesLabel}
-        </Button>
-        <Button variant="secondary" onClick={() => folderInputRef.current?.click()}>
-          <FolderOpen weight="duotone" className="size-4" aria-hidden="true" />
-          {selectFolderLabel}
-        </Button>
-      </div>
-      <p className="mt-3 text-xs text-secondary">{pasteHint}</p>
-      <p className="mt-2 font-mono text-xs text-secondary">{formatsHint}</p>
-
+  const inputs = (
+    <>
       <input
         ref={fileInputRef}
         type="file"
@@ -103,6 +79,77 @@ export function Dropzone({
           event.target.value = '';
         }}
       />
+    </>
+  );
+
+  if (variant === 'compact') {
+    return (
+      <div
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+        className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed px-3.5 py-3 transition-colors duration-150 ease-out ${
+          isDragging
+            ? 'border-solid border-ink bg-cat-image/70'
+            : 'border-ink/45 bg-subtle/40 hover:border-ink hover:bg-subtle/60'
+        }`}
+      >
+        <div className="flex min-w-0 items-center gap-2.5 text-xs font-semibold text-primary">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface text-primary">
+            <Plus weight="bold" className="size-4" aria-hidden="true" />
+          </span>
+          <span className="truncate">{isDragging ? dragTitle : compactTitle ?? title}</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="primary" size="sm" onClick={() => fileInputRef.current?.click()}>
+            <TrayArrowUp weight="duotone" className="size-3.5" aria-hidden="true" />
+            {selectFilesLabel}
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => folderInputRef.current?.click()}>
+            <FolderOpen weight="duotone" className="size-3.5" aria-hidden="true" />
+            {selectFolderLabel}
+          </Button>
+        </div>
+        {inputs}
+      </div>
+    );
+  }
+
+  const frameClass =
+    variant === 'embedded'
+      ? isDragging
+        ? 'border-solid border-ink bg-cat-image/70'
+        : 'border-dashed border-ink/45 bg-subtle/35 hover:border-ink hover:bg-subtle/50'
+      : isDragging
+        ? 'border-solid border-ink bg-cat-image'
+        : 'border-dashed border-ink bg-surface';
+
+  return (
+    <div
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+      className={`flex flex-col items-center justify-center rounded-xl border-[1.5px] px-4 py-10 text-center transition-colors duration-150 ease-out sm:px-6 sm:py-12 ${frameClass}`}
+    >
+      <div className="mb-4 flex size-12 items-center justify-center rounded-xl border-[1.5px] border-ink bg-surface text-primary">
+        <TrayArrowUp weight="duotone" className="size-6" aria-hidden="true" />
+      </div>
+      <p className="font-display text-lg font-bold tracking-tight text-primary sm:text-xl">
+        {isDragging ? dragTitle : title}
+      </p>
+      <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+        <Button variant="primary" onClick={() => fileInputRef.current?.click()}>
+          <TrayArrowUp weight="duotone" className="size-4" aria-hidden="true" />
+          {selectFilesLabel}
+        </Button>
+        <Button variant="secondary" onClick={() => folderInputRef.current?.click()}>
+          <FolderOpen weight="duotone" className="size-4" aria-hidden="true" />
+          {selectFolderLabel}
+        </Button>
+      </div>
+      <p className="mt-4 text-xs text-secondary">{pasteHint}</p>
+      <p className="mt-1.5 font-mono text-[11px] text-secondary">{formatsHint}</p>
+      {inputs}
     </div>
   );
 }

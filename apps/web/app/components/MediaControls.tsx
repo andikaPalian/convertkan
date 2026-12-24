@@ -12,6 +12,7 @@ import {
 } from '@convertkan/converters';
 import { PRESETS, type Preset } from '@convertkan/presets';
 import { AlertBanner, Badge } from '@convertkan/ui';
+import { CustomSelect } from './CustomSelect';
 import type { SupportedLang } from '../lib/i18n';
 
 export type MediaToolKind =
@@ -299,73 +300,72 @@ export function MediaSettingsPanel({
   const isId = lang === 'id';
 
   return (
-    <div className="space-y-3 text-sm">
+    <div className="space-y-4 text-sm">
       {toolKind === 'video-compress' || toolKind === 'video-convert' ? (
-        <label className="block space-y-1">
-          <span className="text-xs font-semibold text-secondary">Preset</span>
-          <select
-            value={selectedPresetId}
-            onChange={(e) => onPresetChange(e.target.value)}
-            className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
-          >
-            <option value="">{isId ? 'Manual (tanpa preset)' : 'Manual (no preset)'}</option>
-            {PRESETS.filter((p) => p.outputFormat === 'mp4').map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.label[lang]}
-              </option>
-            ))}
-          </select>
-        </label>
+        <CustomSelect
+          label="Preset"
+          value={selectedPresetId}
+          onChange={onPresetChange}
+          options={[
+            { value: '', label: isId ? 'Manual (tanpa preset)' : 'Manual (no preset)' },
+            ...PRESETS.filter((p) => p.outputFormat === 'mp4').map((p) => ({
+              value: p.id,
+              label: p.label[lang],
+            })),
+          ]}
+        />
       ) : null}
 
       {toolKind === 'video-compress' ||
       toolKind === 'video-convert' ||
       toolKind === 'gif-to-video' ? (
-        <label className="block space-y-1">
-          <span className="text-xs font-semibold text-secondary">
-            {isId ? 'Format Output' : 'Output Format'}
-          </span>
-          <select
-            value={settings.outputFormat}
-            onChange={(e) => onChange({ outputFormat: e.target.value as MediaFormat })}
-            className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
-          >
-            {videoFormats.map((fmt) => (
-              <option key={fmt} value={fmt}>
-                {fmt.toUpperCase()}
-              </option>
-            ))}
-          </select>
-        </label>
+        <CustomSelect<MediaFormat>
+          label={isId ? 'Format Output' : 'Output Format'}
+          value={settings.outputFormat}
+          onChange={(fmt) => onChange({ outputFormat: fmt })}
+          options={videoFormats.map((fmt) => ({
+            value: fmt,
+            label: fmt.toUpperCase(),
+          }))}
+        />
       ) : null}
 
       {toolKind === 'audio' ? (
-        <label className="block space-y-1">
-          <span className="text-xs font-semibold text-secondary">
-            {isId ? 'Format Audio' : 'Audio Format'}
-          </span>
-          <select
-            value={settings.outputFormat}
-            onChange={(e) => onChange({ outputFormat: e.target.value as MediaFormat })}
-            className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
-          >
-            {audioFormats.map((fmt) => (
-              <option key={fmt} value={fmt}>
-                {fmt === 'wav'
-                  ? 'WAV (PCM Lossless)'
-                  : fmt === 'flac'
-                    ? 'FLAC (Lossless · ffmpeg.wasm)'
-                    : fmt === 'm4a'
-                      ? 'M4A (AAC / Opus)'
-                      : fmt === 'ogg'
-                        ? 'OGG (Opus)'
-                        : fmt === 'aac'
-                          ? 'AAC (ADTS)'
-                          : 'MP3 (ffmpeg.wasm)'}
-              </option>
-            ))}
-          </select>
-        </label>
+        <CustomSelect<MediaFormat>
+          label={isId ? 'Format Audio' : 'Audio Format'}
+          value={settings.outputFormat}
+          onChange={(fmt) => onChange({ outputFormat: fmt })}
+          options={audioFormats.map((fmt) => ({
+            value: fmt,
+            label: fmt.toUpperCase(),
+            badge:
+              fmt === 'wav'
+                ? 'Lossless'
+                : fmt === 'flac'
+                  ? 'Lossless'
+                  : fmt === 'mp3'
+                    ? 'Universal'
+                    : undefined,
+            description:
+              fmt === 'wav'
+                ? isId
+                  ? 'Kualitas asli tanpa kompresi'
+                  : 'Uncompressed original quality'
+                : fmt === 'flac'
+                  ? isId
+                    ? 'Lossless terkompresi (komponen tambahan)'
+                    : 'Compressed lossless (extra component)'
+                  : fmt === 'm4a'
+                    ? 'AAC / Opus'
+                    : fmt === 'ogg'
+                      ? 'Opus'
+                      : fmt === 'aac'
+                        ? 'ADTS'
+                        : isId
+                          ? 'Cocok untuk semua pemutar (komponen tambahan)'
+                          : 'Plays everywhere (extra component)',
+          }))}
+        />
       ) : null}
 
       {needsFfmpeg ? (
@@ -382,9 +382,10 @@ export function MediaSettingsPanel({
 
       {toolKind === 'video-compress' || toolKind === 'video-convert' ? (
         <>
-          <label className="flex items-center gap-2 text-xs font-semibold text-primary">
+          <label className="flex items-center gap-2.5 text-xs font-semibold text-primary">
             <input
               type="checkbox"
+              className="size-4 rounded border-ink accent-cta"
               checked={settings.useTargetSize}
               onChange={(e) => onChange({ useTargetSize: e.target.checked })}
             />
@@ -392,7 +393,7 @@ export function MediaSettingsPanel({
           </label>
 
           {settings.useTargetSize ? (
-            <label className="block space-y-1">
+            <label className="block space-y-1.5">
               <span className="text-xs font-semibold text-secondary">Target max (MB)</span>
               <input
                 type="number"
@@ -401,28 +402,25 @@ export function MediaSettingsPanel({
                 step={0.5}
                 value={settings.targetMb}
                 onChange={(e) => onChange({ targetMb: Math.max(0.5, Number(e.target.value) || 20) })}
-                className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 font-mono text-sm text-primary"
+                className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas px-3.5 py-2 font-mono text-sm text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
               />
             </label>
           ) : (
-            <label className="block space-y-1">
-              <span className="text-xs font-semibold text-secondary">
-                {isId ? 'Kualitas Video' : 'Video Quality'}
-              </span>
-              <select
-                value={settings.quality}
-                onChange={(e) => onChange({ quality: e.target.value as '' | MediaQualityPreset })}
-                className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
-              >
-                <option value="">
-                  {isId ? 'Asli / Remux cepat (jika kompatibel)' : 'Original / Fast remux (when compatible)'}
-                </option>
-                <option value="high">{isId ? 'Tinggi' : 'High'}</option>
-                <option value="medium">{isId ? 'Sedang' : 'Medium'}</option>
-                <option value="low">{isId ? 'Rendah' : 'Low'}</option>
-                <option value="very-low">{isId ? 'Sangat rendah' : 'Very low'}</option>
-              </select>
-            </label>
+            <CustomSelect
+              label={isId ? 'Kualitas Video' : 'Video Quality'}
+              value={settings.quality}
+              onChange={(val) => onChange({ quality: val as '' | MediaQualityPreset })}
+              options={[
+                {
+                  value: '',
+                  label: isId ? 'Asli / Proses cepat' : 'Original / Fast remux',
+                },
+                { value: 'high', label: isId ? 'Tinggi' : 'High' },
+                { value: 'medium', label: isId ? 'Sedang' : 'Medium' },
+                { value: 'low', label: isId ? 'Rendah' : 'Low' },
+                { value: 'very-low', label: isId ? 'Sangat rendah' : 'Very low' },
+              ]}
+            />
           )}
         </>
       ) : null}
@@ -431,85 +429,67 @@ export function MediaSettingsPanel({
       toolKind === 'video-convert' ||
       toolKind === 'gif-to-video' ? (
         <div className="grid grid-cols-2 gap-3">
-          <label className="block space-y-1">
-            <span className="text-xs font-semibold text-secondary">
-              {isId ? 'Tinggi maks' : 'Max height'}
-            </span>
-            <select
-              value={settings.maxHeight}
-              onChange={(e) => onChange({ maxHeight: e.target.value })}
-              className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
-            >
-              <option value="">{isId ? 'Asli' : 'Original'}</option>
-              {toolKind === 'gif-to-video' ? null : <option value="1080">1080p</option>}
-              <option value="720">720p</option>
-              <option value="480">480p</option>
-              {toolKind === 'gif-to-video' ? null : <option value="360">360p</option>}
-            </select>
-          </label>
-          <label className="block space-y-1">
-            <span className="text-xs font-semibold text-secondary">
-              {isId ? 'Putar' : 'Rotate'}
-            </span>
-            <select
-              value={settings.rotation}
-              onChange={(e) => onChange({ rotation: Number(e.target.value) as 0 | 90 | 180 | 270 })}
-              className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
-            >
-              <option value={0}>0°</option>
-              <option value={90}>90°</option>
-              <option value={180}>180°</option>
-              <option value={270}>270°</option>
-            </select>
-          </label>
+          <CustomSelect
+            label={isId ? 'Tinggi maks' : 'Max height'}
+            value={settings.maxHeight}
+            onChange={(val) => onChange({ maxHeight: val })}
+            options={[
+              { value: '', label: isId ? 'Asli' : 'Original' },
+              ...(toolKind === 'gif-to-video' ? [] : [{ value: '1080', label: '1080p' }]),
+              { value: '720', label: '720p' },
+              { value: '480', label: '480p' },
+              ...(toolKind === 'gif-to-video' ? [] : [{ value: '360', label: '360p' }]),
+            ]}
+          />
+          <CustomSelect
+            label={isId ? 'Putar' : 'Rotate'}
+            value={String(settings.rotation)}
+            onChange={(val) => onChange({ rotation: Number(val) as 0 | 90 | 180 | 270 })}
+            options={[
+              { value: '0', label: '0°' },
+              { value: '90', label: '90°' },
+              { value: '180', label: '180°' },
+              { value: '270', label: '270°' },
+            ]}
+          />
         </div>
       ) : null}
 
       {toolKind === 'video-to-gif' ? (
         <>
           <div className="grid grid-cols-2 gap-3">
-            <label className="block space-y-1">
-              <span className="text-xs font-semibold text-secondary">FPS</span>
-              <select
-                value={settings.gifFps}
-                onChange={(e) => onChange({ gifFps: Number(e.target.value) })}
-                className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
-              >
-                <option value={5}>5 fps</option>
-                <option value={10}>10 fps</option>
-                <option value={15}>15 fps</option>
-              </select>
-            </label>
-            <label className="block space-y-1">
-              <span className="text-xs font-semibold text-secondary">
-                {isId ? 'Lebar maks' : 'Max width'}
-              </span>
-              <select
-                value={settings.gifMaxWidth}
-                onChange={(e) => onChange({ gifMaxWidth: Number(e.target.value) })}
-                className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
-              >
-                <option value={320}>320px</option>
-                <option value={480}>480px</option>
-                <option value={640}>640px</option>
-              </select>
-            </label>
+            <CustomSelect
+              label="FPS"
+              value={String(settings.gifFps)}
+              onChange={(val) => onChange({ gifFps: Number(val) })}
+              options={[
+                { value: '5', label: '5 fps' },
+                { value: '10', label: '10 fps' },
+                { value: '15', label: '15 fps' },
+              ]}
+            />
+            <CustomSelect
+              label={isId ? 'Lebar maks' : 'Max width'}
+              value={String(settings.gifMaxWidth)}
+              onChange={(val) => onChange({ gifMaxWidth: Number(val) })}
+              options={[
+                { value: '320', label: '320px' },
+                { value: '480', label: '480px' },
+                { value: '640', label: '640px' },
+              ]}
+            />
           </div>
-          <label className="block space-y-1">
-            <span className="text-xs font-semibold text-secondary">
-              {isId ? 'Putar' : 'Rotate'}
-            </span>
-            <select
-              value={settings.rotation}
-              onChange={(e) => onChange({ rotation: Number(e.target.value) as 0 | 90 | 180 | 270 })}
-              className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
-            >
-              <option value={0}>0°</option>
-              <option value={90}>90°</option>
-              <option value={180}>180°</option>
-              <option value={270}>270°</option>
-            </select>
-          </label>
+          <CustomSelect
+            label={isId ? 'Putar' : 'Rotate'}
+            value={String(settings.rotation)}
+            onChange={(val) => onChange({ rotation: Number(val) as 0 | 90 | 180 | 270 })}
+            options={[
+              { value: '0', label: '0°' },
+              { value: '90', label: '90°' },
+              { value: '180', label: '180°' },
+              { value: '270', label: '270°' },
+            ]}
+          />
           <p className="text-xs text-secondary">
             {isId
               ? 'Disarankan untuk klip pendek agar ukuran GIF tetap ringan dan hemat RAM.'
@@ -519,27 +499,23 @@ export function MediaSettingsPanel({
       ) : null}
 
       {toolKind === 'audio' && settings.outputFormat !== 'wav' && settings.outputFormat !== 'flac' ? (
-        <label className="block space-y-1">
-          <span className="text-xs font-semibold text-secondary">
-            {isId ? 'Bitrate Audio' : 'Audio Bitrate'}
-          </span>
-          <select
-            value={settings.audioBitrate}
-            onChange={(e) => onChange({ audioBitrate: e.target.value })}
-            className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
-          >
-            <option value="">{isId ? 'Otomatis' : 'Auto'}</option>
-            <option value="192000">192 kbps</option>
-            <option value="128000">128 kbps</option>
-            <option value="96000">96 kbps</option>
-            <option value="64000">64 kbps</option>
-          </select>
-        </label>
+        <CustomSelect
+          label={isId ? 'Bitrate Audio' : 'Audio Bitrate'}
+          value={settings.audioBitrate}
+          onChange={(val) => onChange({ audioBitrate: val })}
+          options={[
+            { value: '', label: isId ? 'Otomatis' : 'Auto' },
+            { value: '192000', label: '192 kbps' },
+            { value: '128000', label: '128 kbps' },
+            { value: '96000', label: '96 kbps' },
+            { value: '64000', label: '64 kbps' },
+          ]}
+        />
       ) : null}
 
       {toolKind !== 'gif-to-video' ? (
         <div className="grid grid-cols-2 gap-3">
-          <label className="block space-y-1">
+          <label className="block space-y-1.5">
             <span className="text-xs font-semibold text-secondary">
               {isId ? 'Mulai (detik)' : 'Trim start (s)'}
             </span>
@@ -550,10 +526,10 @@ export function MediaSettingsPanel({
               placeholder="0"
               value={settings.start}
               onChange={(e) => onChange({ start: e.target.value })}
-              className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 font-mono text-sm text-primary"
+              className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas px-3.5 py-2 font-mono text-sm text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
             />
           </label>
-          <label className="block space-y-1">
+          <label className="block space-y-1.5">
             <span className="text-xs font-semibold text-secondary">
               {isId ? 'Selesai (detik)' : 'Trim end (s)'}
             </span>
@@ -564,16 +540,17 @@ export function MediaSettingsPanel({
               placeholder={isId ? 'Akhir' : 'End'}
               value={settings.end}
               onChange={(e) => onChange({ end: e.target.value })}
-              className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 font-mono text-sm text-primary"
+              className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas px-3.5 py-2 font-mono text-sm text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
             />
           </label>
         </div>
       ) : null}
 
       {toolKind === 'video-compress' || toolKind === 'video-convert' ? (
-        <label className="flex items-center gap-2 text-xs font-semibold text-primary">
+        <label className="flex items-center gap-2.5 text-xs font-semibold text-primary">
           <input
             type="checkbox"
+            className="size-4 rounded border-ink accent-cta"
             checked={settings.mute}
             onChange={(e) => onChange({ mute: e.target.checked })}
           />

@@ -4,12 +4,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import { AnimatePresence, LazyMotion, MotionConfig, domMax } from 'motion/react';
+import * as m from 'motion/react-m';
 import {
   ArrowClockwise,
   ArrowDown,
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  CaretDown,
+  Check,
+  CheckCircle,
+  CircleNotch,
   Copy,
   DownloadSimple,
   Eye,
@@ -63,6 +69,9 @@ import {
 } from '@convertkan/converters';
 import { SpreadsheetControls } from '../components/SpreadsheetControls';
 import { OcrControls } from '../components/OcrControls';
+import { CustomSelect } from '../components/CustomSelect';
+import { TOOL_CATEGORY_TINT, ToolIcon } from '../components/ToolIcon';
+import { HOME_TOOLS, type HomeToolCategory } from '../lib/tool-catalog';
 import { APP_ENV } from '../lib/env';
 import { recordHistory } from '../lib/history';
 import {
@@ -91,6 +100,7 @@ import {
 import { isSupportedLang, type SupportedLang } from '../lib/i18n';
 
 const registry = createDefaultRegistry();
+const EASE_OUT: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 type ToolKind =
   | 'image'
@@ -276,6 +286,9 @@ export default function ToolPage() {
   );
   const [aspectRatio, setAspectRatio] = useState<string>(
     activePresetFromRoute?.aspectRatio ?? '',
+  );
+  const [imageAdvancedOpen, setImageAdvancedOpen] = useState<boolean>(
+    Boolean(activePresetFromRoute?.width || activePresetFromRoute?.aspectRatio),
   );
 
   // PDF options
@@ -1203,15 +1216,51 @@ export default function ToolPage() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
+  const normalizedPath = location.pathname.replace(/^\/(en|id)(?=\/|$)/, '') || '/';
+  const catalogTool = useMemo(
+    () => HOME_TOOLS.find((item) => item.path === normalizedPath),
+    [normalizedPath],
+  );
+  const relatedTools = useMemo(() => {
+    const cat: HomeToolCategory = catalogTool?.category ?? (isMediaTool ? 'media' : toolKind.startsWith('pdf') ? 'pdf' : 'image');
+    return HOME_TOOLS.filter((item) => item.category === cat && item.path !== normalizedPath).slice(0, 4);
+  }, [catalogTool?.category, isMediaTool, normalizedPath, toolKind]);
+
+  const categoryLabels: Record<HomeToolCategory, { en: string; id: string }> = {
+    pdf: { en: 'PDF', id: 'PDF' },
+    image: { en: 'Images', id: 'Gambar' },
+    media: { en: 'Video & Audio', id: 'Video & Audio' },
+    archive: { en: 'Docs & Archive', id: 'Dokumen & Arsip' },
+    preset: { en: 'Presets', id: 'Preset' },
+  };
+  const resolvedCategory: HomeToolCategory =
+    catalogTool?.category ?? (isMediaTool ? 'media' : toolKind.startsWith('pdf') ? 'pdf' : 'image');
+
   const titleLabel = activePresetFromRoute
     ? activePresetFromRoute.label[lang]
-    : toolKind === 'video-compress'
-      ? lang === 'id'
-        ? 'Kompres Video (Target MB)'
-        : 'Compress Video (Target MB)'
-      : ROUTE_TITLES[slug]?.[lang] ?? slug.replaceAll('-', ' ');
+    : catalogTool?.label[lang] ??
+      (toolKind === 'video-compress'
+        ? lang === 'id'
+          ? 'Kompres Video (Target MB)'
+          : 'Compress Video (Target MB)'
+        : ROUTE_TITLES[slug]?.[lang] ?? slug.replaceAll('-', ' '));
+
+  const toolDescription = activePresetFromRoute
+    ? activePresetFromRoute.description[lang]
+    : catalogTool?.description[lang] ??
+      (lang === 'id'
+        ? 'Diproses langsung di perangkat Anda tanpa mengunggah file.'
+        : 'Processed directly on your device with zero uploads.');
 
   const isTextTool = toolKind === 'json-csv' || toolKind === 'srt-vtt' || toolKind === 'structured-data';
+  const hasOutputReady =
+    outputs.length > 0 ||
+    Boolean(textOutput) ||
+    Boolean(extractedText) ||
+    Boolean(docxPreviewText) ||
+    Boolean(ocrPreviewText);
+  const hasInputReady = isTextTool ? textInput.trim().length > 0 : files.length > 0;
+  const activeStep: 1 | 2 | 3 = hasOutputReady ? 3 : hasInputReady ? 2 : 1;
   const hasMediaRamWarning = isMediaTool && files.some((item) => item.memory.level !== 'safe');
   const activeMediaMeta =
     files[0] && mediaMetadata?.file === files[0].file ? mediaMetadata.data : undefined;
@@ -1296,29 +1345,55 @@ export default function ToolPage() {
                 : 'JPG · PNG · WebP · AVIF · HEIC · SVG · GIF · BMP';
 
   return (
-    <div className="mx-auto max-w-[1040px] px-4 py-8 sm:px-6">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <Link
-            to={`/${lang}`}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-ink bg-surface px-3 py-1 text-xs font-semibold text-primary hover:bg-subtle"
-          >
-            <ArrowLeft weight="bold" className="size-3.5" aria-hidden="true" />
-            {t('workspace.back')}
-          </Link>
-          <h1 className="font-display text-2xl font-bold capitalize text-primary">{titleLabel}</h1>
+    <MotionConfig reducedMotion="user">
+      <LazyMotion features={domMax} strict>
+        <div className="mx-auto max-w-[1120px] px-4 py-7 sm:px-6 sm:py-10">
+      <nav
+        aria-label="Breadcrumb"
+        className="mb-4 flex flex-wrap items-center gap-1.5 text-xs text-secondary"
+      >
+        <Link
+          to={`/${lang}`}
+          className="inline-flex items-center gap-1 font-semibold text-secondary transition-colors hover:text-primary"
+        >
+          <ArrowLeft weight="bold" className="size-3.5" aria-hidden="true" />
+          {t('workspace.back')}
+        </Link>
+        <span aria-hidden="true">/</span>
+        <span>{categoryLabels[resolvedCategory][lang]}</span>
+        <span aria-hidden="true">/</span>
+        <span className="truncate font-semibold text-primary">{titleLabel}</span>
+      </nav>
+
+      <header className="mb-7 flex flex-col gap-4 border-b border-border-subtle pb-6 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex min-w-0 items-start gap-3.5">
+          {catalogTool ? (
+            <span
+              className={`flex size-11 shrink-0 items-center justify-center rounded-xl border-[1.5px] border-ink text-primary ${TOOL_CATEGORY_TINT[catalogTool.category]}`}
+            >
+              <ToolIcon icon={catalogTool.icon} className="size-5" />
+            </span>
+          ) : null}
+          <div className="min-w-0">
+            <h1 className="font-display text-2xl font-extrabold tracking-tight text-primary sm:text-[32px]">
+              {titleLabel}
+            </h1>
+            <p className="mt-1 max-w-2xl text-sm leading-relaxed text-secondary">
+              {toolDescription}
+            </p>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           <Badge tone="privacy">{t('badges.local')}</Badge>
           <Badge tone="neutral">{t('badges.offlineReady')}</Badge>
         </div>
-      </div>
+      </header>
 
       {slug.includes('heic') ? (
         <AlertBanner tone="info" className="mb-5">
           {lang === 'id'
-            ? 'Dekode HEIC/HEIF berjalan 100% lokal di semua browser modern memakai libheif-js WASM (dimuat hanya saat dibutuhkan).'
-            : 'HEIC/HEIF decoding runs 100% locally in all modern browsers via lazy-loaded libheif-js WASM.'}
+            ? 'Foto HEIC/HEIF dari iPhone dikonversi langsung di perangkat Anda tanpa diunggah ke server.'
+            : 'iPhone HEIC/HEIF photos are converted directly on your device with zero uploads.'}
         </AlertBanner>
       ) : null}
 
@@ -1334,34 +1409,54 @@ export default function ToolPage() {
         </AlertBanner>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="grid items-start gap-6 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-7">
           {isTextTool ? (
-            <div className="space-y-3 rounded-2xl border-[1.5px] border-ink bg-surface p-5">
+            <div className="rounded-2xl border-[1.5px] border-ink bg-surface shadow-frame">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-t-[14px] border-b border-border-subtle bg-subtle/70 px-4 py-2.5 text-xs">
+                <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] font-medium">
+                  <span className={activeStep >= 1 ? 'text-primary' : 'text-secondary'}>
+                    {lang === 'id' ? '1. Masukkan teks' : '1. Enter text'}
+                  </span>
+                  <span className="text-secondary" aria-hidden="true">→</span>
+                  <span className={activeStep >= 2 ? 'text-primary' : 'text-secondary'}>
+                    {lang === 'id' ? '2. Konversi' : '2. Convert'}
+                  </span>
+                  <span className="text-secondary" aria-hidden="true">→</span>
+                  <span className={activeStep === 3 ? 'font-bold text-status-privacy' : 'text-secondary'}>
+                    {lang === 'id' ? '3. Salin / Unduh' : '3. Copy / Download'}
+                  </span>
+                </div>
+              </div>
+              <div className="space-y-3 p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 {toolKind === 'structured-data' ? (
                   <div className="flex flex-wrap items-center gap-2">
-                    <select
-                      aria-label={lang === 'id' ? 'Format sumber' : 'Source format'}
+                    <CustomSelect<StructuredDataFormat>
+                      compact
+                      ariaLabel={lang === 'id' ? 'Format sumber' : 'Source format'}
                       value={structuredFrom}
-                      onChange={(e) => setStructuredFrom(e.target.value as StructuredDataFormat)}
-                      className="rounded-lg border border-ink bg-canvas px-2.5 py-1.5 font-mono text-xs font-semibold text-primary"
-                    >
-                      <option value="json">JSON</option>
-                      <option value="yaml">YAML</option>
-                      <option value="xml">XML</option>
-                    </select>
+                      onChange={setStructuredFrom}
+                      className="w-28"
+                      options={[
+                        { value: 'json', label: 'JSON' },
+                        { value: 'yaml', label: 'YAML' },
+                        { value: 'xml', label: 'XML' },
+                      ]}
+                    />
                     <ArrowRight weight="bold" className="size-3.5 text-secondary" aria-hidden="true" />
-                    <select
-                      aria-label={lang === 'id' ? 'Format target' : 'Target format'}
+                    <CustomSelect<StructuredDataFormat>
+                      compact
+                      ariaLabel={lang === 'id' ? 'Format target' : 'Target format'}
                       value={structuredTo}
-                      onChange={(e) => setStructuredTo(e.target.value as StructuredDataFormat)}
-                      className="rounded-lg border border-ink bg-canvas px-2.5 py-1.5 font-mono text-xs font-semibold text-primary"
-                    >
-                      <option value="json">JSON</option>
-                      <option value="yaml">YAML</option>
-                      <option value="xml">XML</option>
-                    </select>
+                      onChange={setStructuredTo}
+                      className="w-28"
+                      options={[
+                        { value: 'json', label: 'JSON' },
+                        { value: 'yaml', label: 'YAML' },
+                        { value: 'xml', label: 'XML' },
+                      ]}
+                    />
                   </div>
                 ) : (
                   <span className="text-sm font-bold text-primary">
@@ -1424,8 +1519,16 @@ export default function ToolPage() {
                 }
                 className="w-full rounded-lg border border-ink bg-canvas p-3 font-mono text-xs text-primary focus-visible:outline-2 focus-visible:outline-focus"
               />
-              {textOutput ? (
-                <div className="space-y-2">
+              <AnimatePresence initial={false}>
+                {textOutput ? (
+                  <m.div
+                    key="text-output"
+                    initial={{ opacity: 0, y: 10, scale: 0.99 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.26, ease: EASE_OUT }}
+                    className="space-y-2"
+                  >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-secondary">Output</span>
                     <div className="flex items-center gap-2">
@@ -1472,86 +1575,136 @@ export default function ToolPage() {
                   <pre className="max-h-64 overflow-auto rounded-lg border border-border-subtle bg-subtle p-3 font-mono text-xs text-primary">
                     {textOutput}
                   </pre>
-                </div>
-              ) : null}
+                  </m.div>
+                ) : null}
+              </AnimatePresence>
+              </div>
             </div>
           ) : (
-            <div className="rounded-2xl border-[1.5px] border-ink bg-surface p-5">
-              <Dropzone
-                title={t('dropzone.title')}
-                dragTitle={t('dropzone.dragTitle')}
-                selectFilesLabel={t('dropzone.selectFiles')}
-                selectFolderLabel={t('dropzone.selectFolder')}
-                pasteHint={t('dropzone.pasteHint')}
-                accept={dropzoneAccept}
-                formatsHint={dropzoneHint}
-                onFilesSelected={(selected) => {
-                  void handleFilesSelected(selected);
-                }}
-              />
-
-              {files.length > 0 ? (
-                <div className="mt-5 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-primary">
-                      {t('dropzone.queuedTitle')} ({files.length})
+            <m.div
+              layout="position"
+              transition={{ type: 'spring', stiffness: 380, damping: 34 }}
+              className="rounded-2xl border-[1.5px] border-ink bg-surface shadow-frame"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-t-[14px] border-b border-border-subtle bg-subtle/70 px-4 py-2.5">
+                <ol
+                  className="flex flex-wrap items-center gap-2 font-mono text-[11px] font-medium"
+                  aria-label={lang === 'id' ? 'Langkah kerja' : 'Workflow steps'}
+                >
+                  <li className={`inline-flex items-center gap-1 ${activeStep > 1 ? 'text-status-privacy' : 'font-semibold text-primary'}`}>
+                    {activeStep > 1 ? <Check weight="bold" className="size-3" aria-hidden="true" /> : null}
+                    <span>{lang === 'id' ? '1. Pilih file' : '1. Add files'}</span>
+                  </li>
+                  <li aria-hidden="true" className="text-secondary">→</li>
+                  <li className={`inline-flex items-center gap-1 ${activeStep === 3 ? 'text-status-privacy' : activeStep === 2 ? 'font-semibold text-primary' : 'text-secondary'}`}>
+                    {activeStep === 3 ? <Check weight="bold" className="size-3" aria-hidden="true" /> : null}
+                    <span>
+                      {files.length > 0
+                        ? lang === 'id'
+                          ? `2. Atur & proses (${files.length})`
+                          : `2. Adjust & run (${files.length})`
+                        : lang === 'id'
+                          ? '2. Atur & proses'
+                          : '2. Adjust & run'}
                     </span>
-                    <Button variant="ghost" size="sm" onClick={clearFiles}>
-                      {t('dropzone.clearQueue')}
-                    </Button>
-                  </div>
-                  <ul className="space-y-2">
-                    {files.map((item, idx) => (
-                      <li
-                        key={item.id}
-                        className="flex items-center justify-between gap-2 rounded-lg border border-border-subtle bg-subtle px-3 py-2 text-xs"
-                      >
-                        <div className="flex min-w-0 items-center gap-2">
-                          <Badge tone="neutral">{item.detected.id.toUpperCase()}</Badge>
-                          <span className="truncate font-medium text-primary">{item.file.name}</span>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-1.5">
-                          <span className="font-mono text-secondary">
-                            {formatBytes(item.file.size)}
-                          </span>
-                          {(toolKind === 'pdf-merge' || toolKind === 'image-to-pdf') &&
-                          files.length > 1 ? (
-                            <>
-                              <button
-                                type="button"
-                                aria-label="Move up"
-                                onClick={() => moveFile(idx, -1)}
-                                disabled={idx === 0}
-                                className="rounded p-1 hover:bg-surface disabled:opacity-30"
-                              >
-                                <ArrowUp weight="bold" className="size-3.5" aria-hidden="true" />
-                              </button>
-                              <button
-                                type="button"
-                                aria-label="Move down"
-                                onClick={() => moveFile(idx, 1)}
-                                disabled={idx === files.length - 1}
-                                className="rounded p-1 hover:bg-surface disabled:opacity-30"
-                              >
-                                <ArrowDown weight="bold" className="size-3.5" aria-hidden="true" />
-                              </button>
-                            </>
-                          ) : null}
-                          <button
-                            type="button"
-                            aria-label={`Remove ${item.file.name}`}
-                            onClick={() => removeFile(item.id)}
-                            className="rounded p-1 text-secondary hover:bg-surface hover:text-status-error"
+                  </li>
+                  <li aria-hidden="true" className="text-secondary">→</li>
+                  <li className={activeStep === 3 ? 'font-semibold text-status-privacy' : 'text-secondary'}>
+                    {lang === 'id' ? '3. Unduh' : '3. Download'}
+                  </li>
+                </ol>
+              </div>
+
+              <div className="p-4 sm:p-5">
+                <Dropzone
+                  variant={files.length > 0 ? 'compact' : 'embedded'}
+                  compactTitle={
+                    lang === 'id'
+                      ? 'Tambah file lagi atau jatuhkan di sini'
+                      : 'Add more files or drop here'
+                  }
+                  title={t('dropzone.title')}
+                  dragTitle={t('dropzone.dragTitle')}
+                  selectFilesLabel={t('dropzone.selectFiles')}
+                  selectFolderLabel={t('dropzone.selectFolder')}
+                  pasteHint={t('dropzone.pasteHint')}
+                  accept={dropzoneAccept}
+                  formatsHint={dropzoneHint}
+                  onFilesSelected={(selected) => {
+                    void handleFilesSelected(selected);
+                  }}
+                />
+
+                {files.length > 0 ? (
+                  <div className="mt-4">
+                    <div className="mb-2 flex items-center justify-between">
+                      <span className="text-xs font-bold text-primary">
+                        {t('dropzone.queuedTitle')} ({files.length})
+                      </span>
+                      <Button variant="ghost" size="sm" onClick={clearFiles}>
+                        {t('dropzone.clearQueue')}
+                      </Button>
+                    </div>
+                    <ul className="divide-y divide-border-subtle border-y border-border-subtle">
+                      <AnimatePresence initial={false}>
+                        {files.map((item, idx) => (
+                          <m.li
+                            key={item.id}
+                            layout="position"
+                            initial={{ opacity: 0, y: 6 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.98 }}
+                            transition={{ duration: 0.18, ease: EASE_OUT }}
+                            className="flex items-center justify-between gap-2 py-2.5 text-xs"
                           >
-                            <Trash weight="duotone" className="size-3.5" aria-hidden="true" />
-                          </button>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-            </div>
+                            <div className="flex min-w-0 items-center gap-2">
+                              <Badge tone="neutral">{item.detected.id.toUpperCase()}</Badge>
+                              <span className="truncate font-medium text-primary">{item.file.name}</span>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              <span className="font-mono text-secondary">
+                                {formatBytes(item.file.size)}
+                              </span>
+                              {(toolKind === 'pdf-merge' || toolKind === 'image-to-pdf') &&
+                              files.length > 1 ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    aria-label="Move up"
+                                    onClick={() => moveFile(idx, -1)}
+                                    disabled={idx === 0}
+                                    className="rounded p-1 transition-colors hover:bg-subtle disabled:opacity-30"
+                                  >
+                                    <ArrowUp weight="bold" className="size-3.5" aria-hidden="true" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    aria-label="Move down"
+                                    onClick={() => moveFile(idx, 1)}
+                                    disabled={idx === files.length - 1}
+                                    className="rounded p-1 transition-colors hover:bg-subtle disabled:opacity-30"
+                                  >
+                                    <ArrowDown weight="bold" className="size-3.5" aria-hidden="true" />
+                                  </button>
+                                </>
+                              ) : null}
+                              <button
+                                type="button"
+                                aria-label={`Remove ${item.file.name}`}
+                                onClick={() => removeFile(item.id)}
+                                className="rounded p-1 text-secondary transition-colors hover:bg-subtle hover:text-status-error"
+                              >
+                                <Trash weight="duotone" className="size-3.5" aria-hidden="true" />
+                              </button>
+                            </div>
+                          </m.li>
+                        ))}
+                      </AnimatePresence>
+                    </ul>
+                  </div>
+                ) : null}
+              </div>
+            </m.div>
           )}
 
           {hasMediaRamWarning ? (
@@ -1659,8 +1812,16 @@ export default function ToolPage() {
             </div>
           ) : null}
 
-          {toolKind === 'ocr' && ocrPreviewText ? (
-            <div className="space-y-3 rounded-2xl border-[1.5px] border-ink bg-surface p-5">
+          <AnimatePresence initial={false}>
+            {toolKind === 'ocr' && ocrPreviewText ? (
+              <m.div
+                key="ocr-preview"
+                initial={{ opacity: 0, y: 12, scale: 0.99 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.28, ease: EASE_OUT }}
+                className="space-y-3 rounded-2xl border-[1.5px] border-ink bg-surface p-5"
+              >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-bold text-primary">
@@ -1691,11 +1852,20 @@ export default function ToolPage() {
               <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-lg border border-border-subtle bg-subtle p-3 font-mono text-xs text-primary">
                 {ocrPreviewText}
               </pre>
-            </div>
-          ) : null}
+              </m.div>
+            ) : null}
+          </AnimatePresence>
 
-          {toolKind === 'docx' && docxPreviewText ? (
-            <div className="space-y-3 rounded-2xl border-[1.5px] border-ink bg-surface p-5">
+          <AnimatePresence initial={false}>
+            {toolKind === 'docx' && docxPreviewText ? (
+              <m.div
+                key="docx-preview"
+                initial={{ opacity: 0, y: 12, scale: 0.99 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.28, ease: EASE_OUT }}
+                className="space-y-3 rounded-2xl border-[1.5px] border-ink bg-surface p-5"
+              >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-bold text-primary">
@@ -1759,11 +1929,20 @@ export default function ToolPage() {
                   {docxPreviewText}
                 </pre>
               )}
-            </div>
-          ) : null}
+              </m.div>
+            ) : null}
+          </AnimatePresence>
 
-          {toolKind === 'pdf-to-txt' && extractedText ? (
-            <div className="space-y-2 rounded-2xl border-[1.5px] border-ink bg-surface p-5">
+          <AnimatePresence initial={false}>
+            {toolKind === 'pdf-to-txt' && extractedText ? (
+              <m.div
+                key="pdf-txt-preview"
+                initial={{ opacity: 0, y: 12, scale: 0.99 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.28, ease: EASE_OUT }}
+                className="space-y-2 rounded-2xl border-[1.5px] border-ink bg-surface p-5"
+              >
               <div className="flex items-center justify-between">
                 <h2 className="font-display text-base font-bold text-primary">
                   {lang === 'id' ? 'Teks Hasil Ekstraksi' : 'Extracted Text'}
@@ -1784,33 +1963,82 @@ export default function ToolPage() {
               <pre className="max-h-72 overflow-auto rounded-lg border border-border-subtle bg-subtle p-3 font-mono text-xs whitespace-pre-wrap text-primary">
                 {extractedText}
               </pre>
-            </div>
-          ) : null}
+              </m.div>
+            ) : null}
+          </AnimatePresence>
 
-          {outputs.length > 0 ? (
-            <div className="space-y-4 rounded-2xl border-[1.5px] border-ink bg-surface p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-display text-lg font-bold text-primary">
-                  {lang === 'id' ? 'Hasil Siap Unduh' : 'Ready to Download'} ({outputs.length})
-                </h2>
-                {outputs.length > 1 ? (
-                  <Button variant="primary" size="sm" onClick={() => void handleDownloadAllZip().catch((error) => setError(String(error)))}>
-                    <FileZip weight="duotone" className="size-4" aria-hidden="true" />
-                    {lang === 'id' ? 'Unduh Semua (.ZIP)' : 'Download All (.ZIP)'}
-                  </Button>
-                ) : null}
-              </div>
+          <AnimatePresence mode="wait" initial={false}>
+            {busy && !isTextTool ? (
+              <m.div
+                key="processing-state"
+                initial={{ opacity: 0, y: 10, scale: 0.99 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -6, scale: 0.99 }}
+                transition={{ duration: 0.22, ease: EASE_OUT }}
+                className="space-y-4 rounded-2xl border-[1.5px] border-ink bg-surface p-5"
+              >
+                <div className="flex items-center gap-3">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-ink bg-subtle text-primary">
+                    <CircleNotch weight="bold" className="size-5 animate-spin" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="font-display text-base font-bold text-primary">
+                      {lang === 'id' ? 'Sedang memproses di perangkat Anda…' : 'Processing on your device…'}
+                    </p>
+                    <p className="text-xs text-secondary">{progressLabel}</p>
+                  </div>
+                </div>
+                <ProgressBar value={progress} label={progressLabel} />
+                <div className="space-y-2 pt-1" aria-hidden="true">
+                  <div className="h-12 animate-pulse rounded-xl border border-border-subtle bg-subtle/70" />
+                  <div className="h-12 w-4/5 animate-pulse rounded-xl border border-border-subtle bg-subtle/50" />
+                </div>
+              </m.div>
+            ) : outputs.length > 0 ? (
+              <m.div
+                key="outputs-ready"
+                initial={{ opacity: 0, y: 14, scale: 0.985 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -6, scale: 0.99 }}
+                transition={{ duration: 0.32, ease: EASE_OUT }}
+                className="space-y-4 rounded-2xl border-[1.5px] border-ink bg-surface p-5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="inline-flex items-center gap-2 font-display text-lg font-bold text-primary">
+                    <m.span
+                      initial={{ scale: 0.6, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      transition={{ type: 'spring', stiffness: 460, damping: 24, delay: 0.05 }}
+                      className="inline-flex text-status-privacy"
+                      aria-hidden="true"
+                    >
+                      <CheckCircle weight="duotone" className="size-5" />
+                    </m.span>
+                    <span>
+                      {lang === 'id' ? 'Hasil Siap Unduh' : 'Ready to Download'} ({outputs.length})
+                    </span>
+                  </h2>
+                  {outputs.length > 1 ? (
+                    <Button variant="primary" size="sm" onClick={() => void handleDownloadAllZip().catch((error) => setError(String(error)))}>
+                      <FileZip weight="duotone" className="size-4" aria-hidden="true" />
+                      {lang === 'id' ? 'Unduh Semua (.ZIP)' : 'Download All (.ZIP)'}
+                    </Button>
+                  ) : null}
+                </div>
 
-              {outputs.map((item) => {
-                const savings =
-                  item.originalBytes && item.originalBytes > 0
-                    ? Math.round((1 - item.blob.size / item.originalBytes) * 100)
-                    : null;
-                return (
-                  <div
-                    key={item.url}
-                    className="space-y-3 rounded-xl border border-border-subtle bg-subtle p-4"
-                  >
+                {outputs.map((item, idx) => {
+                  const savings =
+                    item.originalBytes && item.originalBytes > 0
+                      ? Math.round((1 - item.blob.size / item.originalBytes) * 100)
+                      : null;
+                  return (
+                    <m.div
+                      key={item.url}
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.26, delay: Math.min(idx * 0.045, 0.24), ease: EASE_OUT }}
+                      className="space-y-3 rounded-xl border border-border-subtle bg-subtle p-4"
+                    >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="min-w-0">
                         <p className="truncate font-mono text-xs font-semibold text-primary">
@@ -1882,171 +2110,332 @@ export default function ToolPage() {
                         className="max-h-72 rounded-lg border border-ink object-contain"
                       />
                     ) : null}
-                  </div>
-                );
-              })}
-            </div>
-          ) : null}
+                    </m.div>
+                  );
+                })}
+              </m.div>
+            ) : null}
+          </AnimatePresence>
         </div>
 
-        <aside className="space-y-4 lg:col-span-5">
-          <div className="space-y-4 rounded-2xl border-[1.5px] border-ink bg-surface p-5">
-            <h2 className="font-display text-lg font-bold text-primary">
+        <aside className="space-y-4 lg:sticky lg:top-24 lg:col-span-5">
+          <m.div
+            layout="position"
+            transition={{ type: 'spring', stiffness: 400, damping: 36 }}
+            className="space-y-4 rounded-2xl border-[1.5px] border-ink bg-surface p-5"
+          >
+            <h2 className="border-b border-border-subtle pb-3 font-display text-lg font-bold text-primary">
               {lang === 'id' ? 'Pengaturan' : 'Settings'}
             </h2>
 
             {toolKind === 'image' ? (
-              <div className="space-y-3 text-sm">
-                <label className="block space-y-1">
-                  <span className="text-xs font-semibold text-secondary">Preset</span>
-                  <select
-                    value={selectedPresetId}
-                    onChange={(e) => handleApplyPreset(e.target.value)}
-                    className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
-                  >
-                    <option value="">{lang === 'id' ? 'Manual (tanpa preset)' : 'Manual (no preset)'}</option>
-                    {PRESETS.filter((p) => ['jpg', 'png', 'webp'].includes(p.outputFormat)).map(
-                      (p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.label[lang]}
-                        </option>
-                      ),
-                    )}
-                  </select>
-                </label>
-
-                <label className="block space-y-1">
-                  <span className="text-xs font-semibold text-secondary">
-                    {lang === 'id' ? 'Format Output' : 'Output Format'}
+              <div className="space-y-4 text-sm">
+                <div className="space-y-1.5">
+                  <span className="block text-xs font-semibold text-secondary">
+                    {lang === 'id' ? 'Format Hasil' : 'Output Format'}
                   </span>
-                  <select
-                    value={imgFormat}
-                    onChange={(e) => setImgFormat(e.target.value as RasterOutputFormat)}
-                    className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
+                  <div
+                    role="group"
+                    aria-label={lang === 'id' ? 'Format Hasil' : 'Output Format'}
+                    className="grid grid-cols-4 gap-1.5 rounded-xl border-[1.5px] border-ink bg-subtle/60 p-1"
                   >
-                    <option value="jpg">JPG (EXIF stripped)</option>
-                    <option value="webp">WebP (EXIF stripped)</option>
-                    <option value="avif">AVIF (Smallest modern format)</option>
-                    <option value="png">PNG (Lossless)</option>
-                  </select>
-                </label>
-
-                <label className="block space-y-1">
-                  <span className="text-xs font-semibold text-secondary">
-                    {lang === 'id' ? 'Mesin Kompresi' : 'Compression Engine'}
-                  </span>
-                  <select
-                    value={imgCodec}
-                    onChange={(e) => setImgCodec(e.target.value as ImageCodecMode)}
-                    className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
-                  >
-                    <option value="pro">
-                      {lang === 'id'
-                        ? 'Pro — MozJPEG / OxiPNG / AVIF (WASM)'
-                        : 'Pro — MozJPEG / OxiPNG / AVIF (WASM)'}
-                    </option>
-                    <option value="fast">
-                      {lang === 'id'
-                        ? 'Cepat — Canvas Bawaan Browser'
-                        : 'Fast — Native Browser Canvas'}
-                    </option>
-                  </select>
-                </label>
-
-                <label className="flex items-center gap-2 text-xs font-semibold text-primary">
-                  <input
-                    type="checkbox"
-                    checked={useTargetSize}
-                    onChange={(e) => setUseTargetSize(e.target.checked)}
-                  />
-                  {lang === 'id' ? 'Kompres ke target ukuran (KB)' : 'Compress to target size (KB)'}
-                </label>
-
-                {useTargetSize ? (
-                  <label className="block space-y-1">
-                    <span className="text-xs font-semibold text-secondary">Target max (KB)</span>
-                    <input
-                      type="number"
-                      min={10}
-                      max={25000}
-                      value={targetKb}
-                      onChange={(e) => setTargetKb(Number(e.target.value) || 200)}
-                      className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 font-mono text-sm text-primary"
-                    />
-                  </label>
-                ) : (
-                  <label className="block space-y-1">
-                    <span className="text-xs font-semibold text-secondary">
-                      Quality ({manualQuality}%)
-                    </span>
-                    <input
-                      type="range"
-                      min={10}
-                      max={100}
-                      value={manualQuality}
-                      onChange={(e) => setManualQuality(Number(e.target.value))}
-                      className="w-full"
-                    />
-                  </label>
-                )}
-
-                <div className="grid grid-cols-2 gap-3">
-                  <label className="block space-y-1">
-                    <span className="text-xs font-semibold text-secondary">Max width (px)</span>
-                    <input
-                      type="number"
-                      placeholder="Auto"
-                      value={maxWidth}
-                      onChange={(e) => setMaxWidth(e.target.value)}
-                      className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 font-mono text-sm text-primary"
-                    />
-                  </label>
-                  <label className="block space-y-1">
-                    <span className="text-xs font-semibold text-secondary">Crop ratio</span>
-                    <select
-                      value={aspectRatio}
-                      onChange={(e) => setAspectRatio(e.target.value)}
-                      className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
+                    {(['jpg', 'webp', 'avif', 'png'] as RasterOutputFormat[]).map((fmt) => {
+                      const active = imgFormat === fmt;
+                      return (
+                        <m.button
+                          key={fmt}
+                          type="button"
+                          aria-pressed={active}
+                          whileTap={{ scale: 0.97 }}
+                          transition={{ duration: 0.12, ease: EASE_OUT }}
+                          onClick={() => setImgFormat(fmt)}
+                          className={`relative min-h-9 overflow-hidden rounded-lg font-mono text-xs font-bold uppercase transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus ${
+                            active
+                              ? 'text-cta-text'
+                              : 'text-primary hover:bg-surface/70'
+                          }`}
+                        >
+                          {active ? (
+                            <m.span
+                              layoutId="tool-image-format-pill"
+                              transition={{ type: 'spring', stiffness: 480, damping: 36 }}
+                              className="absolute inset-0 rounded-lg bg-cta"
+                              aria-hidden="true"
+                            />
+                          ) : null}
+                          <span className="relative z-10">{fmt}</span>
+                        </m.button>
+                      );
+                    })}
+                  </div>
+                  <AnimatePresence mode="wait" initial={false}>
+                    <m.p
+                      key={imgFormat}
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -3 }}
+                      transition={{ duration: 0.16, ease: EASE_OUT }}
+                      className="text-[11px] leading-snug text-secondary"
                     >
-                      <option value="">Original</option>
-                      <option value="1:1">1:1</option>
-                      <option value="3:4">3:4</option>
-                      <option value="4:5">4:5</option>
-                      <option value="16:9">16:9</option>
-                      <option value="35:45">35:45</option>
-                    </select>
-                  </label>
+                      {imgFormat === 'jpg'
+                        ? lang === 'id'
+                          ? 'Cocok untuk pas foto & unggah portal. Info lokasi & kamera dihapus otomatis.'
+                          : 'Best for photos and portals. Location & camera info removed automatically.'
+                        : imgFormat === 'webp'
+                          ? lang === 'id'
+                            ? 'Ukuran ringan untuk web & chat. Info lokasi & kamera dihapus otomatis.'
+                            : 'Lighter size for web & chat. Location & camera info removed automatically.'
+                          : imgFormat === 'avif'
+                            ? lang === 'id'
+                              ? 'Format modern paling kecil, cocok untuk penyimpanan hemat.'
+                              : 'Smallest modern format for compact storage.'
+                            : lang === 'id'
+                              ? 'Tanpa kompresi buram, menjaga transparansi & teks tajam.'
+                              : 'Lossless output that preserves transparency and sharp text.'}
+                    </m.p>
+                  </AnimatePresence>
+                </div>
+
+                <CustomSelect
+                  label="Preset"
+                  value={selectedPresetId}
+                  onChange={handleApplyPreset}
+                  options={[
+                    { value: '', label: lang === 'id' ? 'Manual (tanpa preset)' : 'Manual (no preset)' },
+                    ...PRESETS.filter((p) => ['jpg', 'png', 'webp'].includes(p.outputFormat)).map(
+                      (p) => ({
+                        value: p.id,
+                        label: p.label[lang],
+                      }),
+                    ),
+                  ]}
+                />
+
+                <div className="space-y-3 rounded-xl border border-border-subtle bg-subtle/40 p-3.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-xs font-semibold text-primary">
+                      {lang === 'id' ? 'Target ukuran file (KB)' : 'Target file size (KB)'}
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={useTargetSize}
+                      aria-label={lang === 'id' ? 'Aktifkan target ukuran (KB)' : 'Compress to target size (KB)'}
+                      onClick={() => setUseTargetSize((prev) => !prev)}
+                      className={`inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-ink p-0.5 transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
+                        useTargetSize ? 'justify-end bg-cta' : 'justify-start bg-surface'
+                      }`}
+                    >
+                      <m.span
+                        layout
+                        transition={{ type: 'spring', stiffness: 520, damping: 34 }}
+                        className={`inline-block size-4 rounded-full ${
+                          useTargetSize ? 'bg-cta-text' : 'bg-primary'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  <AnimatePresence mode="wait" initial={false}>
+                    {useTargetSize ? (
+                      <m.div
+                        key="target-kb-mode"
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={{ duration: 0.18, ease: EASE_OUT }}
+                        className="space-y-2.5"
+                      >
+                        <label className="block space-y-1">
+                          <span className="sr-only">Target max (KB)</span>
+                          <div className="relative">
+                            <input
+                              type="number"
+                              min={10}
+                              max={25000}
+                              value={targetKb}
+                              onChange={(e) => setTargetKb(Number(e.target.value) || 200)}
+                              className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas py-2 pr-12 pl-3.5 font-mono text-sm font-semibold text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                            />
+                            <span className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 font-mono text-xs font-semibold text-secondary">
+                              KB
+                            </span>
+                          </div>
+                        </label>
+                        <div className="flex flex-wrap gap-1.5">
+                          {[
+                            { kb: 100, label: '100 KB' },
+                            { kb: 200, label: '200 KB' },
+                            { kb: 500, label: '500 KB' },
+                            { kb: 1024, label: '1 MB' },
+                          ].map((presetKb) => (
+                            <m.button
+                              key={presetKb.kb}
+                              type="button"
+                              whileTap={{ scale: 0.96 }}
+                              transition={{ duration: 0.12, ease: EASE_OUT }}
+                              onClick={() => setTargetKb(presetKb.kb)}
+                              className={`rounded-full border px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors ${
+                                targetKb === presetKb.kb
+                                  ? 'border-ink bg-cta text-cta-text'
+                                  : 'border-border-subtle bg-surface text-primary hover:border-ink'
+                              }`}
+                            >
+                              {presetKb.label}
+                            </m.button>
+                          ))}
+                        </div>
+                      </m.div>
+                    ) : (
+                      <m.label
+                        key="quality-slider-mode"
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={{ duration: 0.18, ease: EASE_OUT }}
+                        className="block space-y-2"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-medium text-secondary">
+                            {lang === 'id' ? 'Kualitas gambar' : 'Image quality'}
+                          </span>
+                          <span className="rounded-md border border-border-subtle bg-surface px-2 py-0.5 font-mono text-xs font-bold text-primary">
+                            {manualQuality}%
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={10}
+                          max={100}
+                          value={manualQuality}
+                          onChange={(e) => setManualQuality(Number(e.target.value))}
+                          className="w-full"
+                        />
+                        <div className="flex justify-between font-mono text-[10px] text-secondary">
+                          <span>{lang === 'id' ? 'Hemat' : 'Smaller'}</span>
+                          <span>{lang === 'id' ? 'Seimbang' : 'Balanced'}</span>
+                          <span>{lang === 'id' ? 'Tajam' : 'Sharp'}</span>
+                        </div>
+                      </m.label>
+                    )}
+                  </AnimatePresence>
+                </div>
+
+                <div className="border-t border-border-subtle pt-3">
+                  <button
+                    type="button"
+                    aria-expanded={imageAdvancedOpen}
+                    onClick={() => setImageAdvancedOpen((prev) => !prev)}
+                    className="flex min-h-9 w-full items-center justify-between rounded-lg px-1 text-xs font-semibold text-secondary transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-focus"
+                  >
+                    <span>{lang === 'id' ? 'Opsi lanjutan' : 'Advanced options'}</span>
+                    <CaretDown
+                      weight="bold"
+                      className={`size-3.5 transition-transform duration-200 ease-out ${
+                        imageAdvancedOpen ? 'rotate-180 text-primary' : ''
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </button>
+                  <div
+                    aria-hidden={!imageAdvancedOpen}
+                    className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      imageAdvancedOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                    }`}
+                  >
+                    <div
+                      className={`min-h-0 transition-[transform,visibility] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                        imageAdvancedOpen
+                          ? 'visible translate-y-0 overflow-visible pt-3'
+                          : 'invisible -translate-y-1.5 overflow-hidden pointer-events-none'
+                      }`}
+                    >
+                      <div className="space-y-3">
+                        <div className="grid grid-cols-2 gap-3">
+                          <label className="block space-y-1.5">
+                            <span className="text-xs font-semibold text-secondary">
+                              {lang === 'id' ? 'Lebar maks (px)' : 'Max width (px)'}
+                            </span>
+                            <input
+                              type="number"
+                              placeholder={lang === 'id' ? 'Otomatis' : 'Auto'}
+                              value={maxWidth}
+                              onChange={(e) => setMaxWidth(e.target.value)}
+                              className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas px-3 py-2 font-mono text-sm text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                            />
+                          </label>
+                          <CustomSelect
+                            label={lang === 'id' ? 'Rasio potong' : 'Crop ratio'}
+                            value={aspectRatio}
+                            onChange={setAspectRatio}
+                            options={[
+                              { value: '', label: lang === 'id' ? 'Asli' : 'Original' },
+                              { value: '1:1', label: '1:1' },
+                              { value: '3:4', label: '3:4' },
+                              { value: '4:5', label: '4:5' },
+                              { value: '16:9', label: '16:9' },
+                              { value: '35:45', label: '35:45' },
+                            ]}
+                          />
+                        </div>
+
+                        <CustomSelect<ImageCodecMode>
+                          label={lang === 'id' ? 'Mesin kompresi' : 'Compression engine'}
+                          value={imgCodec}
+                          onChange={setImgCodec}
+                          options={[
+                            {
+                              value: 'pro',
+                              label: lang === 'id' ? 'Optimal (disarankan)' : 'Optimal (recommended)',
+                              description:
+                                lang === 'id'
+                                  ? 'Ukuran paling kecil dengan detail tetap tajam.'
+                                  : 'Smallest file size with sharp details.',
+                            },
+                            {
+                              value: 'fast',
+                              label: lang === 'id' ? 'Cepat (bawaan browser)' : 'Fast (browser native)',
+                              description:
+                                lang === 'id'
+                                  ? 'Lebih cepat untuk jumlah foto sangat banyak.'
+                                  : 'Faster for very large batches.',
+                            },
+                          ]}
+                        />
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
             ) : null}
 
             {toolKind === 'pdf-split' ? (
               <div className="space-y-3 text-sm">
-                <label className="block space-y-1">
-                  <span className="text-xs font-semibold text-secondary">Mode</span>
-                  <select
-                    value={splitMode}
-                    onChange={(e) => setSplitMode(e.target.value as 'range' | 'each')}
-                    className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
-                  >
-                    <option value="range">
-                      {lang === 'id' ? 'Ekstrak rentang halaman' : 'Extract page range'}
-                    </option>
-                    <option value="each">
-                      {lang === 'id' ? 'Pecah tiap halaman (1 PDF/hal)' : 'Split every page'}
-                    </option>
-                  </select>
-                </label>
+                <CustomSelect<'range' | 'each'>
+                  label="Mode"
+                  value={splitMode}
+                  onChange={setSplitMode}
+                  options={[
+                    {
+                      value: 'range',
+                      label: lang === 'id' ? 'Ambil rentang halaman' : 'Extract page range',
+                    },
+                    {
+                      value: 'each',
+                      label: lang === 'id' ? 'Pecah tiap halaman (1 PDF/hal)' : 'Split every page',
+                    },
+                  ]}
+                />
                 {splitMode === 'range' ? (
-                  <label className="block space-y-1">
+                  <label className="block space-y-1.5">
                     <span className="text-xs font-semibold text-secondary">
-                      Pages (e.g. 1-3, 5)
+                      {lang === 'id' ? 'Halaman (mis. 1-3, 5)' : 'Pages (e.g. 1-3, 5)'}
                     </span>
                     <input
                       type="text"
                       value={pageRange}
                       onChange={(e) => setPageRange(e.target.value)}
-                      className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 font-mono text-sm text-primary"
+                      className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas px-3.5 py-2 font-mono text-sm text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                     />
                   </label>
                 ) : null}
@@ -2054,18 +2443,16 @@ export default function ToolPage() {
             ) : null}
 
             {toolKind === 'pdf-rotate' ? (
-              <label className="block space-y-1 text-sm">
-                <span className="text-xs font-semibold text-secondary">Angle</span>
-                <select
-                  value={rotateAngle}
-                  onChange={(e) => setRotateAngle(Number(e.target.value) as 90 | 180 | 270)}
-                  className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
-                >
-                  <option value={90}>90° Clockwise</option>
-                  <option value={180}>180°</option>
-                  <option value={270}>270° (90° Counter-clockwise)</option>
-                </select>
-              </label>
+              <CustomSelect
+                label={lang === 'id' ? 'Sudut putar' : 'Angle'}
+                value={String(rotateAngle)}
+                onChange={(val) => setRotateAngle(Number(val) as 90 | 180 | 270)}
+                options={[
+                  { value: '90', label: lang === 'id' ? '90° Searah jarum jam' : '90° Clockwise' },
+                  { value: '180', label: '180°' },
+                  { value: '270', label: lang === 'id' ? '270° (90° Berlawanan arah)' : '270° (90° Counter-clockwise)' },
+                ]}
+              />
             ) : null}
 
             {toolKind === 'ocr' ? (
@@ -2081,25 +2468,20 @@ export default function ToolPage() {
 
             {toolKind === 'docx' ? (
               <div className="space-y-3 text-sm">
-                <label className="block space-y-1">
-                  <span className="text-xs font-semibold text-secondary">
-                    {lang === 'id' ? 'Format output' : 'Output format'}
-                  </span>
-                  <select
-                    aria-label={lang === 'id' ? 'Format output DOCX' : 'DOCX output format'}
-                    value={docxOutputFormat}
-                    onChange={(e) => setDocxOutputFormat(e.target.value as DocxOutputFormat)}
-                    className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
-                  >
-                    <option value="md">Markdown (.md)</option>
-                    <option value="html">HTML (.html)</option>
-                    <option value="txt">Plain Text (.txt)</option>
-                  </select>
-                </label>
-                <p className="text-[11px] text-secondary">
+                <CustomSelect<DocxOutputFormat>
+                  label={lang === 'id' ? 'Format output' : 'Output format'}
+                  value={docxOutputFormat}
+                  onChange={setDocxOutputFormat}
+                  options={[
+                    { value: 'md', label: 'Markdown', badge: '.md' },
+                    { value: 'html', label: 'HTML', badge: '.html' },
+                    { value: 'txt', label: lang === 'id' ? 'Teks polos' : 'Plain Text', badge: '.txt' },
+                  ]}
+                />
+                <p className="text-[11px] leading-relaxed text-secondary">
                   {lang === 'id'
-                    ? 'Mempertahankan heading, teks tebal/miring/coret, daftar bernomor/poin, tautan aman, dan tabel. Pratinjau HTML berjalan di dalam iframe sandbox.'
-                    : 'Preserves headings, bold/italic/strike, ordered/bullet lists, safe links, and tables. HTML previews run inside an isolated sandboxed iframe.'}
+                    ? 'Mempertahankan judul, teks tebal/miring, daftar, tautan aman, dan tabel. Pratinjau HTML dibuka dalam area aman terisolasi.'
+                    : 'Preserves headings, bold/italic text, lists, safe links, and tables. HTML previews open in an isolated safe frame.'}
                 </p>
               </div>
             ) : null}
@@ -2127,38 +2509,36 @@ export default function ToolPage() {
 
             {toolKind === 'pdf-page-numbers' ? (
               <div className="space-y-3 text-sm">
-                <label className="block space-y-1">
-                  <span className="text-xs font-semibold text-secondary">Position</span>
-                  <select
-                    value={pageNumberPos}
-                    onChange={(e) => setPageNumberPos(e.target.value as PageNumberOptions['position'])}
-                    className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
-                  >
-                    <option value="bottom-center">Bottom center</option>
-                    <option value="bottom-right">Bottom right</option>
-                    <option value="bottom-left">Bottom left</option>
-                    <option value="top-right">Top right</option>
-                  </select>
-                </label>
-                <label className="block space-y-1">
-                  <span className="text-xs font-semibold text-secondary">Format</span>
-                  <select
-                    value={pageNumberFormat}
-                    onChange={(e) => setPageNumberFormat(e.target.value as PageNumberOptions['format'])}
-                    className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
-                  >
-                    <option value="n-of-total">1 / N</option>
-                    <option value="n">1, 2, 3…</option>
-                  </select>
-                </label>
-                <label className="block space-y-1">
-                  <span className="text-xs font-semibold text-secondary">Start number</span>
+                <CustomSelect<PageNumberOptions['position']>
+                  label={lang === 'id' ? 'Posisi' : 'Position'}
+                  value={pageNumberPos}
+                  onChange={setPageNumberPos}
+                  options={[
+                    { value: 'bottom-center', label: lang === 'id' ? 'Bawah tengah' : 'Bottom center' },
+                    { value: 'bottom-right', label: lang === 'id' ? 'Bawah kanan' : 'Bottom right' },
+                    { value: 'bottom-left', label: lang === 'id' ? 'Bawah kiri' : 'Bottom left' },
+                    { value: 'top-right', label: lang === 'id' ? 'Atas kanan' : 'Top right' },
+                  ]}
+                />
+                <CustomSelect<PageNumberOptions['format']>
+                  label="Format"
+                  value={pageNumberFormat}
+                  onChange={setPageNumberFormat}
+                  options={[
+                    { value: 'n-of-total', label: '1 / N' },
+                    { value: 'n', label: '1, 2, 3…' },
+                  ]}
+                />
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-semibold text-secondary">
+                    {lang === 'id' ? 'Mulai dari nomor' : 'Start number'}
+                  </span>
                   <input
                     type="number"
                     min={1}
                     value={pageNumberStart}
                     onChange={(e) => setPageNumberStart(Math.max(1, Number(e.target.value) || 1))}
-                    className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 font-mono text-sm text-primary"
+                    className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas px-3.5 py-2 font-mono text-sm text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                   />
                 </label>
               </div>
@@ -2166,25 +2546,27 @@ export default function ToolPage() {
 
             {(toolKind === 'pdf-protect' || toolKind === 'pdf-unlock') ? (
               <div className="space-y-3 text-sm">
-                <p className="text-xs text-secondary">
+                <p className="text-xs leading-relaxed text-secondary">
                   {lang === 'id'
-                    ? 'Menggunakan qpdf-wasm (1.3 MB, AES-256) yang dimuat hanya saat tombol diklik.'
-                    : 'Powered by qpdf-wasm (1.3 MB, AES-256), loaded lazily only when you run it.'}
+                    ? 'Kata sandi diproses langsung di perangkat Anda dan tidak pernah dikirim ke server.'
+                    : 'Passwords are processed strictly on your device and never sent to any server.'}
                 </p>
-                <label className="block space-y-1">
-                  <span className="text-xs font-semibold text-secondary">Password</span>
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-semibold text-secondary">
+                    {lang === 'id' ? 'Kata sandi' : 'Password'}
+                  </span>
                   <div className="flex gap-2">
                     <input
                       type={showPassword ? 'text' : 'password'}
                       value={pdfPassword}
                       onChange={(e) => setPdfPassword(e.target.value)}
-                      className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
+                      className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas px-3.5 py-2 text-sm text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                     />
                     <button
                       type="button"
                       aria-label="Toggle password visibility"
                       onClick={() => setShowPassword((s) => !s)}
-                      className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-ink bg-surface text-primary hover:bg-subtle"
+                      className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl border-[1.5px] border-ink bg-surface text-primary hover:bg-subtle"
                     >
                       {showPassword ? (
                         <EyeSlash weight="duotone" className="size-4" aria-hidden="true" />
@@ -2195,15 +2577,15 @@ export default function ToolPage() {
                   </div>
                 </label>
                 {toolKind === 'pdf-protect' ? (
-                  <label className="block space-y-1">
+                  <label className="block space-y-1.5">
                     <span className="text-xs font-semibold text-secondary">
-                      {lang === 'id' ? 'Konfirmasi Password' : 'Confirm Password'}
+                      {lang === 'id' ? 'Ulangi kata sandi' : 'Confirm Password'}
                     </span>
                     <input
                       type={showPassword ? 'text' : 'password'}
                       value={pdfPasswordConfirm}
                       onChange={(e) => setPdfPasswordConfirm(e.target.value)}
-                      className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
+                      className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas px-3.5 py-2 text-sm text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                     />
                   </label>
                 ) : null}
@@ -2212,67 +2594,82 @@ export default function ToolPage() {
 
             {toolKind === 'pdf-compress' ? (
               <div className="space-y-3 text-sm">
-                <label className="block space-y-1">
-                  <span className="text-xs font-semibold text-secondary">Mode</span>
-                  <select
-                    value={pdfCompressMode}
-                    onChange={(e) => setPdfCompressMode(e.target.value as 'vector' | 'balanced' | 'strong')}
-                    className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
-                  >
-                    <option value="vector">
-                      {lang === 'id' ? 'Vektor — Ghostscript WASM (direkomendasikan, teks tajam)' : 'Vector — Ghostscript WASM (recommended, crisp text)'}
-                    </option>
-                    <option value="balanced">
-                      {lang === 'id' ? 'Cepat — Seimbang (pdf-lib, ringan)' : 'Fast — Balanced (pdf-lib, lightweight)'}
-                    </option>
-                    <option value="strong">
-                      {lang === 'id' ? 'Kuat — Raster (target ukuran ekstrem)' : 'Strong — Raster (extreme target size)'}
-                    </option>
-                  </select>
-                </label>
+                <CustomSelect<'vector' | 'balanced' | 'strong'>
+                  label="Mode"
+                  value={pdfCompressMode}
+                  onChange={setPdfCompressMode}
+                  options={[
+                    {
+                      value: 'vector',
+                      label: lang === 'id' ? 'Teks Tajam (disarankan)' : 'Crisp Text (recommended)',
+                      description:
+                        lang === 'id'
+                          ? 'Menjaga teks tetap tajam untuk dokumen & formulir.'
+                          : 'Keeps text sharp for documents and forms.',
+                    },
+                    {
+                      value: 'balanced',
+                      label: lang === 'id' ? 'Cepat & Ringan' : 'Fast & Lightweight',
+                      description:
+                        lang === 'id'
+                          ? 'Proses instan untuk pengurangan ukuran ringan.'
+                          : 'Instant pass for light size reduction.',
+                    },
+                    {
+                      value: 'strong',
+                      label: lang === 'id' ? 'Kompres Kuat (target KB ketat)' : 'Strong (strict KB target)',
+                      description:
+                        lang === 'id'
+                          ? 'Cocok saat portal meminta batas ukuran sangat kecil.'
+                          : 'Best when portals enforce very strict size caps.',
+                    },
+                  ]}
+                />
                 {pdfCompressMode === 'vector' ? (
-                  <p className="text-xs text-secondary">
+                  <p className="text-xs leading-relaxed text-secondary">
                     {lang === 'id'
-                      ? 'Unduhan mesin Ghostscript WASM (~16 MB) hanya terjadi sekali dan di-cache untuk offline.'
-                      : 'Ghostscript WASM (~16 MB) downloads once on demand and is cached for offline use.'}
+                      ? 'Komponen kompresi teks tajam hanya diunduh sekali saat dipakai lalu disimpan untuk offline.'
+                      : 'The crisp-text engine downloads once on demand and is cached for offline use.'}
                   </p>
                 ) : null}
-                <label className="flex items-center gap-2 text-xs font-semibold text-primary">
+                <label className="flex items-center gap-2.5 text-xs font-semibold text-primary">
                   <input
                     type="checkbox"
+                    className="size-4 rounded border-ink accent-cta"
                     checked={useTargetSize}
                     onChange={(e) => setUseTargetSize(e.target.checked)}
                   />
                   {lang === 'id' ? 'Aktifkan target ukuran (KB)' : 'Enable target size (KB)'}
                 </label>
                 {useTargetSize ? (
-                  <input
-                    type="number"
-                    min={50}
-                    max={50000}
-                    value={targetKb}
-                    onChange={(e) => setTargetKb(Number(e.target.value) || 200)}
-                    className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 font-mono text-sm text-primary"
-                  />
+                  <div className="relative">
+                    <input
+                      type="number"
+                      min={50}
+                      max={50000}
+                      value={targetKb}
+                      onChange={(e) => setTargetKb(Number(e.target.value) || 200)}
+                      className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas py-2 pr-12 pl-3.5 font-mono text-sm font-semibold text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                    />
+                    <span className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 font-mono text-xs font-semibold text-secondary">
+                      KB
+                    </span>
+                  </div>
                 ) : null}
               </div>
             ) : null}
 
             {toolKind === 'pdf-to-image' ? (
-              <label className="block space-y-1 text-sm">
-                <span className="text-xs font-semibold text-secondary">Image format</span>
-                <select
-                  value={pdfImageFormat}
-                  onChange={(e) =>
-                    setPdfImageFormat(e.target.value as Exclude<RasterOutputFormat, 'avif'>)
-                  }
-                  className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
-                >
-                  <option value="jpg">JPG</option>
-                  <option value="png">PNG</option>
-                  <option value="webp">WebP</option>
-                </select>
-              </label>
+              <CustomSelect<Exclude<RasterOutputFormat, 'avif'>>
+                label={lang === 'id' ? 'Format gambar' : 'Image format'}
+                value={pdfImageFormat}
+                onChange={setPdfImageFormat}
+                options={[
+                  { value: 'jpg', label: 'JPG' },
+                  { value: 'png', label: 'PNG' },
+                  { value: 'webp', label: 'WebP' },
+                ]}
+              />
             ) : null}
 
             {isMediaToolKind(toolKind) ? (
@@ -2300,18 +2697,30 @@ export default function ToolPage() {
               </p>
             ) : null}
 
-            {busy ? <ProgressBar value={progress} label={progressLabel} /> : null}
-
-            {busy && isMediaTool ? (
-              <Button
-                variant="destructive"
-                size="md"
-                className="w-full"
-                onClick={() => abortRef.current?.abort()}
-              >
-                {lang === 'id' ? 'Batal Proses' : 'Cancel'}
-              </Button>
-            ) : null}
+            <AnimatePresence initial={false}>
+              {busy ? (
+                <m.div
+                  key="inline-progress"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.2, ease: EASE_OUT }}
+                  className="space-y-2.5"
+                >
+                  <ProgressBar value={progress} label={progressLabel} />
+                  {isMediaTool ? (
+                    <Button
+                      variant="destructive"
+                      size="md"
+                      className="w-full"
+                      onClick={() => abortRef.current?.abort()}
+                    >
+                      {lang === 'id' ? 'Batal Proses' : 'Cancel'}
+                    </Button>
+                  ) : null}
+                </m.div>
+              ) : null}
+            </AnimatePresence>
 
             <Button
               variant="primary"
@@ -2320,29 +2729,46 @@ export default function ToolPage() {
               disabled={busy || preparing > 0 || scanning || (!isTextTool && files.length === 0)}
               onClick={() => void handleRun()}
             >
-              <Play weight="fill" className="size-4" aria-hidden="true" />
-              {needsFfmpeg && !ffmpegCached
-                ? lang === 'id'
-                  ? 'Unduh ffmpeg.wasm (~7 MB) & Proses'
-                  : 'Download ffmpeg.wasm (~7 MB) & Process'
-                : lang === 'id'
-                  ? 'Proses Sekarang (Lokal)'
-                  : 'Process Locally'}
+              {busy ? (
+                <>
+                  <CircleNotch weight="bold" className="size-4 animate-spin" aria-hidden="true" />
+                  <span>{progressLabel}</span>
+                </>
+              ) : (
+                <>
+                  <Play weight="fill" className="size-4" aria-hidden="true" />
+                  <span>
+                    {needsFfmpeg && !ffmpegCached
+                      ? lang === 'id'
+                        ? 'Unduh ffmpeg.wasm (~7 MB) & Proses'
+                        : 'Download ffmpeg.wasm (~7 MB) & Process'
+                      : lang === 'id'
+                        ? 'Proses Sekarang (Lokal)'
+                        : 'Process Locally'}
+                  </span>
+                </>
+              )}
             </Button>
-          </div>
+          </m.div>
         </aside>
       </div>
 
-      {(outputs.length > 0 ||
-        Boolean(textOutput) ||
-        Boolean(extractedText) ||
-        Boolean(docxPreviewText) ||
-        Boolean(ocrPreviewText)) &&
-      (APP_ENV.donateSaweriaUrl || APP_ENV.donateYappUrl) ? (
-        <aside
-          className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-subtle bg-subtle/60 px-4 py-3 text-xs text-secondary"
-          aria-label={lang === 'id' ? 'Dukung pengembangan Convertkan' : 'Support Convertkan'}
-        >
+      <AnimatePresence initial={false}>
+        {(outputs.length > 0 ||
+          Boolean(textOutput) ||
+          Boolean(extractedText) ||
+          Boolean(docxPreviewText) ||
+          Boolean(ocrPreviewText)) &&
+        (APP_ENV.donateSaweriaUrl || APP_ENV.donateYappUrl) ? (
+          <m.aside
+            key="post-task-support"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.26, delay: 0.12, ease: EASE_OUT }}
+            className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-subtle bg-subtle/60 px-4 py-3 text-xs text-secondary"
+            aria-label={lang === 'id' ? 'Dukung pengembangan Convertkan' : 'Support Convertkan'}
+          >
           <span className="inline-flex items-center gap-1.5">
             <Heart weight="duotone" className="size-4 shrink-0 text-primary" aria-hidden="true" />
             {lang === 'id'
@@ -2371,15 +2797,65 @@ export default function ToolPage() {
               </a>
             ) : null}
           </div>
-        </aside>
-      ) : null}
+          </m.aside>
+        ) : null}
+      </AnimatePresence>
 
-      <section className="mt-10 rounded-xl border border-border-subtle bg-surface p-6">
-        <h2 className="font-display text-lg font-bold text-primary">
-          {t('workspace.seoHeading')}
-        </h2>
-        <p className="mt-2 text-sm leading-relaxed text-secondary">{t('workspace.seoBody')}</p>
+      <section className="mt-14 border-t border-border-subtle pt-8">
+        <div className="grid gap-8 lg:grid-cols-12">
+          <div className="lg:col-span-6">
+            <h2 className="font-display text-lg font-bold text-primary">
+              {t('workspace.seoHeading')}
+            </h2>
+            <p className="mt-2 max-w-xl text-sm leading-relaxed text-secondary">
+              {t('workspace.seoBody')}
+            </p>
+            <Link
+              to={`/${lang}/privacy`}
+              className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-primary underline decoration-ink underline-offset-4 hover:opacity-80"
+            >
+              {lang === 'id' ? 'Pelajari jaminan privasi' : 'Read privacy guarantee'}
+              <ArrowRight weight="bold" className="size-3.5" aria-hidden="true" />
+            </Link>
+          </div>
+
+          {relatedTools.length > 0 ? (
+            <div className="lg:col-span-6">
+              <h2 className="font-mono text-[11px] font-semibold uppercase tracking-wide text-secondary">
+                {lang === 'id' ? 'Alat terkait' : 'Related tools'}
+              </h2>
+              <ul className="mt-2 divide-y divide-border-subtle border-y border-border-subtle">
+                {relatedTools.map((rel) => (
+                  <li key={rel.id}>
+                    <Link
+                      to={`/${lang}${rel.path}`}
+                      className="group flex min-h-12 items-center justify-between gap-3 px-1 py-2.5 transition-colors hover:bg-subtle/60"
+                    >
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          className={`flex size-7 shrink-0 items-center justify-center rounded-md border border-border-subtle text-primary ${TOOL_CATEGORY_TINT[rel.category]}`}
+                        >
+                          <ToolIcon icon={rel.icon} className="size-3.5" />
+                        </span>
+                        <span className="truncate text-sm font-semibold text-primary">
+                          {rel.label[lang]}
+                        </span>
+                      </span>
+                      <ArrowRight
+                        weight="bold"
+                        className="size-3.5 shrink-0 text-secondary transition-transform group-hover:translate-x-0.5 group-hover:text-primary"
+                        aria-hidden="true"
+                      />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </div>
       </section>
     </div>
+      </LazyMotion>
+    </MotionConfig>
   );
 }

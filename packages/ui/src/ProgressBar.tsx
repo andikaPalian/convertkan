@@ -21,14 +21,21 @@ export function ProgressBar({ value, label }: ProgressBarProps) {
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={clamped}
-        className="h-2 w-full overflow-hidden rounded-full border border-ink bg-surface"
+        className="h-2.5 w-full overflow-hidden rounded-full border border-ink bg-surface"
       >
         <div
-          className={`h-full transition-all duration-150 ease-out ${
+          className={`relative h-full overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
             clamped === 100 ? 'bg-status-privacy' : 'bg-cta'
           }`}
           style={{ width: `${clamped}%` }}
-        />
+        >
+          {clamped < 100 ? (
+            <span
+              aria-hidden="true"
+              className="progress-sheen absolute inset-0 bg-gradient-to-r from-transparent via-white/30 to-transparent"
+            />
+          ) : null}
+        </div>
       </div>
     </div>
   );

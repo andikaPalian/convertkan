@@ -7,6 +7,7 @@ import {
   type OcrOutputFormat,
 } from '@convertkan/converters';
 import { AlertBanner, Badge } from '@convertkan/ui';
+import { CustomSelect } from './CustomSelect';
 import type { SupportedLang } from '../lib/i18n';
 
 function formatMb(bytes: number): string {
@@ -33,46 +34,55 @@ export function OcrControls({
 
   return (
     <div className="space-y-4 text-sm">
-      <label className="block space-y-1">
-        <span className="text-xs font-semibold text-secondary">
-          {isId ? 'Bahasa teks dokumen' : 'Document language'}
-        </span>
-        <select
-          aria-label={isId ? 'Bahasa OCR' : 'OCR language'}
-          value={language}
-          onChange={(e) => onLanguageChange(e.target.value as OcrLanguage)}
-          className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
-        >
-          <option value="eng+ind">
-            {isId ? 'Indonesia + Inggris (eng+ind · ~4.0 MB)' : 'English + Indonesian (eng+ind · ~4.0 MB)'}
-          </option>
-          <option value="ind">
-            {isId ? 'Indonesia saja (ind · ~1.1 MB)' : 'Indonesian only (ind · ~1.1 MB)'}
-          </option>
-          <option value="eng">
-            {isId ? 'Inggris saja (eng · ~2.8 MB)' : 'English only (eng · ~2.8 MB)'}
-          </option>
-        </select>
-      </label>
+      <CustomSelect<OcrLanguage>
+        label={isId ? 'Bahasa teks dokumen' : 'Document language'}
+        value={language}
+        onChange={onLanguageChange}
+        options={[
+          {
+            value: 'eng+ind',
+            label: isId ? 'Indonesia + Inggris' : 'English + Indonesian',
+            badge: '~4.0 MB',
+            description: isId
+              ? 'Cocok untuk dokumen campuran dua bahasa.'
+              : 'Best for bilingual documents.',
+          },
+          {
+            value: 'ind',
+            label: isId ? 'Indonesia saja' : 'Indonesian only',
+            badge: '~1.1 MB',
+            description: isId
+              ? 'Paling ringan untuk KTP, ijazah, atau surat.'
+              : 'Lightest option for Indonesian scans.',
+          },
+          {
+            value: 'eng',
+            label: isId ? 'Inggris saja' : 'English only',
+            badge: '~2.8 MB',
+          },
+        ]}
+      />
 
-      <label className="block space-y-1">
-        <span className="text-xs font-semibold text-secondary">
-          {isId ? 'Format hasil' : 'Output format'}
-        </span>
-        <select
-          aria-label={isId ? 'Format output OCR' : 'OCR output format'}
-          value={outputFormat}
-          onChange={(e) => onOutputFormatChange(e.target.value as OcrOutputFormat)}
-          className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
-        >
-          <option value="searchable-pdf">
-            {isId ? 'Searchable PDF (.pdf — bisa Ctrl+F & copy teks)' : 'Searchable PDF (.pdf — selectable & Ctrl+F)'}
-          </option>
-          <option value="txt">
-            {isId ? 'Teks polos (.txt)' : 'Plain Text (.txt)'}
-          </option>
-        </select>
-      </label>
+      <CustomSelect<OcrOutputFormat>
+        label={isId ? 'Format hasil' : 'Output format'}
+        value={outputFormat}
+        onChange={onOutputFormatChange}
+        options={[
+          {
+            value: 'searchable-pdf',
+            label: isId ? 'Searchable PDF' : 'Searchable PDF',
+            badge: '.pdf',
+            description: isId
+              ? 'Teks bisa dicari (Ctrl+F) dan disalin.'
+              : 'Selectable and searchable with Ctrl+F.',
+          },
+          {
+            value: 'txt',
+            label: isId ? 'Teks polos' : 'Plain Text',
+            badge: '.txt',
+          },
+        ]}
+      />
 
       {modelCached ? (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-ink bg-subtle px-3 py-2 text-xs">

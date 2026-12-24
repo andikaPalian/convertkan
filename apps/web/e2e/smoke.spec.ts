@@ -374,7 +374,8 @@ test('converts DOCX to HTML inside a sandboxed iframe with zero errors and uploa
   });
 
   await page.goto('/en/convert/docx', { waitUntil: 'networkidle' });
-  await page.locator('select').first().selectOption('html');
+  await page.getByLabel('Output format').click();
+  await page.getByRole('option', { name: /HTML/i }).click();
   await page.locator('input[type=file]').first().setInputFiles({
     name: 'local-only-canary.docx',
     mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',

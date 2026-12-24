@@ -3,6 +3,7 @@
 
 import { Badge } from '@convertkan/ui';
 import type { SpreadsheetFormat, SpreadsheetInspectResult } from '@convertkan/converters';
+import { CustomSelect } from './CustomSelect';
 import type { SupportedLang } from '../lib/i18n';
 
 export function SpreadsheetControls({
@@ -28,22 +29,17 @@ export function SpreadsheetControls({
 
   return (
     <div className="space-y-4 text-sm">
-      <label className="block space-y-1">
-        <span className="text-xs font-semibold text-secondary">
-          {isId ? 'Format output' : 'Output format'}
-        </span>
-        <select
-          aria-label={isId ? 'Format output spreadsheet' : 'Spreadsheet output format'}
-          value={outputFormat}
-          onChange={(e) => onOutputFormatChange(e.target.value as SpreadsheetFormat)}
-          className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
-        >
-          <option value="xlsx">XLSX (Excel)</option>
-          <option value="ods">ODS (LibreOffice / Calc)</option>
-          <option value="csv">CSV (Comma-Separated)</option>
-          <option value="json">JSON (Array of Objects)</option>
-        </select>
-      </label>
+      <CustomSelect<SpreadsheetFormat>
+        label={isId ? 'Format output' : 'Output format'}
+        value={outputFormat}
+        onChange={onOutputFormatChange}
+        options={[
+          { value: 'xlsx', label: 'XLSX', badge: 'Excel' },
+          { value: 'ods', label: 'ODS', badge: 'LibreOffice' },
+          { value: 'csv', label: 'CSV', badge: 'Tabel teks' },
+          { value: 'json', label: 'JSON', badge: 'Data' },
+        ]}
+      />
 
       {inspecting ? (
         <p className="text-xs text-secondary">
@@ -67,23 +63,15 @@ export function SpreadsheetControls({
           </div>
 
           {showSheetPicker ? (
-            <label className="block space-y-1">
-              <span className="text-xs font-semibold text-secondary">
-                {isId ? 'Sheet yang diekspor (CSV/JSON)' : 'Sheet to export (CSV/JSON)'}
-              </span>
-              <select
-                aria-label={isId ? 'Pilih sheet' : 'Select sheet'}
-                value={sheetIndex}
-                onChange={(e) => onSheetIndexChange(Number(e.target.value))}
-                className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
-              >
-                {inspect.sheetNames.map((name, idx) => (
-                  <option key={`${name}-${idx}`} value={idx}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <CustomSelect
+              label={isId ? 'Sheet yang diekspor (CSV/JSON)' : 'Sheet to export (CSV/JSON)'}
+              value={String(sheetIndex)}
+              onChange={(val) => onSheetIndexChange(Number(val))}
+              options={inspect.sheetNames.map((name, idx) => ({
+                value: String(idx),
+                label: name,
+              }))}
+            />
           ) : null}
 
           {inspect.previewRows.length > 0 ? (
