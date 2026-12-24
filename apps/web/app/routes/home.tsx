@@ -10,11 +10,13 @@ import {
   AirplaneTilt,
   ArrowClockwise,
   ArrowRight,
+  ArrowUpRight,
   ArrowsLeftRight,
   BracketsCurly,
   Camera,
   CaretDown,
   ChatCircleDots,
+  Coffee,
   FileArrowUp,
   FileDoc,
   FilePdf,
@@ -25,6 +27,7 @@ import {
   FolderOpen,
   Gif,
   GitBranch,
+  HandHeart,
   Heart,
   IdentificationCard,
   ImageSquare,
@@ -1489,50 +1492,103 @@ export default function HomePage() {
 
       {hasDonateLinks ? (
         <m.section
-          className="mt-14 rounded-2xl border-[1.5px] border-ink bg-cat-image/50 p-6 sm:flex sm:items-center sm:justify-between sm:gap-6"
+          className="mt-16 overflow-hidden rounded-2xl border-[1.5px] border-ink bg-surface shadow-frame"
           aria-labelledby="support-heading"
           initial={{ opacity: 0.72, y: 18 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={VIEWPORT_ONCE}
           transition={{ duration: 0.38, ease: EASE_OUT }}
         >
-          <div className="max-w-xl">
-            <h2 id="support-heading" className="font-display text-lg font-bold text-primary">
-              {isId ? 'Dukung Convertkan tetap gratis' : 'Help keep Convertkan free'}
-            </h2>
-            <p className="mt-1 text-sm leading-relaxed text-secondary">
-              {isId
-                ? 'Saat ini Convertkan 100% gratis tanpa iklan, akun, atau batas harian. Jika alat ini membantu pekerjaan Anda, dukungan sukarela sangat berarti untuk biaya domain dan pengembangan.'
-                : 'Convertkan is currently 100% free with no ads, accounts, or daily limits. If these tools save you time, optional support helps cover hosting and ongoing development.'}
-            </p>
-          </div>
-          <div className="mt-4 flex flex-wrap gap-2.5 sm:mt-0 sm:shrink-0">
-            {APP_ENV.donateSaweriaUrl ? (
-              <m.a
-                href={APP_ENV.donateSaweriaUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                whileTap={{ scale: 0.985 }}
-                transition={{ duration: 0.12, ease: EASE_OUT }}
-                className="inline-flex min-h-11 items-center gap-2 rounded-lg border-[1.5px] border-ink bg-cta px-4 py-2 text-sm font-semibold text-cta-text hover:-translate-x-px hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-              >
-                <Heart weight="duotone" className="size-4" aria-hidden="true" />
-                Saweria
-              </m.a>
-            ) : null}
-            {APP_ENV.donateYappUrl ? (
-              <m.a
-                href={APP_ENV.donateYappUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                whileTap={{ scale: 0.985 }}
-                transition={{ duration: 0.12, ease: EASE_OUT }}
-                className="inline-flex min-h-11 items-center gap-2 rounded-lg border-[1.5px] border-ink bg-surface px-4 py-2 text-sm font-semibold text-primary hover:bg-subtle hover:-translate-x-px hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-              >
-                <Heart weight="duotone" className="size-4" aria-hidden="true" />
-                Yapp
-              </m.a>
-            ) : null}
+          <div className="grid lg:grid-cols-12">
+            <div className="flex flex-col justify-between gap-5 border-b border-border-subtle bg-cat-image/65 p-6 dark:bg-cat-image/55 sm:p-7 lg:col-span-7 lg:border-r lg:border-b-0">
+              <div>
+                <div className="flex items-center gap-3">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border-[1.5px] border-ink bg-surface text-primary">
+                    <HandHeart weight="duotone" className="size-5" aria-hidden="true" />
+                  </span>
+                  <h2
+                    id="support-heading"
+                    className="font-display text-xl font-bold tracking-tight text-primary sm:text-[22px]"
+                  >
+                    {isId ? 'Dukung Convertkan tetap gratis' : 'Help keep Convertkan free'}
+                  </h2>
+                </div>
+                <p className="mt-3 max-w-xl text-sm leading-relaxed text-secondary">
+                  {isId
+                    ? 'Convertkan berjalan tanpa iklan, akun, atau batas harian. Jika alat ini menghemat waktu Anda, dukungan sukarela membantu biaya domain dan pengembangan berikutnya.'
+                    : 'Convertkan runs with no ads, accounts, or daily limits. If these tools save you time, optional support helps cover hosting, domain, and ongoing development.'}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <span className="rounded-full border border-ink/20 bg-surface/85 px-2.5 py-0.5 font-mono text-[11px] font-medium text-primary">
+                  {isId ? '0 Iklan' : 'No Ads'}
+                </span>
+                <span className="rounded-full border border-ink/20 bg-surface/85 px-2.5 py-0.5 font-mono text-[11px] font-medium text-primary">
+                  {isId ? '0 Akun' : 'No Accounts'}
+                </span>
+                <span className="rounded-full border border-ink/20 bg-surface/85 px-2.5 py-0.5 font-mono text-[11px] font-medium text-primary">
+                  {isId ? '100% Gratis' : '100% Free'}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-col justify-center gap-3 bg-surface p-5 sm:p-6 lg:col-span-5">
+              {APP_ENV.donateSaweriaUrl ? (
+                <m.a
+                  href={APP_ENV.donateSaweriaUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  whileTap={{ scale: 0.985 }}
+                  transition={{ duration: 0.12, ease: EASE_OUT }}
+                  className="group flex min-h-14 items-center gap-3 rounded-xl border-[1.5px] border-ink bg-subtle/45 px-4 py-3 transition-all duration-150 ease-out hover:-translate-y-0.5 hover:bg-subtle hover:shadow-card-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                >
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-cat-image/80 text-primary">
+                    <Coffee weight="duotone" className="size-5" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-display text-sm font-bold leading-tight text-primary">
+                      Saweria
+                    </span>
+                    <span className="mt-0.5 block text-xs leading-snug text-secondary">
+                      {isId ? 'QRIS & E-Wallet Indonesia' : 'QRIS & Indonesian E-Wallets'}
+                    </span>
+                  </span>
+                  <ArrowUpRight
+                    weight="bold"
+                    className="size-4 shrink-0 text-secondary transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-primary"
+                    aria-hidden="true"
+                  />
+                </m.a>
+              ) : null}
+              {APP_ENV.donateYappUrl ? (
+                <m.a
+                  href={APP_ENV.donateYappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  whileTap={{ scale: 0.985 }}
+                  transition={{ duration: 0.12, ease: EASE_OUT }}
+                  className="group flex min-h-14 items-center gap-3 rounded-xl border-[1.5px] border-ink bg-subtle/45 px-4 py-3 transition-all duration-150 ease-out hover:-translate-y-0.5 hover:bg-subtle hover:shadow-card-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                >
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-cat-preset/80 text-primary">
+                    <Heart weight="duotone" className="size-5" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-display text-sm font-bold leading-tight text-primary">
+                      Yapp
+                    </span>
+                    <span className="mt-0.5 block text-xs leading-snug text-secondary">
+                      {isId ? 'Tip cepat · IDR & Global' : 'Quick tip · IDR & Global'}
+                    </span>
+                  </span>
+                  <ArrowUpRight
+                    weight="bold"
+                    className="size-4 shrink-0 text-secondary transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-primary"
+                    aria-hidden="true"
+                  />
+                </m.a>
+              ) : null}
+            </div>
           </div>
         </m.section>
       ) : null}
