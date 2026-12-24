@@ -25,5 +25,13 @@ export const APP_ENV = {
   repoUrl:
     cleanEnvUrl(import.meta.env.VITE_REPO_URL as string | undefined) ||
     'https://github.com/andikaPalian/convertkan',
+  donateSaweriaUrl:
+    import.meta.env.VITE_DONATE_SAWERIA_URL === undefined
+      ? 'https://saweria.co/andikaPalian'
+      : cleanEnvUrl(import.meta.env.VITE_DONATE_SAWERIA_URL as string),
+  donateYappUrl:
+    import.meta.env.VITE_DONATE_YAPP_URL === undefined
+      ? 'https://yapp.ink/andikaPalian'
+      : cleanEnvUrl(import.meta.env.VITE_DONATE_YAPP_URL as string),
   commitSha: typeof __COMMIT_SHA__ !== 'undefined' ? __COMMIT_SHA__ : 'dev',
 } as const;

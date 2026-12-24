@@ -4,7 +4,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Moon, Sun } from 'lucide-react';
+import { Heart, Moon, Sun } from 'lucide-react';
 import { APP_ENV } from '../lib/env';
 import type { SupportedLang } from '../lib/i18n';
 
@@ -102,6 +102,28 @@ export function Layout({ lang, children }: LayoutProps) {
             <Link to={`/${lang}/privacy`} className="hover:text-primary">
               {t('footer.privacy')}
             </Link>
+            {APP_ENV.donateSaweriaUrl ? (
+              <a
+                href={APP_ENV.donateSaweriaUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 hover:text-primary"
+              >
+                <Heart className="size-3" aria-hidden="true" />
+                Saweria
+              </a>
+            ) : null}
+            {APP_ENV.donateYappUrl ? (
+              <a
+                href={APP_ENV.donateYappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 hover:text-primary"
+              >
+                <Heart className="size-3" aria-hidden="true" />
+                Yapp
+              </a>
+            ) : null}
           </div>
           <p>© 2026 Andika Palian · AGPL-3.0-or-later</p>
         </div>

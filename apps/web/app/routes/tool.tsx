@@ -666,6 +666,26 @@ export default function ToolPage() {
         return;
       }
 
+      if (toolKind === 'structured-data') {
+        const result = await runLocal((api) =>
+          api.convertStructuredData(textInput, structuredFrom, structuredTo),
+        );
+        setTextOutput(result);
+        setCopiedStructured(false);
+        setProgress(100);
+        void recordHistory({
+          toolPath: location.pathname,
+          toolLabel: titleLabel,
+          fileCount: 1,
+          sampleFileName: files[0]?.file.name ?? `data.${structuredFrom}`,
+          inputFormat: structuredFrom,
+          outputFormat: structuredTo,
+          totalInputBytes: new Blob([textInput]).size,
+          totalOutputBytes: new Blob([result]).size,
+        });
+        return;
+      }
+
       if (files.length === 0) {
         throw new Error(lang === 'id' ? 'Tambahkan minimal 1 file dulu.' : 'Add at least 1 file first.');
       }
@@ -1037,26 +1057,6 @@ export default function ToolPage() {
           setFfmpegStage(null);
           if (abortRef.current === controller) abortRef.current = null;
         }
-      }
-
-      if (toolKind === 'structured-data') {
-        const result = await runLocal((api) =>
-          api.convertStructuredData(textInput, structuredFrom, structuredTo),
-        );
-        setTextOutput(result);
-        setCopiedStructured(false);
-        setProgress(100);
-        void recordHistory({
-          toolPath: location.pathname,
-          toolLabel: titleLabel,
-          fileCount: 1,
-          sampleFileName: files[0]?.file.name ?? `data.${structuredFrom}`,
-          inputFormat: structuredFrom,
-          outputFormat: structuredTo,
-          totalInputBytes: new Blob([textInput]).size,
-          totalOutputBytes: new Blob([result]).size,
-        });
-        return;
       }
 
       if (toolKind === 'ocr') {

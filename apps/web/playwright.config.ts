@@ -18,7 +18,6 @@ export default defineConfig({
       name: 'chromium',
       use: {
         ...devices['Desktop Chrome'],
-        ...(isCi ? {} : { channel: 'chrome' }),
       },
     },
     { name: 'firefox', use: { ...devices['Desktop Firefox'] } },

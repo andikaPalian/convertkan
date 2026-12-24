@@ -1,8 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Andika Palian
 
+import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
+
+const require = createRequire(import.meta.url);
+const { strToU8, zipSync } = require(
+  '../../../packages/converters/node_modules/fflate/lib/node.cjs',
+) as {
+  strToU8: (text: string) => Uint8Array;
+  zipSync: (files: Record<string, Uint8Array>) => Uint8Array;
+};
 
 const requests = new WeakMap<object, string[]>();
 
@@ -103,6 +112,12 @@ test('exposes static compliance, PWA, and SEO endpoints', async ({ request, page
   const source = page.locator('footer a', { hasText: 'Source code' });
   await expect(source).toBeVisible();
   await expect(source).toHaveAttribute('href', /\/tree\/[0-9a-f]{7,40}$/);
+  const saweria = page.locator('footer a', { hasText: 'Saweria' });
+  await expect(saweria).toHaveAttribute('href', 'https://saweria.co/andikaPalian');
+  await expect(saweria).toHaveAttribute('rel', 'noopener noreferrer');
+  const yapp = page.locator('footer a', { hasText: 'Yapp' });
+  await expect(yapp).toHaveAttribute('href', 'https://yapp.ink/andikaPalian');
+  await expect(yapp).toHaveAttribute('rel', 'noopener noreferrer');
   const origin = new URL((await page.locator('link[rel=canonical]').getAttribute('href'))!).origin;
   const robots = await (await request.get('/robots.txt')).text();
   expect(robots).toContain('Sitemap: ' + origin + '/sitemap.xml');
@@ -194,7 +209,17 @@ test('reloads a visited tool and processes data offline', async ({ page, context
 
 test('mobile pages have named controls, localized SEO and no horizontal overflow', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
-  for (const path of ['/id', '/id/compress/image', '/id/licenses', '/id/privacy']) {
+  for (const path of [
+    '/id',
+    '/id/compress/image',
+    '/id/licenses',
+    '/id/privacy',
+    '/id/tools/watermark-id',
+    '/id/convert/spreadsheet',
+    '/id/convert/data',
+    '/id/convert/docx',
+    '/id/tools/ocr',
+  ]) {
     await page.goto(path, { waitUntil: 'networkidle' });
     await expect(page.locator('h1')).toHaveCount(1);
     await expect(page.locator('meta[name=description]')).toHaveAttribute('content', /.+/);
@@ -221,6 +246,39 @@ test('renders each page through the PDF registry adapter', async ({ page }) => {
   await page.locator('input[type=file]').first().setInputFiles(FIXTURE_PDF);
   await page.getByRole('button', { name: 'Process Locally' }).click();
   await expect(page.getByText('sample-multi-page-page-3.jpg')).toBeVisible({ timeout: 15000 });
+});
+
+test('converts DOCX to HTML inside a sandboxed iframe with zero errors and uploads', async ({ page }) => {
+  const pageErrors: string[] = [];
+  const consoleErrors: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(String(err)));
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text());
+  });
+
+  const docxBytes = zipSync({
+    'word/document.xml': strToU8(
+      '<?xml version="1.0" encoding="UTF-8"?>' +
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+        '<w:body><w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>' +
+        '<w:r><w:t>Local DOCX Preview</w:t></w:r></w:p></w:body></w:document>',
+    ),
+  });
+
+  await page.goto('/en/convert/docx', { waitUntil: 'networkidle' });
+  await page.locator('select').first().selectOption('html');
+  await page.locator('input[type=file]').first().setInputFiles({
+    name: 'local-only-canary.docx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    buffer: Buffer.from(docxBytes),
+  });
+  await page.getByRole('button', { name: 'Process Locally' }).click();
+
+  const previewFrame = page.locator('iframe[sandbox=""]');
+  await expect(previewFrame).toBeVisible({ timeout: 10000 });
+  await expect(previewFrame).toHaveAttribute('srcdoc', /<h1>Local DOCX Preview<\/h1>/);
+  expect(pageErrors).toEqual([]);
+  expect(consoleErrors).toEqual([]);
 });
 
 test('converts JSON to YAML and CSV to XLSX locally without uploading', async ({ page }) => {
@@ -252,7 +310,7 @@ test('watermarks an ID image locally, records metadata history, and clears it in
       'base64',
     ),
   });
-  await page.getByRole('button', { name: 'Proses Lokal' }).click();
+  await page.getByRole('button', { name: 'Proses Sekarang (Lokal)' }).click();
   await expect(page.getByText('local-only-canary-ktp-watermarked.jpg')).toBeVisible({
     timeout: 15000,
   });
