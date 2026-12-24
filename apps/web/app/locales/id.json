@@ -16,7 +16,7 @@
     "titlePrefix": "Konversi & Kompres File dengan",
     "highlight": "#100% Lokal",
     "titleSuffix": "di Browser",
-    "subtitle": "Gratis, tanpa akun, tanpa batas harian, dan tanpa watermark. Semua diproses di perangkat Anda."
+    "subtitle": "Gratis, tanpa akun, dan tanpa watermark. File KTP, PDF, atau foto Anda diproses langsung di perangkat ini dan tidak pernah diunggah ke server."
   },
   "dropzone": {
     "tabAll": "Semua",
@@ -25,16 +25,16 @@
     "tabMedia": "Video & Audio",
     "tabPreset": "Preset",
     "title": "Jatuhkan file atau folder di sini",
-    "dragTitle": "Lepaskan untuk deteksi & siapkan file secara lokal",
+    "dragTitle": "Lepaskan file untuk langsung disiapkan di perangkat Anda",
     "selectFiles": "Pilih File",
     "selectFolder": "Pilih Folder",
     "pasteHint": "atau tekan Ctrl+V untuk menempel gambar",
     "formatsHint": "PDF · JPG · PNG · WebP · AVIF · HEIC · MP4 · MP3 · DOCX · ZIP",
-    "queuedTitle": "Antrean file (deteksi magic bytes)",
+    "queuedTitle": "File siap diproses",
     "clearQueue": "Bersihkan",
-    "downloadZip": "Unduh sebagai ZIP (lokal)",
-    "zipSuccess": "Arsip ZIP dibuat 100% lokal tanpa upload.",
-    "memoryWarn": "Ukuran file besar untuk estimasi RAM perangkat ini. Proses satu per satu agar tab tetap stabil."
+    "downloadZip": "Unduh sebagai ZIP",
+    "zipSuccess": "Arsip ZIP selesai dibuat langsung di perangkat Anda tanpa upload.",
+    "memoryWarn": "Ukuran file cukup besar untuk perangkat ini. Proses satu per satu agar halaman tetap lancar."
   },
   "categories": {
     "pill": "#Tools",
@@ -68,7 +68,7 @@
     "scheduledTitle": "Mesin siap diintegrasikan pada Fase 1–3",
     "scheduledBody": "Halaman tool ini sudah ter-prerender dan siap dipakai. Jatuhkan file di bawah untuk menguji deteksi magic bytes dan membuat arsip ZIP lokal sebelum mesin konversi dihubungkan.",
     "seoHeading": "Cara Convertkan memproses file Anda",
-    "seoBody": "Seluruh proses berjalan di dalam browser menggunakan Web Worker, WebAssembly, dan WebCodecs. Dokumen Anda tidak pernah meninggalkan perangkat."
+    "seoBody": "Semua proses berjalan langsung di HP atau komputer Anda, bukan di server luar. Dokumen Anda tidak pernah meninggalkan perangkat."
   },
   "privacy": {
     "title": "Privasi & Jaminan Tanpa Upload",

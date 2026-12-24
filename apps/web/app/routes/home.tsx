@@ -615,7 +615,7 @@ export default function HomePage() {
           },
           {
             label: 'OCR · Searchable PDF',
-            hint: isId ? 'Baca teks dari scan (ID/EN)' : 'Extract text from scans',
+            hint: isId ? 'Baca teks dari foto/scan (ID/EN)' : 'Read text from scans (EN/ID)',
             href: `/${lang}/tools/ocr`,
             icon: <Scan weight="duotone" className="size-4" aria-hidden="true" />,
           },
@@ -627,7 +627,7 @@ export default function HomePage() {
           },
           {
             label: isId ? 'Kunci PDF' : 'Protect PDF',
-            hint: isId ? 'Enkripsi password AES-256' : 'AES-256 password lock',
+            hint: isId ? 'Kunci dokumen dengan kata sandi' : 'Lock with a password',
             href: `/${lang}/pdf/protect`,
             icon: <LockKey weight="duotone" className="size-4" aria-hidden="true" />,
           },
@@ -809,37 +809,37 @@ export default function HomePage() {
     ? [
         {
           q: 'Apakah dokumen ber-e-Meterai atau tanda tangan digital aman di sini?',
-          a: 'Mengubah atau mengompres ulang PDF bertanda tangan digital dapat membatalkan validitas kriptografis tanda tangan tersebut. Convertkan memeriksa keberadaan tanda tangan PDF di browser sebelum memproses dan menampilkan peringatan otomatis.',
+          a: 'Mengubah atau mengompres ulang PDF yang memiliki e-Meterai atau tanda tangan digital bisa membuat tanda tangannya tidak lagi terbaca sah. Convertkan mengecek tanda tangan tersebut secara otomatis di perangkat Anda dan memberi peringatan sebelum proses dijalankan.',
         },
         {
-          q: 'Kenapa beberapa fitur seperti MP3, Ghostscript, atau OCR perlu mengunduh file tambahan?',
-          a: 'Agar halaman utama tetap ringan, mesin besar seperti Ghostscript WASM, ffmpeg.wasm (untuk MP3/FLAC/video lawas), dan model OCR Bahasa Indonesia/Inggris (tessdata) hanya diunduh satu kali saat Anda membutuhkannya. Unduhan diperiksa dengan hash SHA-256 sebelum dijalankan lalu disimpan di cache browser.',
+          q: 'Kenapa beberapa fitur seperti MP3 atau baca teks (OCR) butuh unduhan tambahan?',
+          a: 'Agar halaman utama tetap ringan dan cepat dibuka, komponen khusus untuk MP3, video format lama, dan baca teks Indonesia/Inggris (OCR) hanya diunduh satu kali saat Anda memakainya. Komponen dicek keasliannya otomatis, lalu disimpan di perangkat agar bisa dipakai offline tanpa mengirim file Anda.',
         },
         {
           q: 'Apakah ada batas ukuran file atau kuota harian?',
-          a: 'Tidak ada kuota harian, akun, atau watermark dari server. Batas praktis hanya bergantung pada RAM perangkat dan browser Anda. Untuk file sangat besar, Convertkan menampilkan peringatan memori agar proses tetap stabil.',
+          a: 'Tidak ada batas harian, tidak perlu login, dan tidak ada watermark. Batas ukuran hanya mengikuti kapasitas RAM HP atau komputer Anda. Jika file terlalu besar, Convertkan memberi peringatan terlebih dahulu agar proses tetap lancar.',
         },
         {
           q: 'Bisakah Convertkan dipakai saat offline?',
-          a: 'Ya. Setelah halaman dan tool yang Anda pakai selesai dimuat, Service Worker menyimpan aset lokal sehingga konversi seperti gambar, PDF, DOCX, spreadsheet, dan data tetap berjalan bahkan dalam Mode Pesawat.',
+          a: 'Bisa. Setelah halaman dan alat yang Anda butuhkan pernah dibuka, Convertkan menyimpannya di perangkat sehingga tetap bisa dipakai bahkan saat Mode Pesawat aktif.',
         },
       ]
     : [
         {
           q: 'Is it safe to compress or edit digitally signed PDFs?',
-          a: 'Re-saving or compressing a PDF with a digital signature (including e-Meterai) can invalidate its cryptographic signature. Convertkan scans PDFs locally before processing and warns you automatically when a signature is detected.',
+          a: 'Compressing or re-saving a digitally signed PDF can break its official signature validity. Convertkan checks for signatures on your device first and warns you automatically before making changes.',
         },
         {
-          q: 'Why do MP3 encoding, Ghostscript, or OCR download extra files?',
-          a: 'To keep the initial page fast and lightweight, heavy engines like Ghostscript WASM, ffmpeg.wasm (for MP3, FLAC, and legacy video), and OCR language models (eng, ind) download once on demand. Files are verified against pinned SHA-256 hashes before running and cached locally.',
+          q: 'Why do features like MP3 or text recognition (OCR) download an extra component?',
+          a: 'To keep the main page fast and lightweight, specialized components for MP3, older video formats, and English/Indonesian text recognition (OCR) download once only when you need them. They are verified automatically and cached on your device for offline use without uploading your files.',
         },
         {
           q: 'Are there daily limits or maximum file sizes?',
-          a: 'There are no server quotas, accounts, or watermarks. Practical limits depend only on your browser and device RAM. When a large file is queued, Convertkan shows a memory stability notice before processing.',
+          a: 'There are no daily quotas, accounts, or watermarks. Practical size limits depend only on your phone or computer memory. For very large files, Convertkan warns you ahead of time so the page stays stable.',
         },
         {
           q: 'Does Convertkan work offline?',
-          a: 'Yes. Once visited, the Service Worker caches the app shell and visited local engines so image, PDF, DOCX, spreadsheet, and data tools keep working in Airplane Mode.',
+          a: 'Yes. Once you visit the site and open a tool, Convertkan caches it on your device so you can keep converting even in Airplane Mode.',
         },
       ];
 
@@ -974,8 +974,8 @@ export default function HomePage() {
                     </p>
                     <p className="mt-1 text-xs leading-relaxed text-secondary">
                       {isId
-                        ? 'File disimpan di memori browser dan langsung siap diproses di tool pilihan Anda.'
-                        : 'Files stay in browser memory and carry straight into any tool you choose.'}
+                        ? 'File tetap di perangkat Anda (tidak diunggah) dan langsung siap dibuka di alat pilihan Anda.'
+                        : 'Files stay on your device (never uploaded) and carry straight into any tool you choose.'}
                     </p>
 
                     <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
@@ -1459,12 +1459,14 @@ export default function HomePage() {
                   id="verify-local-heading"
                   className="font-display text-2xl font-bold tracking-tight text-primary sm:text-[28px]"
                 >
-                  {isId ? 'Mengapa 100% lokal bisa dibuktikan sendiri?' : 'Why 100% local is verifiable'}
+                  {isId
+                    ? 'Kenapa aman untuk KTP, ijazah, dan dokumen pribadi?'
+                    : 'Why your files stay genuinely private'}
                 </h2>
                 <p className="mt-2 text-sm leading-relaxed text-secondary">
                   {isId
-                    ? 'File Anda tidak pernah melewati server siapa pun. Semua proses konversi dan kompresi berjalan langsung di dalam browser perangkat Anda.'
-                    : 'Your files never pass through an upload server. Every conversion and compression runs directly inside your browser.'}
+                    ? 'Convertkan tidak punya server untuk menerima file Anda. Semuanya dikerjakan langsung di perangkat ini dan bisa Anda buktikan sendiri.'
+                    : 'Convertkan has no server to receive your files. Everything runs on your own device, and you can verify it yourself.'}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2.5 lg:shrink-0">
@@ -1502,8 +1504,8 @@ export default function HomePage() {
                 </h3>
                 <p className="mt-1.5 text-sm leading-relaxed text-secondary">
                   {isId
-                    ? 'Matikan koneksi setelah halaman dimuat. Tool gambar, PDF, DOCX, spreadsheet, dan data tetap bisa dijalankan penuh.'
-                    : 'Disconnect after the page loads. Image, PDF, DOCX, spreadsheet, and data tools keep running locally.'}
+                    ? 'Matikan internet setelah halaman terbuka. Alat PDF, foto, Word, dan Excel tetap bisa dipakai penuh.'
+                    : 'Turn off Wi-Fi after the page loads. PDF, image, Word, and spreadsheet tools keep working.'}
                 </p>
               </div>
 
@@ -1517,12 +1519,12 @@ export default function HomePage() {
                   </span>
                 </div>
                 <h3 className="mt-4 font-display text-base font-bold text-primary">
-                  {isId ? 'Periksa tab Network di DevTools' : 'Inspect the DevTools Network tab'}
+                  {isId ? 'Tanpa pengiriman file keluar' : 'Zero files leave your device'}
                 </h3>
                 <p className="mt-1.5 text-sm leading-relaxed text-secondary">
                   {isId
-                    ? 'Saat menjatuhkan dokumen sensitif, tidak ada request POST atau PUT yang mengirim isi file Anda keluar perangkat.'
-                    : 'When dropping sensitive documents, zero POST or PUT payloads leave your browser.'}
+                    ? 'Saat memilih KTP atau PDF, tidak ada file yang dikirim ke internet. Pengguna teknis bisa memastikannya lewat tab Network (F12).'
+                    : 'When you drop an ID or PDF, nothing is sent over the network. Technical users can confirm zero uploads in DevTools Network (F12).'}
                 </p>
               </div>
 
@@ -1536,12 +1538,12 @@ export default function HomePage() {
                   </span>
                 </div>
                 <h3 className="mt-4 font-display text-base font-bold text-primary">
-                  {isId ? 'Open source di bawah AGPL-3.0' : 'Open source under AGPL-3.0'}
+                  {isId ? 'Kode terbuka & bisa diperiksa' : 'Open code anyone can inspect'}
                 </h3>
                 <p className="mt-1.5 text-sm leading-relaxed text-secondary">
                   {isId
-                    ? 'Kode sumber aktif ditautkan langsung di footer ke commit build yang sedang Anda buka.'
-                    : 'The footer links directly to the exact Git commit serving this build.'}
+                    ? 'Tidak ada proses tersembunyi. Seluruh kode terbuka di GitHub di bawah lisensi AGPL-3.0 agar siapa pun bebas mengeceknya.'
+                    : 'Nothing runs behind closed doors. The full source code is public on GitHub under AGPL-3.0 for anyone to audit.'}
                 </p>
               </div>
             </div>
@@ -1568,8 +1570,8 @@ export default function HomePage() {
                 </h2>
                 <p className="mt-2 text-sm leading-relaxed text-secondary">
                   {isId
-                    ? 'Jawaban singkat seputar keamanan dokumen, unduhan mesin tambahan, batas RAM, dan pemakaian offline.'
-                    : 'Quick answers about document safety, optional engine downloads, RAM limits, and offline use.'}
+                    ? 'Jawaban singkat soal keamanan dokumen, komponen tambahan, batas ukuran, dan cara pakai offline.'
+                    : 'Quick answers about document safety, optional components, file size limits, and offline use.'}
                 </p>
               </div>
 

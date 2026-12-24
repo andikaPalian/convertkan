@@ -83,8 +83,8 @@ export function HistoryPanel({ lang }: { lang: SupportedLang }) {
             <span className="text-xs text-secondary">
               {enabled
                 ? isId
-                  ? 'Metadata saja di browser ini, isi file tidak pernah disimpan.'
-                  : 'Metadata only in this browser, file contents are never stored.'
+                  ? 'Hanya mencatat nama & ukuran file terakhir di perangkat ini, isi dokumen tidak pernah disimpan.'
+                  : 'Saves only recent file names and sizes on this device. File contents are never stored.'
                 : isId
                   ? 'Pencatatan dinonaktifkan.'
                   : 'Logging is paused.'}
@@ -123,7 +123,7 @@ export function HistoryPanel({ lang }: { lang: SupportedLang }) {
               {isId ? 'Riwayat Lokal' : 'Local History'}
             </h2>
             <Badge tone="privacy">
-              {isId ? 'Metadata saja · 100% Lokal' : 'Metadata only · 100% Local'}
+              {isId ? 'Nama & ukuran saja · 100% Lokal' : 'Names & sizes only · 100% Local'}
             </Badge>
           </div>
 

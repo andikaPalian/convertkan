@@ -16,7 +16,7 @@
     "titlePrefix": "Convert & Compress Files with",
     "highlight": "#100% Local",
     "titleSuffix": "Privacy",
-    "subtitle": "Free, no accounts, no daily limits, and no watermarks. Everything runs inside your browser."
+    "subtitle": "Free, no accounts, and no watermarks. Your IDs, PDFs, and photos are processed right on your device and never uploaded to any server."
   },
   "dropzone": {
     "tabAll": "All",
@@ -25,16 +25,16 @@
     "tabMedia": "Video & Audio",
     "tabPreset": "Presets",
     "title": "Drop files or a folder here",
-    "dragTitle": "Release to detect & prepare files locally",
+    "dragTitle": "Release to prepare your files right on this device",
     "selectFiles": "Choose Files",
     "selectFolder": "Choose Folder",
     "pasteHint": "or press Ctrl+V to paste an image",
     "formatsHint": "PDF · JPG · PNG · WebP · AVIF · HEIC · MP4 · MP3 · DOCX · ZIP",
-    "queuedTitle": "Queued files (detected by magic bytes)",
+    "queuedTitle": "Files ready to process",
     "clearQueue": "Clear",
-    "downloadZip": "Download as ZIP (local)",
-    "zipSuccess": "ZIP archive generated locally with zero uploads.",
-    "memoryWarn": "Large file detected for this device's estimated RAM. Process one file at a time for best stability."
+    "downloadZip": "Download as ZIP",
+    "zipSuccess": "ZIP archive created right on your device with zero uploads.",
+    "memoryWarn": "This file is large for your device memory. Process one file at a time to keep things smooth."
   },
   "categories": {
     "pill": "#Tools",
@@ -68,7 +68,7 @@
     "scheduledTitle": "Engine ready for Phase 1–3 integration",
     "scheduledBody": "This tool route is prerendered and ready. Drop files below to inspect magic-byte detection and create local ZIP bundles while conversion engines are wired in next phases.",
     "seoHeading": "How Convertkan processes your files",
-    "seoBody": "Every operation runs strictly inside your browser using Web Workers, WebAssembly, and WebCodecs. Your documents never leave your device."
+    "seoBody": "Everything runs directly on your phone or computer, not on a remote server. Your documents never leave your device."
   },
   "privacy": {
     "title": "Privacy & Zero-Upload Guarantee",
