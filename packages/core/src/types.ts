@@ -39,6 +39,7 @@ export type FormatId =
   | 'json'
   | 'yaml'
   | 'xml'
+  | 'html'
   | 'csv'
   | 'srt'
   | 'vtt'

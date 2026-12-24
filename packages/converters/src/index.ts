@@ -92,6 +92,19 @@ export {
   type SpreadsheetWorkbook,
 } from './spreadsheet-engine';
 export {
+  convertDocx,
+  docxMimeForFormat,
+  docxToHtml,
+  docxToMarkdown,
+  docxToText,
+  readDocx,
+  type DocxBlock,
+  type DocxConvertResult,
+  type DocxDocument,
+  type DocxOutputFormat,
+  type DocxRun,
+} from './docx-engine';
+export {
   convertMedia,
   inspectMedia,
   getMediaCapabilities,

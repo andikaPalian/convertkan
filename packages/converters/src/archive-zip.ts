@@ -94,7 +94,7 @@ export async function extractZipBlob(
 
 export const zipCreateConverter: Converter = {
   id: 'archive.zip-create',
-  from: ['pdf', 'jpg', 'png', 'webp', 'avif', 'heic', 'gif', 'bmp', 'txt', 'md', 'json', 'yaml', 'xml', 'csv', 'xlsx', 'ods'],
+  from: ['pdf', 'jpg', 'png', 'webp', 'avif', 'heic', 'gif', 'bmp', 'txt', 'md', 'html', 'json', 'yaml', 'xml', 'csv', 'xlsx', 'ods', 'docx'],
   to: ['zip'],
   engine: 'local',
   quality: 'lossless',

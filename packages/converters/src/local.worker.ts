@@ -5,6 +5,7 @@ import { expose } from 'comlink';
 import { detectFormat } from '@convertkan/core';
 import { extractZipBlob, zipCreateConverter } from './archive-zip';
 import { convertStructuredData, csvToJson, jsonToCsv, srtToVtt, vttToSrt } from './data-engine';
+import { convertDocx } from './docx-engine';
 import { convertSpreadsheet, inspectSpreadsheet } from './spreadsheet-engine';
 
 const jobs = {
@@ -19,6 +20,7 @@ const jobs = {
   jsonToCsv,
   srtToVtt,
   vttToSrt,
+  convertDocx,
   inspectSpreadsheet,
   convertSpreadsheet,
 };

@@ -49,7 +49,7 @@ type HomeTabId = 'all' | 'pdf' | 'image' | 'media' | 'archive' | 'preset';
 const TAB_CONFIG: Record<HomeTabId, { accept?: string; hint: string }> = {
   all: {
     accept: undefined,
-    hint: 'PDF · JPG · PNG · WebP · XLSX · ODS · YAML · XML · MP4 · MP3 · ZIP',
+    hint: 'PDF · JPG · PNG · WebP · DOCX · XLSX · ODS · YAML · XML · MP4 · MP3 · ZIP',
   },
   pdf: {
     accept: 'application/pdf,.pdf',
@@ -64,8 +64,8 @@ const TAB_CONFIG: Record<HomeTabId, { accept?: string; hint: string }> = {
     hint: 'MP4 · WebM · MOV · MKV · AVI · WMV · FLV · 3GP · GIF · M4A · AAC · OGG · WAV · MP3 · FLAC',
   },
   archive: {
-    accept: '.zip,.xlsx,.ods,.json,.yaml,.yml,.xml,.csv,.srt,.vtt,application/zip,application/json,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet',
-    hint: 'XLSX · ODS · CSV · JSON · YAML · XML · ZIP · SRT ↔ VTT',
+    accept: '.zip,.docx,.xlsx,.ods,.json,.yaml,.yml,.xml,.csv,.srt,.vtt,application/zip,application/json,text/csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet',
+    hint: 'DOCX · XLSX · ODS · CSV · JSON · YAML · XML · ZIP · SRT ↔ VTT',
   },
   preset: {
     accept: 'image/*,video/*,application/pdf,.pdf',
@@ -217,6 +217,12 @@ export default function HomePage() {
     if (formats.has('zip')) {
       list.push({ label: lang === 'id' ? 'Ekstrak ZIP' : 'Extract ZIP', to: `/${lang}/tools/zip` });
     }
+    if (formats.has('docx')) {
+      list.push({
+        label: 'DOCX → TXT / HTML / MD',
+        to: `/${lang}/convert/docx`,
+      });
+    }
     if (formats.has('xlsx') || formats.has('ods') || formats.has('csv')) {
       list.push({
         label: 'XLSX ↔ ODS ↔ CSV ↔ JSON',
@@ -273,6 +279,7 @@ export default function HomePage() {
         ];
       case 'archive':
         return [
+          { label: 'DOCX → TXT / HTML / MD', to: `/${lang}/convert/docx` },
           { label: 'XLSX ↔ ODS ↔ CSV ↔ JSON', to: `/${lang}/convert/spreadsheet` },
           { label: 'JSON ↔ YAML ↔ XML', to: `/${lang}/convert/data` },
           { label: 'ZIP Create / Extract', to: `/${lang}/tools/zip` },
@@ -485,13 +492,14 @@ export default function HomePage() {
           <CategoryCard
             tone="office"
             icon={<Archive className="size-5" aria-hidden="true" />}
-            title={lang === 'id' ? 'Spreadsheet, Data & Arsip' : 'Spreadsheet, Data & Archive'}
+            title={lang === 'id' ? 'Office, Data & Arsip' : 'Office, Data & Archive'}
             description={
               lang === 'id'
-                ? 'Konversi XLSX ↔ ODS ↔ CSV ↔ JSON, JSON ↔ YAML ↔ XML, ZIP (anti zip-bomb), dan subtitle SRT ↔ VTT.'
-                : 'Convert XLSX ↔ ODS ↔ CSV ↔ JSON, JSON ↔ YAML ↔ XML, ZIP archives (zip-bomb guard), and SRT ↔ VTT subtitles.'
+                ? 'Konversi DOCX → TXT/HTML/MD, XLSX ↔ ODS ↔ CSV ↔ JSON, JSON ↔ YAML ↔ XML, ZIP, dan subtitle.'
+                : 'Convert DOCX → TXT/HTML/MD, XLSX ↔ ODS ↔ CSV ↔ JSON, JSON ↔ YAML ↔ XML, ZIP archives, and subtitles.'
             }
             links={[
+              { label: 'DOCX → TXT / HTML / MD', href: `/${lang}/convert/docx` },
               { label: 'XLSX ↔ ODS ↔ CSV ↔ JSON', href: `/${lang}/convert/spreadsheet` },
               { label: 'JSON ↔ YAML ↔ XML', href: `/${lang}/convert/data` },
               { label: 'ZIP Create / Extract', href: `/${lang}/tools/zip` },

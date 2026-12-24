@@ -42,6 +42,7 @@ import {
   unlockPdf,
   watermarkImage,
   watermarkPdf,
+  type DocxOutputFormat,
   type FfmpegStage,
   type ImageCodecMode,
   type MediaCapabilities,
@@ -104,6 +105,7 @@ type ToolKind =
   | 'srt-vtt'
   | 'spreadsheet'
   | 'structured-data'
+  | 'docx'
   | MediaToolKind;
 
 interface OutputItem {
@@ -153,6 +155,7 @@ function resolveToolKind(pathname: string, presetOutput?: string): ToolKind {
   if (pathname.includes('/convert/srt-to-vtt')) return 'srt-vtt';
   if (pathname.includes('/convert/spreadsheet')) return 'spreadsheet';
   if (pathname.includes('/convert/data')) return 'structured-data';
+  if (pathname.includes('/convert/docx')) return 'docx';
   if (presetOutput === 'pdf') return 'pdf-compress';
   if (presetOutput === 'mp4') return 'video-compress';
   return 'image';
@@ -166,6 +169,7 @@ const ROUTE_TITLES: Record<string, { en: string; id: string }> = {
   'watermark-id': { en: 'ID & Document Watermark', id: 'Watermark KTP & Dokumen' },
   spreadsheet: { en: 'Spreadsheet Converter (XLSX · ODS · CSV · JSON)', id: 'Konverter Spreadsheet (XLSX · ODS · CSV · JSON)' },
   data: { en: 'JSON · YAML · XML Converter', id: 'Konverter JSON · YAML · XML' },
+  docx: { en: 'DOCX to TXT / HTML / Markdown', id: 'DOCX ke TXT / HTML / Markdown' },
 };
 
 export function meta({ params }: { params: Record<string, string | undefined> }) {
@@ -297,6 +301,11 @@ export default function ToolPage() {
   const [sheetInspect, setSheetInspect] = useState<SpreadsheetInspectResult | undefined>();
   const [inspectingSheet, setInspectingSheet] = useState(false);
   const [copiedStructured, setCopiedStructured] = useState(false);
+  const [docxOutputFormat, setDocxOutputFormat] = useState<DocxOutputFormat>('md');
+  const [docxPreviewText, setDocxPreviewText] = useState('');
+  const [docxStats, setDocxStats] = useState<{ paragraphs: number; tables: number; words: number } | undefined>();
+  const [docxHtmlView, setDocxHtmlView] = useState<'rendered' | 'source'>('rendered');
+  const [copiedDocx, setCopiedDocx] = useState(false);
 
   // Cleanup generated object URLs when replaced/unmounted
   useEffect(() => {
@@ -330,6 +339,11 @@ export default function ToolPage() {
     if (toolKind === 'structured-data') {
       setTextOutput('');
       setCopiedStructured(false);
+    }
+    if (toolKind === 'docx') {
+      setDocxPreviewText('');
+      setDocxStats(undefined);
+      setCopiedDocx(false);
     }
     if (isMediaToolKind(toolKind)) {
       setMediaSettings(defaultMediaSettings(toolKind, activePresetFromRoute));
@@ -1012,6 +1026,36 @@ export default function ToolPage() {
         return;
       }
 
+      if (toolKind === 'docx') {
+        const next: OutputItem[] = [];
+        for (let i = 0; i < files.length; i += 1) {
+          const item = files[i]!;
+          const res = await runLocal((api) =>
+            api.convertDocx(item.file, { outputFormat: docxOutputFormat }),
+          );
+          if (i === 0) {
+            setDocxPreviewText(res.text);
+            setDocxStats({
+              paragraphs: res.paragraphCount,
+              tables: res.tableCount,
+              words: res.wordCount,
+            });
+            setCopiedDocx(false);
+          }
+          const base = item.file.name.replace(/\.[^.]+$/, '');
+          next.push({
+            name: `${base}.${docxOutputFormat}`,
+            blob: res.blob,
+            url: URL.createObjectURL(res.blob),
+            originalBytes: item.file.size,
+            metTarget: true,
+          });
+          setProgress(Math.round(((i + 1) / files.length) * 100));
+        }
+        finishOutputs(next);
+        return;
+      }
+
       if (toolKind === 'spreadsheet') {
         const next: OutputItem[] = [];
         for (let i = 0; i < files.length; i += 1) {
@@ -1110,7 +1154,9 @@ export default function ToolPage() {
             ? 'Memproses lokal…'
             : 'Processing locally…';
   const dropzoneAccept =
-    toolKind === 'spreadsheet'
+    toolKind === 'docx'
+      ? '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+      : toolKind === 'spreadsheet'
       ? '.xlsx,.ods,.csv,.json,text/csv,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet'
       : toolKind === 'watermark-id'
       ? 'image/*,.heic,.heif,application/pdf,.pdf'
@@ -1124,7 +1170,9 @@ export default function ToolPage() {
               ? 'audio/*,video/*,.mp4,.webm,.mov,.mkv,.avi,.wmv,.flv,.3gp,.m4a,.aac,.ogg,.wav,.mp3,.flac'
               : undefined;
   const dropzoneHint =
-    toolKind === 'spreadsheet'
+    toolKind === 'docx'
+      ? 'DOCX (Microsoft Word / LibreOffice)'
+      : toolKind === 'spreadsheet'
       ? 'XLSX · ODS · CSV · JSON'
       : toolKind === 'watermark-id'
       ? 'JPG · PNG · WebP · HEIC · PDF'
@@ -1504,6 +1552,74 @@ export default function ToolPage() {
             </div>
           ) : null}
 
+          {toolKind === 'docx' && docxPreviewText ? (
+            <div className="space-y-3 rounded-2xl border-[1.5px] border-ink bg-surface p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-bold text-primary">
+                    {lang === 'id' ? 'Pratinjau Dokumen' : 'Document Preview'}
+                  </span>
+                  {docxStats ? (
+                    <>
+                      <Badge tone="neutral">{docxStats.words} {lang === 'id' ? 'kata' : 'words'}</Badge>
+                      <Badge tone="neutral">{docxStats.paragraphs} {lang === 'id' ? 'blok' : 'blocks'}</Badge>
+                      {docxStats.tables > 0 ? (
+                        <Badge tone="neutral">{docxStats.tables} {lang === 'id' ? 'tabel' : 'tables'}</Badge>
+                      ) : null}
+                    </>
+                  ) : null}
+                </div>
+                <div className="flex items-center gap-2">
+                  {docxOutputFormat === 'html' ? (
+                    <div className="inline-flex rounded-lg border border-ink bg-subtle p-0.5 text-xs font-semibold">
+                      <button
+                        type="button"
+                        aria-pressed={docxHtmlView === 'rendered'}
+                        onClick={() => setDocxHtmlView('rendered')}
+                        className={`rounded-md px-2 py-1 ${docxHtmlView === 'rendered' ? 'bg-surface text-primary' : 'text-secondary'}`}
+                      >
+                        {lang === 'id' ? 'Tampilan' : 'Preview'}
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={docxHtmlView === 'source'}
+                        onClick={() => setDocxHtmlView('source')}
+                        className={`rounded-md px-2 py-1 ${docxHtmlView === 'source' ? 'bg-surface text-primary' : 'text-secondary'}`}
+                      >
+                        HTML
+                      </button>
+                    </div>
+                  ) : null}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(docxPreviewText).then(() => {
+                        setCopiedDocx(true);
+                        setTimeout(() => setCopiedDocx(false), 1500);
+                      });
+                    }}
+                  >
+                    <Copy className="size-3.5" aria-hidden="true" />
+                    {copiedDocx ? (lang === 'id' ? 'Disalin!' : 'Copied!') : lang === 'id' ? 'Salin' : 'Copy'}
+                  </Button>
+                </div>
+              </div>
+              {docxOutputFormat === 'html' && docxHtmlView === 'rendered' ? (
+                <iframe
+                  sandbox=""
+                  srcDoc={docxPreviewText}
+                  title={lang === 'id' ? 'Pratinjau HTML terisolasi' : 'Sandboxed HTML preview'}
+                  className="h-80 w-full rounded-lg border border-ink bg-white"
+                />
+              ) : (
+                <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-lg border border-border-subtle bg-subtle p-3 font-mono text-xs text-primary">
+                  {docxPreviewText}
+                </pre>
+              )}
+            </div>
+          ) : null}
+
           {toolKind === 'pdf-to-txt' && extractedText ? (
             <div className="space-y-2 rounded-2xl border-[1.5px] border-ink bg-surface p-5">
               <div className="flex items-center justify-between">
@@ -1808,6 +1924,31 @@ export default function ToolPage() {
                   <option value={270}>270° (90° Counter-clockwise)</option>
                 </select>
               </label>
+            ) : null}
+
+            {toolKind === 'docx' ? (
+              <div className="space-y-3 text-sm">
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-secondary">
+                    {lang === 'id' ? 'Format output' : 'Output format'}
+                  </span>
+                  <select
+                    aria-label={lang === 'id' ? 'Format output DOCX' : 'DOCX output format'}
+                    value={docxOutputFormat}
+                    onChange={(e) => setDocxOutputFormat(e.target.value as DocxOutputFormat)}
+                    className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
+                  >
+                    <option value="md">Markdown (.md)</option>
+                    <option value="html">HTML (.html)</option>
+                    <option value="txt">Plain Text (.txt)</option>
+                  </select>
+                </label>
+                <p className="text-[11px] text-secondary">
+                  {lang === 'id'
+                    ? 'Mempertahankan heading, teks tebal/miring/coret, daftar bernomor/poin, tautan aman, dan tabel. Pratinjau HTML berjalan di dalam iframe sandbox.'
+                    : 'Preserves headings, bold/italic/strike, ordered/bullet lists, safe links, and tables. HTML previews run inside an isolated sandboxed iframe.'}
+                </p>
+              </div>
             ) : null}
 
             {toolKind === 'spreadsheet' ? (

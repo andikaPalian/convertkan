@@ -55,6 +55,7 @@ const FORMAT_META: Record<FormatId, { mime: string; extension: string }> = {
   json: { mime: 'application/json', extension: 'json' },
   yaml: { mime: 'application/yaml', extension: 'yaml' },
   xml: { mime: 'application/xml', extension: 'xml' },
+  html: { mime: 'text/html', extension: 'html' },
   csv: { mime: 'text/csv', extension: 'csv' },
   srt: { mime: 'application/x-subrip', extension: 'srt' },
   vtt: { mime: 'text/vtt', extension: 'vtt' },
@@ -114,6 +115,13 @@ function detectTextFormat(bytes: Uint8Array, ext: string): DetectedFormat | null
 
   if (text.startsWith('<svg') || (text.startsWith('<?xml') && text.includes('<svg'))) {
     return makeResult('svg', 'text');
+  }
+  const lowerStart = text.slice(0, 64).toLowerCase();
+  if (lowerStart.startsWith('<!doctype html') || lowerStart.startsWith('<html')) {
+    return makeResult('html', 'text');
+  }
+  if (ext === 'html' || ext === 'htm') {
+    return makeResult('html', text.startsWith('<') ? 'text' : 'extension');
   }
   if (text.startsWith('<?xml')) {
     return makeResult('xml', 'text');

@@ -29,6 +29,7 @@ const LOCALIZED_PATHS = [
   '/convert/srt-to-vtt',
   '/convert/spreadsheet',
   '/convert/data',
+  '/convert/docx',
   '/convert/video',
   '/compress/video',
   '/convert/video-to-gif',

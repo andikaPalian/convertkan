@@ -5,6 +5,7 @@ import type { RasterOutputFormat } from './image-engine';
 import type { MediaFormat, MediaOptions } from './media';
 import type { SpreadsheetFormat } from './spreadsheet-engine';
 import type { StructuredDataFormat } from './data-engine';
+import type { DocxOutputFormat } from './docx-engine';
 import { ConverterRegistry, type Converter, type ConverterRegistration } from '@convertkan/core';
 
 function registerEngine(
@@ -92,7 +93,7 @@ export function createDefaultRegistry(): ConverterRegistry {
 
   registry.register({
     id: 'archive.zip-create',
-    from: ['pdf', 'jpg', 'png', 'webp', 'avif', 'heic', 'gif', 'bmp', 'txt', 'md', 'json', 'yaml', 'xml', 'csv', 'xlsx', 'ods'],
+    from: ['pdf', 'jpg', 'png', 'webp', 'avif', 'heic', 'gif', 'bmp', 'txt', 'md', 'html', 'json', 'yaml', 'xml', 'csv', 'xlsx', 'ods', 'docx'],
     to: ['zip'],
     engine: 'local',
     quality: 'lossless',
@@ -245,6 +246,26 @@ export function createDefaultRegistry(): ConverterRegistry {
         detected.id === 'yaml' || detected.id === 'xml' ? detected.id : 'json';
       const converted = convertStructuredData(await file.text(), fromFormat, outputFormat);
       results.push(new Blob([converted], { type: mime }));
+      progress(Math.round(((i + 1) / files.length) * 100));
+    }
+    return results;
+  });
+
+  // Phase 3B — DOCX -> TXT / HTML / Markdown
+  registerEngine(registry, {
+    id: 'docx.convert',
+    from: ['docx'],
+    to: ['md', 'html', 'txt'],
+    engine: 'local',
+    quality: 'high',
+    phase: 3,
+  }, async (files, options, progress) => {
+    const { convertDocx } = await import('./docx-engine');
+    const outputFormat = options.outputFormat as DocxOutputFormat;
+    const results: Blob[] = [];
+    for (let i = 0; i < files.length; i += 1) {
+      const { blob } = await convertDocx(files[i]!, { outputFormat });
+      results.push(blob);
       progress(Math.round(((i + 1) / files.length) * 100));
     }
     return results;
