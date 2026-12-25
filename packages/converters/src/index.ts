@@ -54,6 +54,7 @@ export {
   pdfToDocx,
   pdfToImages,
   pdfToMarkdown,
+  renderPdfPagePreview,
   renderPdfThumbnails,
   rotatePdf,
   signPdfVisual,

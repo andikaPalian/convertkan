@@ -95,13 +95,11 @@ export function Dropzone({
         }`}
       >
         <div className="flex min-w-0 items-center gap-2.5 text-xs font-semibold text-primary">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface text-primary">
-            <Plus weight="bold" className="size-4" aria-hidden="true" />
-          </span>
+          <Plus weight="bold" className="size-4 shrink-0 text-secondary" aria-hidden="true" />
           <span className="truncate">{isDragging ? dragTitle : compactTitle ?? title}</span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="primary" size="sm" onClick={() => fileInputRef.current?.click()}>
+          <Button variant="secondary" size="sm" onClick={() => fileInputRef.current?.click()}>
             <TrayArrowUp weight="duotone" className="size-3.5" aria-hidden="true" />
             {selectFilesLabel}
           </Button>

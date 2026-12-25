@@ -7,7 +7,6 @@ import { useTranslation } from 'react-i18next';
 import { AnimatePresence, LazyMotion, MotionConfig, domMax } from 'motion/react';
 import * as m from 'motion/react-m';
 import {
-  ArrowClockwise,
   ArrowDown,
   ArrowLeft,
   ArrowRight,
@@ -67,7 +66,6 @@ import {
   type OcrStage,
   type PageNumberOptions,
   type PdfPageSizePreset,
-  type PdfThumbnailItem,
   type RasterOutputFormat,
   type SpreadsheetFormat,
   type SpreadsheetInspectResult,
@@ -76,6 +74,7 @@ import {
 import { SpreadsheetControls } from '../components/SpreadsheetControls';
 import { OcrControls } from '../components/OcrControls';
 import { PdfSignControls, defaultPdfSignState, type PdfSignUiState } from '../components/PdfSignControls';
+import { PdfOrganizeBoard, type OrganizePageItem } from '../components/PdfOrganizeBoard';
 import { ImageEditControls, defaultImageEditState, type ImageEditUiState } from '../components/ImageEditControls';
 import { CustomSelect } from '../components/CustomSelect';
 import { TOOL_CATEGORY_TINT, ToolIcon } from '../components/ToolIcon';
@@ -326,7 +325,8 @@ export default function ToolPage() {
     slug.includes('200kb') || activePresetFromRoute?.maxBytes ? 'strong' : 'vector',
   );
   const [pdfImageFormat, setPdfImageFormat] = useState<Exclude<RasterOutputFormat, 'avif'>>('jpg');
-  const [thumbnails, setThumbnails] = useState<Array<PdfThumbnailItem & { rotationDelta: 0 | 90 | 180 | 270 }>>([]);
+  const [thumbnails, setThumbnails] = useState<OrganizePageItem[]>([]);
+  const [initialThumbnails, setInitialThumbnails] = useState<OrganizePageItem[]>([]);
   const [loadingThumbs, setLoadingThumbs] = useState(false);
   const [pageNumberPos, setPageNumberPos] = useState<PageNumberOptions['position']>('bottom-center');
   const [pageNumberFormat, setPageNumberFormat] = useState<PageNumberOptions['format']>('n-of-total');
@@ -525,6 +525,7 @@ export default function ToolPage() {
     const loadThumbs = async () => {
       if (toolKind !== 'pdf-organize' || files.length === 0) {
         setThumbnails([]);
+        setInitialThumbnails([]);
         return;
       }
       setLoadingThumbs(true);
@@ -532,7 +533,14 @@ export default function ToolPage() {
       try {
         const list = await renderPdfThumbnails(files[0]!.file, 0.32);
         if (active) {
-          setThumbnails(list.map((item) => ({ ...item, rotationDelta: 0 })));
+          const mapped: OrganizePageItem[] = list.map((item) => ({
+            ...item,
+            id: `page-${item.pageIndex}`,
+            rotationDelta: 0 as const,
+            visualRotation: 0,
+          }));
+          setThumbnails(mapped);
+          setInitialThumbnails(mapped);
         }
       } catch (err) {
         if (active) {
@@ -705,6 +713,14 @@ export default function ToolPage() {
     replaceOutputs(next);
     logJobHistory(next, presetId);
   };
+
+  const handleReplaceOrganizeFile = async (picked: File) => {
+    clearFiles();
+    replaceOutputs([]);
+    await handleFilesSelected([picked]);
+  };
+
+  const isOrganizePdf = toolKind === 'pdf-organize';
 
   const handleRun = async () => {
     setError(null);
@@ -1625,25 +1641,236 @@ export default function ToolPage() {
         </AlertBanner>
       ) : null}
 
+      <ol
+        className="mb-4 flex flex-wrap items-center gap-2 font-mono text-[11px] font-medium"
+        aria-label={lang === 'id' ? 'Langkah kerja' : 'Workflow steps'}
+      >
+        {isTextTool ? (
+          <>
+            <li className={`inline-flex items-center gap-1 ${activeStep > 1 ? 'text-status-privacy' : 'font-semibold text-primary'}`}>
+              {activeStep > 1 ? <Check weight="bold" className="size-3" aria-hidden="true" /> : null}
+              <span>{lang === 'id' ? '1. Masukkan teks' : '1. Enter text'}</span>
+            </li>
+            <li aria-hidden="true" className="text-secondary">→</li>
+            <li className={`inline-flex items-center gap-1 ${activeStep === 3 ? 'text-status-privacy' : activeStep === 2 ? 'font-semibold text-primary' : 'text-secondary'}`}>
+              {activeStep === 3 ? <Check weight="bold" className="size-3" aria-hidden="true" /> : null}
+              <span>{lang === 'id' ? '2. Konversi' : '2. Convert'}</span>
+            </li>
+            <li aria-hidden="true" className="text-secondary">→</li>
+            <li className={activeStep === 3 ? 'font-semibold text-status-privacy' : 'text-secondary'}>
+              {lang === 'id' ? '3. Salin / Unduh' : '3. Copy / Download'}
+            </li>
+          </>
+        ) : (
+          <>
+            <li className={`inline-flex items-center gap-1 ${activeStep > 1 ? 'text-status-privacy' : 'font-semibold text-primary'}`}>
+              {activeStep > 1 ? <Check weight="bold" className="size-3" aria-hidden="true" /> : null}
+              <span>{lang === 'id' ? '1. Pilih file' : '1. Add files'}</span>
+            </li>
+            <li aria-hidden="true" className="text-secondary">→</li>
+            <li className={`inline-flex items-center gap-1 ${activeStep === 3 ? 'text-status-privacy' : activeStep === 2 ? 'font-semibold text-primary' : 'text-secondary'}`}>
+              {activeStep === 3 ? <Check weight="bold" className="size-3" aria-hidden="true" /> : null}
+              <span>
+                {files.length > 0
+                  ? lang === 'id'
+                    ? `2. Atur & proses (${files.length})`
+                    : `2. Adjust & run (${files.length})`
+                  : lang === 'id'
+                    ? '2. Atur & proses'
+                    : '2. Adjust & run'}
+              </span>
+            </li>
+            <li aria-hidden="true" className="text-secondary">→</li>
+            <li className={activeStep === 3 ? 'font-semibold text-status-privacy' : 'text-secondary'}>
+              {lang === 'id' ? '3. Unduh' : '3. Download'}
+            </li>
+          </>
+        )}
+      </ol>
+
       <div className="grid items-start gap-6 lg:grid-cols-12">
-        <div className="space-y-4 lg:col-span-7">
-          {isTextTool ? (
-            <div className="rounded-2xl border-[1.5px] border-ink bg-surface shadow-frame">
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-t-[14px] border-b border-border-subtle bg-subtle/70 px-4 py-2.5 text-xs">
-                <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] font-medium">
-                  <span className={activeStep >= 1 ? 'text-primary' : 'text-secondary'}>
-                    {lang === 'id' ? '1. Masukkan teks' : '1. Enter text'}
+        <div className={`space-y-4 ${isOrganizePdf ? 'lg:col-span-12' : 'lg:col-span-7'}`}>
+          {hasMediaRamWarning ? (
+            <AlertBanner tone="warn">{t('dropzone.memoryWarn')}</AlertBanner>
+          ) : null}
+
+          {error ? <AlertBanner tone="error">{error}</AlertBanner> : null}
+
+          <AnimatePresence mode="wait" initial={false}>
+            {busy && !isTextTool ? (
+              <m.div
+                key="processing-state"
+                initial={{ opacity: 0, y: 10, scale: 0.99 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -6, scale: 0.99 }}
+                transition={{ duration: 0.22, ease: EASE_OUT }}
+                className="space-y-4 rounded-2xl border-[1.5px] border-ink bg-surface p-5"
+              >
+                <div className="flex items-center gap-3">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-ink bg-subtle text-primary">
+                    <CircleNotch weight="bold" className="size-5 animate-spin" aria-hidden="true" />
                   </span>
-                  <span className="text-secondary" aria-hidden="true">→</span>
-                  <span className={activeStep >= 2 ? 'text-primary' : 'text-secondary'}>
-                    {lang === 'id' ? '2. Konversi' : '2. Convert'}
-                  </span>
-                  <span className="text-secondary" aria-hidden="true">→</span>
-                  <span className={activeStep === 3 ? 'font-bold text-status-privacy' : 'text-secondary'}>
-                    {lang === 'id' ? '3. Salin / Unduh' : '3. Copy / Download'}
-                  </span>
+                  <div className="min-w-0">
+                    <p className="font-display text-base font-bold text-primary">
+                      {lang === 'id' ? 'Sedang memproses di perangkat Anda…' : 'Processing on your device…'}
+                    </p>
+                    <p className="text-xs text-secondary">{progressLabel}</p>
+                  </div>
                 </div>
-              </div>
+                <ProgressBar value={progress} label={progressLabel} />
+                <div className="space-y-2 pt-1" aria-hidden="true">
+                  <div className="h-12 animate-pulse rounded-xl border border-border-subtle bg-subtle/70" />
+                  <div className="h-12 w-4/5 animate-pulse rounded-xl border border-border-subtle bg-subtle/50" />
+                </div>
+              </m.div>
+            ) : outputs.length > 0 ? (
+              <m.div
+                key="outputs-ready"
+                initial={{ opacity: 0, y: 14, scale: 0.985 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -6, scale: 0.99 }}
+                transition={{ duration: 0.32, ease: EASE_OUT }}
+                className="space-y-4 rounded-2xl border-[1.5px] border-ink bg-surface p-5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-3">
+                  <h2 className="inline-flex items-center gap-2 font-display text-lg font-bold text-primary">
+                    <m.span
+                      initial={{ scale: 0.6, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      transition={{ type: 'spring', stiffness: 460, damping: 24, delay: 0.05 }}
+                      className="inline-flex text-status-privacy"
+                      aria-hidden="true"
+                    >
+                      <CheckCircle weight="duotone" className="size-5" />
+                    </m.span>
+                    <span>
+                      {lang === 'id' ? 'Hasil Siap Unduh' : 'Ready to Download'} ({outputs.length})
+                    </span>
+                  </h2>
+                  {outputs.length > 1 ? (
+                    <Button variant="primary" size="sm" onClick={() => void handleDownloadAllZip().catch((error) => setError(String(error)))}>
+                      <FileZip weight="duotone" className="size-4" aria-hidden="true" />
+                      {lang === 'id' ? 'Unduh Semua (.ZIP)' : 'Download All (.ZIP)'}
+                    </Button>
+                  ) : null}
+                </div>
+
+                <div className="divide-y divide-border-subtle">
+                {outputs.map((item, idx) => {
+                  const savings =
+                    item.originalBytes && item.originalBytes > 0
+                      ? Math.round((1 - item.blob.size / item.originalBytes) * 100)
+                      : null;
+                  return (
+                    <m.div
+                      key={item.url}
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.26, delay: Math.min(idx * 0.045, 0.24), ease: EASE_OUT }}
+                      className="space-y-3 py-4 first:pt-0 last:pb-0"
+                    >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate font-mono text-xs font-semibold text-primary">
+                          {item.name}
+                        </p>
+                        <p className="font-mono text-xs text-secondary">
+                          {item.originalBytes ? `${formatBytes(item.originalBytes)} → ` : ''}
+                          <span className="font-semibold text-primary">
+                            {formatBytes(item.blob.size)}
+                          </span>
+                          {savings !== null ? ` (${savings >= 0 ? `-${savings}%` : `+${Math.abs(savings)}%`})` : ''}
+                        </p>
+                      </div>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() => triggerDownload(item.url, item.name)}
+                      >
+                        <DownloadSimple weight="bold" className="size-3.5" aria-hidden="true" />
+                        {lang === 'id' ? 'Unduh' : 'Download'}
+                      </Button>
+                    </div>
+
+                    {item.metTarget === false ? (
+                      <AlertBanner tone="warn">
+                        {lang === 'id'
+                          ? 'Batas kualitas minimum tercapai; hasil di atas adalah ukuran terkecil yang masih layak.'
+                          : 'Minimum quality floor reached; this is the smallest reasonable output.'}
+                      </AlertBanner>
+                    ) : null}
+
+                    {item.validationIssues && item.validationIssues.length > 0 ? (
+                      <AlertBanner tone="warn" title="Preset check">
+                        {item.validationIssues.join(' ')}
+                      </AlertBanner>
+                    ) : null}
+
+                    {item.beforeUrl && item.blob.type.startsWith('image/') ? (
+                      <BeforeAfterSlider
+                        beforeUrl={item.beforeUrl}
+                        afterUrl={item.url}
+                        beforeLabel={
+                          item.originalBytes
+                            ? `${lang === 'id' ? 'Sebelum' : 'Before'}: ${formatBytes(item.originalBytes)}`
+                            : lang === 'id'
+                              ? 'Sebelum'
+                              : 'Before'
+                        }
+                        afterLabel={`${lang === 'id' ? 'Sesudah' : 'After'}: ${formatBytes(item.blob.size)}`}
+                      />
+                    ) : null}
+
+                    {item.blob.type.startsWith('video/') ? (
+                      <video
+                        src={item.url}
+                        controls
+                        playsInline
+                        preload="metadata"
+                        className="max-h-72 w-full rounded-lg border border-ink bg-black"
+                      />
+                    ) : null}
+
+                    {item.blob.type.startsWith('audio/') ? (
+                      <audio src={item.url} controls preload="metadata" className="w-full" />
+                    ) : null}
+
+                    {!item.beforeUrl && item.blob.type === 'image/gif' ? (
+                      <img
+                        src={item.url}
+                        alt={item.name}
+                        className="max-h-72 rounded-lg border border-ink object-contain"
+                      />
+                    ) : null}
+                    </m.div>
+                  );
+                })}
+                </div>
+              </m.div>
+            ) : null}
+          </AnimatePresence>
+
+          {isOrganizePdf && files.length > 0 ? (
+            <PdfOrganizeBoard
+              lang={lang}
+              file={files[0]!.file}
+              pages={thumbnails}
+              initialPages={initialThumbnails}
+              loading={loadingThumbs}
+              busy={busy}
+              progressLabel={progressLabel}
+              onChange={setThumbnails}
+              onReplaceFile={(picked) => {
+                void handleReplaceOrganizeFile(picked);
+              }}
+              onClear={() => {
+                clearFiles();
+                replaceOutputs([]);
+              }}
+              onRun={() => void handleRun()}
+            />
+          ) : isTextTool ? (
+            <div className="rounded-2xl border-[1.5px] border-ink bg-surface">
               <div className="space-y-3 p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 {toolKind === 'md-to-pdf' ? (
@@ -1828,37 +2055,8 @@ export default function ToolPage() {
             <m.div
               layout="position"
               transition={{ type: 'spring', stiffness: 380, damping: 34 }}
-              className="rounded-2xl border-[1.5px] border-ink bg-surface shadow-frame"
+              className="rounded-2xl border-[1.5px] border-ink bg-surface"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-t-[14px] border-b border-border-subtle bg-subtle/70 px-4 py-2.5">
-                <ol
-                  className="flex flex-wrap items-center gap-2 font-mono text-[11px] font-medium"
-                  aria-label={lang === 'id' ? 'Langkah kerja' : 'Workflow steps'}
-                >
-                  <li className={`inline-flex items-center gap-1 ${activeStep > 1 ? 'text-status-privacy' : 'font-semibold text-primary'}`}>
-                    {activeStep > 1 ? <Check weight="bold" className="size-3" aria-hidden="true" /> : null}
-                    <span>{lang === 'id' ? '1. Pilih file' : '1. Add files'}</span>
-                  </li>
-                  <li aria-hidden="true" className="text-secondary">→</li>
-                  <li className={`inline-flex items-center gap-1 ${activeStep === 3 ? 'text-status-privacy' : activeStep === 2 ? 'font-semibold text-primary' : 'text-secondary'}`}>
-                    {activeStep === 3 ? <Check weight="bold" className="size-3" aria-hidden="true" /> : null}
-                    <span>
-                      {files.length > 0
-                        ? lang === 'id'
-                          ? `2. Atur & proses (${files.length})`
-                          : `2. Adjust & run (${files.length})`
-                        : lang === 'id'
-                          ? '2. Atur & proses'
-                          : '2. Adjust & run'}
-                    </span>
-                  </li>
-                  <li aria-hidden="true" className="text-secondary">→</li>
-                  <li className={activeStep === 3 ? 'font-semibold text-status-privacy' : 'text-secondary'}>
-                    {lang === 'id' ? '3. Unduh' : '3. Download'}
-                  </li>
-                </ol>
-              </div>
-
               <div className="p-4 sm:p-5">
                 <Dropzone
                   variant={files.length > 0 ? 'compact' : 'embedded'}
@@ -1951,12 +2149,6 @@ export default function ToolPage() {
             </m.div>
           )}
 
-          {hasMediaRamWarning ? (
-            <AlertBanner tone="warn">{t('dropzone.memoryWarn')}</AlertBanner>
-          ) : null}
-
-          {error ? <AlertBanner tone="error">{error}</AlertBanner> : null}
-
           {isMediaTool && files[0] ? (
             <MediaInputPreview
               file={files[0].file}
@@ -1964,96 +2156,6 @@ export default function ToolPage() {
               loading={inspectingMedia}
               lang={lang}
             />
-          ) : null}
-
-          {toolKind === 'pdf-organize' && (loadingThumbs || thumbnails.length > 0) ? (
-            <div className="space-y-3 rounded-2xl border-[1.5px] border-ink bg-surface p-5">
-              <div className="flex items-center justify-between">
-                <h2 className="font-display text-base font-bold text-primary">
-                  {lang === 'id' ? 'Urutkan, Putar, atau Hapus Halaman' : 'Reorder, Rotate, or Delete Pages'} ({thumbnails.length})
-                </h2>
-                {loadingThumbs ? <span className="font-mono text-xs text-secondary">Loading…</span> : null}
-              </div>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {thumbnails.map((pageItem, idx) => (
-                  <div
-                    key={`${pageItem.pageIndex}-${idx}`}
-                    className="flex flex-col items-center gap-2 rounded-xl border border-ink bg-subtle p-2.5"
-                  >
-                    <img
-                      src={pageItem.dataUrl}
-                      alt={`Page ${pageItem.pageNumber}`}
-                      style={{ transform: `rotate(${pageItem.rotationDelta}deg)` }}
-                      className="max-h-36 rounded border border-border-subtle bg-white object-contain transition-transform"
-                    />
-                    <span className="font-mono text-xs font-semibold text-primary">
-                      #{pageItem.pageNumber}
-                    </span>
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        aria-label="Move page left"
-                        disabled={idx === 0}
-                        onClick={() =>
-                          setThumbnails((prev) => {
-                            const next = [...prev];
-                            const [moved] = next.splice(idx, 1);
-                            if (moved) next.splice(idx - 1, 0, moved);
-                            return next;
-                          })
-                        }
-                        className="rounded border border-ink bg-surface p-1 hover:bg-highlight disabled:opacity-30"
-                      >
-                        <ArrowLeft weight="bold" className="size-3.5" aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="Move page right"
-                        disabled={idx === thumbnails.length - 1}
-                        onClick={() =>
-                          setThumbnails((prev) => {
-                            const next = [...prev];
-                            const [moved] = next.splice(idx, 1);
-                            if (moved) next.splice(idx + 1, 0, moved);
-                            return next;
-                          })
-                        }
-                        className="rounded border border-ink bg-surface p-1 hover:bg-highlight disabled:opacity-30"
-                      >
-                        <ArrowRight weight="bold" className="size-3.5" aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="Rotate page 90 degrees"
-                        onClick={() =>
-                          setThumbnails((prev) =>
-                            prev.map((item, i) =>
-                              i === idx
-                                ? { ...item, rotationDelta: ((item.rotationDelta + 90) % 360) as 0 | 90 | 180 | 270 }
-                                : item,
-                            ),
-                          )
-                        }
-                        className="rounded border border-ink bg-surface p-1 hover:bg-highlight"
-                      >
-                        <ArrowClockwise weight="bold" className="size-3.5" aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="Remove page"
-                        disabled={thumbnails.length <= 1}
-                        onClick={() =>
-                          setThumbnails((prev) => prev.filter((_, i) => i !== idx))
-                        }
-                        className="rounded border border-ink bg-surface p-1 text-status-error hover:bg-cat-pdf disabled:opacity-30"
-                      >
-                        <Trash weight="duotone" className="size-3.5" aria-hidden="true" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
           ) : null}
 
           <AnimatePresence initial={false}>
@@ -2222,157 +2324,9 @@ export default function ToolPage() {
             ) : null}
           </AnimatePresence>
 
-          <AnimatePresence mode="wait" initial={false}>
-            {busy && !isTextTool ? (
-              <m.div
-                key="processing-state"
-                initial={{ opacity: 0, y: 10, scale: 0.99 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -6, scale: 0.99 }}
-                transition={{ duration: 0.22, ease: EASE_OUT }}
-                className="space-y-4 rounded-2xl border-[1.5px] border-ink bg-surface p-5"
-              >
-                <div className="flex items-center gap-3">
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-ink bg-subtle text-primary">
-                    <CircleNotch weight="bold" className="size-5 animate-spin" aria-hidden="true" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="font-display text-base font-bold text-primary">
-                      {lang === 'id' ? 'Sedang memproses di perangkat Anda…' : 'Processing on your device…'}
-                    </p>
-                    <p className="text-xs text-secondary">{progressLabel}</p>
-                  </div>
-                </div>
-                <ProgressBar value={progress} label={progressLabel} />
-                <div className="space-y-2 pt-1" aria-hidden="true">
-                  <div className="h-12 animate-pulse rounded-xl border border-border-subtle bg-subtle/70" />
-                  <div className="h-12 w-4/5 animate-pulse rounded-xl border border-border-subtle bg-subtle/50" />
-                </div>
-              </m.div>
-            ) : outputs.length > 0 ? (
-              <m.div
-                key="outputs-ready"
-                initial={{ opacity: 0, y: 14, scale: 0.985 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -6, scale: 0.99 }}
-                transition={{ duration: 0.32, ease: EASE_OUT }}
-                className="space-y-4 rounded-2xl border-[1.5px] border-ink bg-surface p-5"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="inline-flex items-center gap-2 font-display text-lg font-bold text-primary">
-                    <m.span
-                      initial={{ scale: 0.6, opacity: 0 }}
-                      animate={{ scale: 1, opacity: 1 }}
-                      transition={{ type: 'spring', stiffness: 460, damping: 24, delay: 0.05 }}
-                      className="inline-flex text-status-privacy"
-                      aria-hidden="true"
-                    >
-                      <CheckCircle weight="duotone" className="size-5" />
-                    </m.span>
-                    <span>
-                      {lang === 'id' ? 'Hasil Siap Unduh' : 'Ready to Download'} ({outputs.length})
-                    </span>
-                  </h2>
-                  {outputs.length > 1 ? (
-                    <Button variant="primary" size="sm" onClick={() => void handleDownloadAllZip().catch((error) => setError(String(error)))}>
-                      <FileZip weight="duotone" className="size-4" aria-hidden="true" />
-                      {lang === 'id' ? 'Unduh Semua (.ZIP)' : 'Download All (.ZIP)'}
-                    </Button>
-                  ) : null}
-                </div>
-
-                {outputs.map((item, idx) => {
-                  const savings =
-                    item.originalBytes && item.originalBytes > 0
-                      ? Math.round((1 - item.blob.size / item.originalBytes) * 100)
-                      : null;
-                  return (
-                    <m.div
-                      key={item.url}
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.26, delay: Math.min(idx * 0.045, 0.24), ease: EASE_OUT }}
-                      className="space-y-3 rounded-xl border border-border-subtle bg-subtle p-4"
-                    >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="truncate font-mono text-xs font-semibold text-primary">
-                          {item.name}
-                        </p>
-                        <p className="font-mono text-xs text-secondary">
-                          {item.originalBytes ? `${formatBytes(item.originalBytes)} → ` : ''}
-                          <span className="font-semibold text-primary">
-                            {formatBytes(item.blob.size)}
-                          </span>
-                          {savings !== null ? ` (${savings >= 0 ? `-${savings}%` : `+${Math.abs(savings)}%`})` : ''}
-                        </p>
-                      </div>
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        onClick={() => triggerDownload(item.url, item.name)}
-                      >
-                        <DownloadSimple weight="bold" className="size-3.5" aria-hidden="true" />
-                        Download
-                      </Button>
-                    </div>
-
-                    {item.metTarget === false ? (
-                      <AlertBanner tone="warn">
-                        {lang === 'id'
-                          ? 'Batas kualitas minimum tercapai; hasil di atas adalah ukuran terkecil yang masih layak.'
-                          : 'Minimum quality floor reached; this is the smallest reasonable output.'}
-                      </AlertBanner>
-                    ) : null}
-
-                    {item.validationIssues && item.validationIssues.length > 0 ? (
-                      <AlertBanner tone="warn" title="Preset check">
-                        {item.validationIssues.join(' ')}
-                      </AlertBanner>
-                    ) : null}
-
-                    {item.beforeUrl && item.blob.type.startsWith('image/') ? (
-                      <BeforeAfterSlider
-                        beforeUrl={item.beforeUrl}
-                        afterUrl={item.url}
-                        beforeLabel={
-                          item.originalBytes
-                            ? `Before: ${formatBytes(item.originalBytes)}`
-                            : 'Before'
-                        }
-                        afterLabel={`After: ${formatBytes(item.blob.size)}`}
-                      />
-                    ) : null}
-
-                    {item.blob.type.startsWith('video/') ? (
-                      <video
-                        src={item.url}
-                        controls
-                        playsInline
-                        preload="metadata"
-                        className="max-h-72 w-full rounded-lg border border-ink bg-black"
-                      />
-                    ) : null}
-
-                    {item.blob.type.startsWith('audio/') ? (
-                      <audio src={item.url} controls preload="metadata" className="w-full" />
-                    ) : null}
-
-                    {!item.beforeUrl && item.blob.type === 'image/gif' ? (
-                      <img
-                        src={item.url}
-                        alt={item.name}
-                        className="max-h-72 rounded-lg border border-ink object-contain"
-                      />
-                    ) : null}
-                    </m.div>
-                  );
-                })}
-              </m.div>
-            ) : null}
-          </AnimatePresence>
         </div>
 
+        {!isOrganizePdf ? (
         <aside className="space-y-4 lg:sticky lg:top-24 lg:col-span-5">
           <m.div
             layout="position"
@@ -2466,7 +2420,7 @@ export default function ToolPage() {
                   ]}
                 />
 
-                <div className="space-y-3 rounded-xl border border-border-subtle bg-subtle/40 p-3.5">
+                <div className="space-y-3 border-t border-border-subtle pt-4">
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-xs font-semibold text-primary">
                       {lang === 'id' ? 'Target ukuran file (KB)' : 'Target file size (KB)'}
@@ -3103,6 +3057,7 @@ export default function ToolPage() {
             </Button>
           </m.div>
         </aside>
+        ) : null}
       </div>
 
       <AnimatePresence initial={false}>

@@ -1,0 +1,988 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Andika Palian
+
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { createPortal } from 'react-dom';
+import { AnimatePresence } from 'motion/react';
+import * as m from 'motion/react-m';
+import {
+  ArrowClockwise,
+  ArrowCounterClockwise,
+  CaretLeft,
+  CaretRight,
+  CircleNotch,
+  DotsSixVertical,
+  MagnifyingGlassPlus,
+  Play,
+  Trash,
+  UploadSimple,
+  X,
+} from '@phosphor-icons/react';
+import { renderPdfPagePreview, type PdfThumbnailItem } from '@convertkan/converters';
+import { Badge, Button } from '@convertkan/ui';
+import type { SupportedLang } from '../lib/i18n';
+
+export type OrganizePageItem = PdfThumbnailItem & {
+  id: string;
+  rotationDelta: 0 | 90 | 180 | 270;
+  visualRotation: number;
+};
+
+export function rotatePageItem(item: OrganizePageItem): OrganizePageItem {
+  const nextVisual = item.visualRotation + 90;
+  const rotationDelta = (((nextVisual % 360) + 360) % 360) as 0 | 90 | 180 | 270;
+  return {
+    ...item,
+    rotationDelta,
+    visualRotation: nextVisual,
+  };
+}
+
+export function reorderOrganizePages<T>(
+  items: readonly T[],
+  fromIndex: number,
+  toIndex: number,
+): T[] {
+  if (
+    fromIndex === toIndex ||
+    fromIndex < 0 ||
+    toIndex < 0 ||
+    fromIndex >= items.length ||
+    toIndex >= items.length
+  ) {
+    return [...items];
+  }
+  const next = [...items];
+  const [moved] = next.splice(fromIndex, 1);
+  if (moved === undefined) return [...items];
+  next.splice(toIndex, 0, moved);
+  return next;
+}
+
+export function isOrganizeModified(
+  current: readonly OrganizePageItem[],
+  initial: readonly OrganizePageItem[],
+): boolean {
+  if (current.length !== initial.length) return true;
+  for (let i = 0; i < current.length; i++) {
+    const a = current[i]!;
+    const b = initial[i]!;
+    if (a.id !== b.id || a.rotationDelta !== b.rotationDelta) return true;
+  }
+  return false;
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+interface DragSession {
+  id: string;
+  initialOrder: OrganizePageItem[];
+  pointerId: number;
+  pointerType: string;
+  startX: number;
+  startY: number;
+  pointerX: number;
+  pointerY: number;
+  offsetX: number;
+  offsetY: number;
+  width: number;
+  height: number;
+  active: boolean;
+  lastSwapAt: number;
+  holdTimer: ReturnType<typeof setTimeout> | null;
+  startIndex: number;
+  reducedMotion: boolean;
+}
+
+export interface PdfOrganizeBoardProps {
+  lang: SupportedLang;
+  file: File;
+  pages: OrganizePageItem[];
+  initialPages: OrganizePageItem[];
+  loading: boolean;
+  busy: boolean;
+  progressLabel: string;
+  onChange: (next: OrganizePageItem[]) => void;
+  onReplaceFile: (file: File) => void;
+  onClear: () => void;
+  onRun: () => void;
+}
+
+const TOUCH_HOLD_MS = 140;
+const MOUSE_DRAG_THRESHOLD_PX = 6;
+const TOUCH_CANCEL_MOVE_PX = 8;
+const SWAP_COOLDOWN_MS = 100;
+const AUTOSCROLL_EDGE_PX = 76;
+const AUTOSCROLL_MAX_SPEED = 14;
+
+export function PdfOrganizeBoard({
+  lang,
+  file,
+  pages,
+  initialPages,
+  loading,
+  busy,
+  progressLabel,
+  onChange,
+  onReplaceFile,
+  onClear,
+  onRun,
+}: PdfOrganizeBoardProps) {
+  const isId = lang === 'id';
+  const modified = isOrganizeModified(pages, initialPages);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const itemRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<DragSession | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const pagesRef = useRef(pages);
+  pagesRef.current = pages;
+
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [overlaySize, setOverlaySize] = useState<{ width: number; height: number } | null>(null);
+  const [announcement, setAnnouncement] = useState('');
+  const [previewPageId, setPreviewPageId] = useState<string | null>(null);
+  const [previewSrc, setPreviewSrc] = useState<string | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const previewCacheRef = useRef<Map<string, string>>(new Map());
+
+  const draggedItem = draggingId ? pages.find((p) => p.id === draggingId) ?? null : null;
+  const previewIndex = previewPageId ? pages.findIndex((p) => p.id === previewPageId) : -1;
+  const previewPage = previewIndex >= 0 ? pages[previewIndex]! : null;
+
+  // Clear cached previews whenever the source PDF file changes
+  useEffect(() => {
+    previewCacheRef.current.clear();
+    setPreviewPageId(null);
+    setPreviewSrc(null);
+    setPreviewLoading(false);
+  }, [file]);
+
+  // Render high-resolution preview on demand with bounded cache
+  useEffect(() => {
+    if (!previewPage) {
+      setPreviewSrc(null);
+      setPreviewLoading(false);
+      return;
+    }
+    const cacheKey = String(previewPage.pageIndex);
+    const cached = previewCacheRef.current.get(cacheKey);
+    if (cached) {
+      setPreviewSrc(cached);
+      setPreviewLoading(false);
+      return;
+    }
+
+    let active = true;
+    setPreviewSrc(null);
+    setPreviewLoading(true);
+    void renderPdfPagePreview(file, previewPage.pageIndex, 1.75, 0)
+      .then((dataUrl) => {
+        if (!active) return;
+        const cache = previewCacheRef.current;
+        if (cache.size >= 10) {
+          const oldestKey = cache.keys().next().value;
+          if (oldestKey !== undefined) cache.delete(oldestKey);
+        }
+        cache.set(cacheKey, dataUrl);
+        setPreviewSrc(dataUrl);
+      })
+      .catch(() => {
+        // Keep thumbnail fallback visible if high-res render fails
+      })
+      .finally(() => {
+        if (active) setPreviewLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [file, previewPage]);
+
+  // Lock body scroll and handle keyboard shortcuts while preview modal is open
+  useEffect(() => {
+    if (!previewPage) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleModalKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setPreviewPageId(null);
+      } else if (e.key === 'ArrowLeft' && previewIndex > 0) {
+        e.preventDefault();
+        setPreviewPageId(pagesRef.current[previewIndex - 1]!.id);
+      } else if (e.key === 'ArrowRight' && previewIndex < pagesRef.current.length - 1) {
+        e.preventDefault();
+        setPreviewPageId(pagesRef.current[previewIndex + 1]!.id);
+      } else if (e.key === 'r' || e.key === 'R') {
+        e.preventDefault();
+        onChange(
+          pagesRef.current.map((item) =>
+            item.id === previewPage.id ? rotatePageItem(item) : item,
+          ),
+        );
+      }
+    };
+
+    window.addEventListener('keydown', handleModalKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleModalKeyDown);
+    };
+  }, [onChange, previewIndex, previewPage]);
+
+  const updateOverlayPosition = useCallback((session: DragSession) => {
+    const el = overlayRef.current;
+    if (!el) return;
+    const x = session.pointerX - session.offsetX;
+    const y = session.pointerY - session.offsetY;
+    const scale = session.reducedMotion ? 1 : 1.04;
+    el.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${scale})`;
+  }, []);
+
+  const stopAutoScroll = useCallback(() => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+  }, []);
+
+  const endDrag = useCallback(
+    (restoreInitial: boolean) => {
+      const session = dragRef.current;
+      if (!session) return;
+      if (session.holdTimer) {
+        clearTimeout(session.holdTimer);
+        session.holdTimer = null;
+      }
+      stopAutoScroll();
+      dragRef.current = null;
+
+      if (session.active) {
+        if (restoreInitial) {
+          onChange(session.initialOrder);
+          setAnnouncement(isId ? 'Pemindahan dibatalkan.' : 'Reorder canceled.');
+        } else {
+          const finalIndex = pagesRef.current.findIndex((p) => p.id === session.id);
+          if (finalIndex >= 0 && finalIndex !== session.startIndex) {
+            setAnnouncement(
+              isId
+                ? `Halaman dipindahkan ke posisi ${finalIndex + 1}.`
+                : `Moved page to position ${finalIndex + 1}.`,
+            );
+          }
+        }
+        setDraggingId(null);
+        setOverlaySize(null);
+      }
+    },
+    [isId, onChange, stopAutoScroll],
+  );
+
+  const performHitTestSwap = useCallback(
+    (clientX: number, clientY: number) => {
+      const session = dragRef.current;
+      if (!session || !session.active) return;
+      const now = performance.now();
+      if (now - session.lastSwapAt < SWAP_COOLDOWN_MS) return;
+
+      const currentPages = pagesRef.current;
+      const fromIndex = currentPages.findIndex((p) => p.id === session.id);
+      if (fromIndex < 0) return;
+
+      let targetId: string | null = null;
+      for (const [candidateId, el] of itemRefs.current.entries()) {
+        if (candidateId === session.id) continue;
+        const rect = el.getBoundingClientRect();
+        const insetX = rect.width * 0.1;
+        const insetY = rect.height * 0.1;
+        if (
+          clientX >= rect.left + insetX &&
+          clientX <= rect.right - insetX &&
+          clientY >= rect.top + insetY &&
+          clientY <= rect.bottom - insetY
+        ) {
+          targetId = candidateId;
+          break;
+        }
+      }
+
+      if (!targetId) return;
+      const toIndex = currentPages.findIndex((p) => p.id === targetId);
+      if (toIndex < 0 || toIndex === fromIndex) return;
+
+      session.lastSwapAt = now;
+      onChange(reorderOrganizePages(currentPages, fromIndex, toIndex));
+    },
+    [onChange],
+  );
+
+  const startAutoScroll = useCallback(() => {
+    const tick = () => {
+      const session = dragRef.current;
+      if (!session || !session.active) {
+        rafRef.current = null;
+        return;
+      }
+      const viewportH = window.innerHeight;
+      let dy = 0;
+      if (session.pointerY < AUTOSCROLL_EDGE_PX) {
+        const ratio = (AUTOSCROLL_EDGE_PX - Math.max(0, session.pointerY)) / AUTOSCROLL_EDGE_PX;
+        dy = -Math.ceil(ratio * AUTOSCROLL_MAX_SPEED);
+      } else if (session.pointerY > viewportH - AUTOSCROLL_EDGE_PX) {
+        const ratio = (Math.min(viewportH, session.pointerY) - (viewportH - AUTOSCROLL_EDGE_PX)) / AUTOSCROLL_EDGE_PX;
+        dy = Math.ceil(ratio * AUTOSCROLL_MAX_SPEED);
+      }
+      if (dy !== 0) {
+        window.scrollBy(0, dy);
+        performHitTestSwap(session.pointerX, session.pointerY);
+      }
+      rafRef.current = requestAnimationFrame(tick);
+    };
+    rafRef.current = requestAnimationFrame(tick);
+  }, [performHitTestSwap]);
+
+  const activateDrag = useCallback(
+    (session: DragSession) => {
+      if (session.active) return;
+      session.active = true;
+      session.lastSwapAt = 0;
+      setOverlaySize({ width: session.width, height: session.height });
+      setDraggingId(session.id);
+      startAutoScroll();
+    },
+    [startAutoScroll],
+  );
+
+  // Sync overlay position as soon as the portal mounts
+  useEffect(() => {
+    const session = dragRef.current;
+    if (draggingId && session && session.active) {
+      updateOverlayPosition(session);
+    }
+  }, [draggingId, updateOverlayPosition]);
+
+  // Global listeners active only while a drag session exists
+  useEffect(() => {
+    const handlePointerMove = (e: PointerEvent) => {
+      const session = dragRef.current;
+      if (!session || e.pointerId !== session.pointerId) return;
+
+      session.pointerX = e.clientX;
+      session.pointerY = e.clientY;
+
+      if (!session.active) {
+        const dist = Math.hypot(e.clientX - session.startX, e.clientY - session.startY);
+        if (session.pointerType === 'touch') {
+          if (dist >= TOUCH_CANCEL_MOVE_PX) {
+            if (session.holdTimer) {
+              clearTimeout(session.holdTimer);
+              session.holdTimer = null;
+            }
+            dragRef.current = null;
+          }
+          return;
+        }
+        if (dist >= MOUSE_DRAG_THRESHOLD_PX) {
+          activateDrag(session);
+        } else {
+          return;
+        }
+      }
+
+      updateOverlayPosition(session);
+      performHitTestSwap(e.clientX, e.clientY);
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (dragRef.current?.active) {
+        e.preventDefault();
+      }
+    };
+
+    const handlePointerUp = (e: PointerEvent) => {
+      const session = dragRef.current;
+      if (!session || e.pointerId !== session.pointerId) return;
+      endDrag(false);
+    };
+
+    const handleKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape' && dragRef.current?.active) {
+        e.preventDefault();
+        endDrag(true);
+      }
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('touchmove', handleTouchMove, { passive: false });
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('touchmove', handleTouchMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+      window.removeEventListener('keydown', handleKeyDown);
+      stopAutoScroll();
+      if (dragRef.current?.holdTimer) {
+        clearTimeout(dragRef.current.holdTimer);
+      }
+    };
+  }, [activateDrag, endDrag, performHitTestSwap, stopAutoScroll, updateOverlayPosition]);
+
+  const handleTilePointerDown = (
+    e: ReactPointerEvent<HTMLDivElement>,
+    pageItem: OrganizePageItem,
+    idx: number,
+  ) => {
+    if (busy || loading) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if ((e.target as HTMLElement).closest('button')) return;
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const session: DragSession = {
+      id: pageItem.id,
+      initialOrder: [...pagesRef.current],
+      pointerId: e.pointerId,
+      pointerType: e.pointerType,
+      startX: e.clientX,
+      startY: e.clientY,
+      pointerX: e.clientX,
+      pointerY: e.clientY,
+      offsetX: e.clientX - rect.left,
+      offsetY: e.clientY - rect.top,
+      width: rect.width,
+      height: rect.height,
+      active: false,
+      lastSwapAt: 0,
+      holdTimer: null,
+      startIndex: idx,
+      reducedMotion,
+    };
+
+    if (e.pointerType === 'touch') {
+      session.holdTimer = setTimeout(() => {
+        if (dragRef.current === session) {
+          activateDrag(session);
+        }
+      }, TOUCH_HOLD_MS);
+    }
+
+    dragRef.current = session;
+  };
+
+  const handleTileKeyDown = (
+    e: KeyboardEvent<HTMLDivElement>,
+    pageItem: OrganizePageItem,
+    idx: number,
+  ) => {
+    if (busy || loading) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      if ((e.target as HTMLElement).closest('button')) return;
+      e.preventDefault();
+      setPreviewPageId(pageItem.id);
+      return;
+    }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      if (idx > 0) {
+        e.preventDefault();
+        onChange(reorderOrganizePages(pages, idx, idx - 1));
+        setAnnouncement(
+          isId
+            ? `Halaman ${pageItem.pageNumber} dipindahkan ke posisi ${idx}.`
+            : `Moved page ${pageItem.pageNumber} to position ${idx}.`,
+        );
+      }
+      return;
+    }
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      if (idx < pages.length - 1) {
+        e.preventDefault();
+        onChange(reorderOrganizePages(pages, idx, idx + 1));
+        setAnnouncement(
+          isId
+            ? `Halaman ${pageItem.pageNumber} dipindahkan ke posisi ${idx + 2}.`
+            : `Moved page ${pageItem.pageNumber} to position ${idx + 2}.`,
+        );
+      }
+      return;
+    }
+    if (e.key === 'r' || e.key === 'R') {
+      e.preventDefault();
+      handleRotateOne(pageItem.id);
+      return;
+    }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && pages.length > 1) {
+      e.preventDefault();
+      handleRemoveOne(pageItem.id);
+    }
+  };
+
+  const handleRotateOne = (id: string) => {
+    onChange(pages.map((item) => (item.id === id ? rotatePageItem(item) : item)));
+  };
+
+  const handleRemoveOne = (id: string) => {
+    if (pages.length <= 1) return;
+    const removeIdx = pages.findIndex((item) => item.id === id);
+    const next = pages.filter((item) => item.id !== id);
+    onChange(next);
+    if (previewPageId === id) {
+      const nextPreview = next[Math.min(Math.max(removeIdx, 0), next.length - 1)] ?? null;
+      setPreviewPageId(nextPreview?.id ?? null);
+    }
+  };
+
+  const handleRotateAll = () => {
+    onChange(pages.map((item) => rotatePageItem(item)));
+  };
+
+  const renderTileContent = (pageItem: OrganizePageItem, idx: number, isOverlay = false) => {
+    const isMoved = pageItem.pageNumber !== idx + 1;
+    return (
+      <>
+        <div className="mb-2 flex items-center justify-between gap-1.5">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="inline-flex items-center rounded-md border border-border-subtle bg-surface px-1.5 py-0.5 font-mono text-[11px] font-bold text-primary">
+              #{idx + 1}
+            </span>
+            {isMoved ? (
+              <span className="truncate font-mono text-[10px] text-secondary">
+                p.{pageItem.pageNumber}
+              </span>
+            ) : null}
+            {pageItem.rotationDelta !== 0 ? (
+              <span className="font-mono text-[10px] font-semibold text-status-warn">
+                {pageItem.rotationDelta}°
+              </span>
+            ) : null}
+          </div>
+          <DotsSixVertical
+            weight="bold"
+            className="size-4 shrink-0 text-secondary/70 transition-colors group-hover:text-primary"
+            aria-hidden="true"
+          />
+        </div>
+
+        <div className="flex h-44 w-full items-center justify-center">
+          <m.img
+            src={pageItem.dataUrl}
+            alt={isId ? `Halaman ${pageItem.pageNumber}` : `Page ${pageItem.pageNumber}`}
+            draggable={false}
+            initial={false}
+            animate={{ rotate: pageItem.visualRotation }}
+            transition={{ type: 'spring', stiffness: 320, damping: 24, mass: 0.75 }}
+            className="pointer-events-none max-h-[144px] max-w-[144px] select-none rounded-sm border border-black/15 bg-white object-contain shadow-sm"
+          />
+        </div>
+
+        <div className="mt-2.5 flex items-center justify-between gap-1.5">
+          <button
+            type="button"
+            tabIndex={isOverlay ? -1 : 0}
+            aria-label={
+              isId
+                ? `Perbesar halaman ${pageItem.pageNumber}`
+                : `Preview page ${pageItem.pageNumber}`
+            }
+            onClick={() => setPreviewPageId(pageItem.id)}
+            className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-lg border border-border-subtle bg-surface text-secondary transition-colors hover:border-ink hover:text-primary focus-visible:outline-2 focus-visible:outline-focus"
+          >
+            <MagnifyingGlassPlus weight="bold" className="size-3.5" aria-hidden="true" />
+          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              tabIndex={isOverlay ? -1 : 0}
+              aria-label={
+                isId
+                  ? `Putar halaman ${pageItem.pageNumber} 90 derajat`
+                  : `Rotate page ${pageItem.pageNumber} 90 degrees`
+              }
+              onClick={() => handleRotateOne(pageItem.id)}
+              className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-lg border border-border-subtle bg-surface text-secondary transition-colors hover:border-ink hover:text-primary focus-visible:outline-2 focus-visible:outline-focus"
+            >
+              <ArrowClockwise weight="bold" className="size-3.5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              tabIndex={isOverlay ? -1 : 0}
+              disabled={pages.length <= 1}
+              aria-label={
+                isId ? `Hapus halaman ${pageItem.pageNumber}` : `Remove page ${pageItem.pageNumber}`
+              }
+              onClick={() => handleRemoveOne(pageItem.id)}
+              className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-lg border border-border-subtle bg-surface text-secondary transition-colors hover:border-ink hover:bg-cat-pdf hover:text-status-error focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-30"
+            >
+              <Trash weight="duotone" className="size-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </>
+    );
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="sticky top-16 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border-[1.5px] border-ink bg-surface/95 px-4 py-3 backdrop-blur-sm">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <Badge tone="neutral">PDF</Badge>
+          <span className="max-w-[200px] truncate text-sm font-semibold text-primary sm:max-w-xs">
+            {file.name}
+          </span>
+          <span className="font-mono text-xs text-secondary">{formatBytes(file.size)}</span>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/pdf,.pdf"
+            className="sr-only"
+            onChange={(e) => {
+              const picked = e.target.files?.[0];
+              if (picked) onReplaceFile(picked);
+              e.target.value = '';
+            }}
+          />
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={busy}
+          >
+            <UploadSimple weight="bold" className="size-3.5" aria-hidden="true" />
+            {isId ? 'Ganti PDF' : 'Change PDF'}
+          </Button>
+          <Button variant="ghost" size="sm" onClick={onClear} disabled={busy}>
+            {isId ? 'Bersihkan' : 'Clear'}
+          </Button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {pages.length > 0 ? (
+            <Button variant="secondary" size="sm" onClick={handleRotateAll} disabled={busy || loading}>
+              <ArrowClockwise weight="bold" className="size-3.5" aria-hidden="true" />
+              {isId ? 'Putar Semua' : 'Rotate All'}
+            </Button>
+          ) : null}
+          {modified ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onChange(initialPages)}
+              disabled={busy || loading}
+            >
+              <ArrowCounterClockwise weight="bold" className="size-3.5" aria-hidden="true" />
+              {isId ? 'Reset' : 'Reset'}
+            </Button>
+          ) : null}
+          <Button
+            variant="primary"
+            size="md"
+            disabled={busy || loading || pages.length === 0}
+            onClick={onRun}
+          >
+            {busy ? (
+              <>
+                <CircleNotch weight="bold" className="size-4 animate-spin" aria-hidden="true" />
+                <span>{progressLabel}</span>
+              </>
+            ) : (
+              <>
+                <Play weight="fill" className="size-4" aria-hidden="true" />
+                <span>{isId ? 'Proses Sekarang (Lokal)' : 'Process Locally'}</span>
+              </>
+            )}
+          </Button>
+        </div>
+      </div>
+
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-0.5 text-xs text-secondary">
+          <span className="font-mono font-medium text-primary">
+            {pages.length === initialPages.length
+              ? isId
+                ? `${pages.length} halaman`
+                : `${pages.length} pages`
+              : isId
+                ? `${pages.length} dari ${initialPages.length} halaman`
+                : `${pages.length} of ${initialPages.length} pages`}
+          </span>
+          <span>
+            {isId
+              ? 'Klik tahan & geser untuk urutkan · Klik kaca pembesar atau klik 2× untuk perbesar'
+              : 'Drag & hold to reorder · Click zoom or double-click to inspect'}
+          </span>
+        </div>
+
+        <span className="sr-only" aria-live="polite">
+          {announcement}
+        </span>
+
+        {loading && pages.length === 0 ? (
+          <div
+            className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5"
+            aria-label={isId ? 'Memuat pratinjau halaman…' : 'Loading page thumbnails…'}
+          >
+            {Array.from({ length: 8 }).map((_, i) => (
+              <div
+                key={i}
+                className="flex flex-col gap-2.5 rounded-xl border border-border-subtle/80 bg-surface/65 p-2.5"
+                aria-hidden="true"
+              >
+                <div className="h-5 w-10 animate-pulse rounded bg-subtle" />
+                <div className="h-44 w-full animate-pulse rounded-lg bg-subtle" />
+                <div className="flex justify-end gap-1.5">
+                  <div className="size-8 animate-pulse rounded-lg bg-subtle" />
+                  <div className="size-8 animate-pulse rounded-lg bg-subtle" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div
+            role="list"
+            className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5"
+          >
+            {pages.map((pageItem, idx) => {
+              const isDragging = draggingId === pageItem.id;
+              return (
+                <m.div
+                  key={pageItem.id}
+                  ref={(el) => {
+                    if (el) itemRefs.current.set(pageItem.id, el);
+                    else itemRefs.current.delete(pageItem.id);
+                  }}
+                  layout="position"
+                  transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                  role="listitem"
+                  tabIndex={0}
+                  aria-roledescription="draggable page"
+                  aria-label={
+                    isId
+                      ? `Halaman ${pageItem.pageNumber}, posisi ${idx + 1} dari ${pages.length}`
+                      : `Page ${pageItem.pageNumber}, position ${idx + 1} of ${pages.length}`
+                  }
+                  onPointerDown={(e) => handleTilePointerDown(e, pageItem, idx)}
+                  onDoubleClick={(e) => {
+                    if ((e.target as HTMLElement).closest('button')) return;
+                    setPreviewPageId(pageItem.id);
+                  }}
+                  onKeyDown={(e) => handleTileKeyDown(e, pageItem, idx)}
+                  className={`group relative flex cursor-grab select-none flex-col rounded-xl border p-2.5 transition-colors active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
+                    isDragging
+                      ? 'border-dashed border-ink bg-subtle/30 opacity-35'
+                      : 'border-border-subtle/80 bg-surface/65 hover:border-ink hover:bg-surface'
+                  }`}
+                >
+                  {renderTileContent(pageItem, idx)}
+                </m.div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {draggingId && draggedItem && overlaySize && typeof document !== 'undefined'
+        ? createPortal(
+            <div
+              ref={overlayRef}
+              style={{
+                width: overlaySize.width,
+                height: overlaySize.height,
+                willChange: 'transform',
+              }}
+              className="pointer-events-none fixed top-0 left-0 z-50 flex select-none flex-col rounded-xl border-2 border-ink bg-surface p-2.5 shadow-2xl"
+              aria-hidden="true"
+            >
+              {renderTileContent(
+                draggedItem,
+                pages.findIndex((p) => p.id === draggedItem.id),
+                true,
+              )}
+            </div>,
+            document.body,
+          )
+        : null}
+
+      {typeof document !== 'undefined'
+        ? createPortal(
+            <AnimatePresence>
+              {previewPage ? (
+                <m.div
+                  key="pdf-organize-lightbox"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label={
+                    isId
+                      ? `Pratinjau halaman ${previewPage.pageNumber}, posisi ${previewIndex + 1} dari ${pages.length}`
+                      : `Preview page ${previewPage.pageNumber}, position ${previewIndex + 1} of ${pages.length}`
+                  }
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.16 }}
+                  onClick={() => setPreviewPageId(null)}
+                  className="fixed inset-0 z-50 flex flex-col justify-between bg-black/82 p-4 backdrop-blur-sm sm:p-6"
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#1E1E1C]/90 px-3.5 py-1.5 font-mono text-xs text-[#F5F3EE]"
+                    >
+                      <span className="font-bold">
+                        #{previewIndex + 1} / {pages.length}
+                      </span>
+                      {previewPage.pageNumber !== previewIndex + 1 ? (
+                        <span className="text-[#A8A59E]">p.{previewPage.pageNumber}</span>
+                      ) : null}
+                      {previewPage.rotationDelta !== 0 ? (
+                        <span className="font-semibold text-[#FBBF24]">
+                          {previewPage.rotationDelta}°
+                        </span>
+                      ) : null}
+                      {previewLoading ? (
+                        <span className="inline-flex items-center gap-1 text-[#A8A59E]">
+                          <CircleNotch weight="bold" className="size-3.5 animate-spin" aria-hidden="true" />
+                          {isId ? 'Mempertajam…' : 'Rendering…'}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="flex items-center gap-2"
+                    >
+                      <button
+                        type="button"
+                        aria-label={isId ? 'Putar 90 derajat' : 'Rotate 90 degrees'}
+                        onClick={() => handleRotateOne(previewPage.id)}
+                        className="inline-flex size-10 items-center justify-center rounded-full border border-white/15 bg-[#1E1E1C]/90 text-[#F5F3EE] transition-colors hover:border-white/40 hover:bg-[#282724] focus-visible:outline-2 focus-visible:outline-focus"
+                      >
+                        <ArrowClockwise weight="bold" className="size-4" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={pages.length <= 1}
+                        aria-label={
+                          isId
+                            ? `Hapus halaman ${previewPage.pageNumber}`
+                            : `Remove page ${previewPage.pageNumber}`
+                        }
+                        onClick={() => handleRemoveOne(previewPage.id)}
+                        className="inline-flex size-10 items-center justify-center rounded-full border border-white/15 bg-[#1E1E1C]/90 text-[#F5F3EE] transition-colors hover:border-[#F87171]/60 hover:bg-[#3B1D24] hover:text-[#F87171] focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-35"
+                      >
+                        <Trash weight="duotone" className="size-4" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        autoFocus
+                        aria-label={isId ? 'Tutup pratinjau' : 'Close preview'}
+                        onClick={() => setPreviewPageId(null)}
+                        className="inline-flex size-10 items-center justify-center rounded-full border border-white/15 bg-[#1E1E1C]/90 text-[#F5F3EE] transition-colors hover:border-white/40 hover:bg-[#282724] focus-visible:outline-2 focus-visible:outline-focus"
+                      >
+                        <X weight="bold" className="size-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="relative flex min-h-0 flex-1 items-center justify-center py-4">
+                    <button
+                      type="button"
+                      disabled={previewIndex <= 0}
+                      aria-label={isId ? 'Halaman sebelumnya' : 'Previous page'}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (previewIndex > 0) setPreviewPageId(pages[previewIndex - 1]!.id);
+                      }}
+                      className="absolute left-0 z-10 hidden size-11 items-center justify-center rounded-full border border-white/15 bg-[#1E1E1C]/90 text-[#F5F3EE] transition-colors hover:border-white/40 hover:bg-[#282724] focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-25 sm:inline-flex"
+                    >
+                      <CaretLeft weight="bold" className="size-5" aria-hidden="true" />
+                    </button>
+
+                    <m.img
+                      key={previewPage.id}
+                      src={previewSrc ?? previewPage.dataUrl}
+                      alt={
+                        isId
+                          ? `Pratinjau halaman ${previewPage.pageNumber}`
+                          : `Preview of page ${previewPage.pageNumber}`
+                      }
+                      onClick={(e) => e.stopPropagation()}
+                      initial={{ opacity: 0, scale: 0.96, rotate: previewPage.visualRotation }}
+                      animate={{
+                        opacity: previewLoading && !previewSrc ? 0.85 : 1,
+                        scale: 1,
+                        rotate: previewPage.visualRotation,
+                      }}
+                      transition={{
+                        rotate: { type: 'spring', stiffness: 280, damping: 24, mass: 0.8 },
+                        opacity: { duration: 0.15 },
+                        scale: { duration: 0.18 },
+                      }}
+                      className="max-h-[min(78vh,84vw)] max-w-[min(78vh,84vw)] select-none rounded bg-white object-contain shadow-2xl"
+                    />
+
+                    <button
+                      type="button"
+                      disabled={previewIndex >= pages.length - 1}
+                      aria-label={isId ? 'Halaman berikutnya' : 'Next page'}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (previewIndex < pages.length - 1) setPreviewPageId(pages[previewIndex + 1]!.id);
+                      }}
+                      className="absolute right-0 z-10 hidden size-11 items-center justify-center rounded-full border border-white/15 bg-[#1E1E1C]/90 text-[#F5F3EE] transition-colors hover:border-white/40 hover:bg-[#282724] focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-25 sm:inline-flex"
+                    >
+                      <CaretRight weight="bold" className="size-5" aria-hidden="true" />
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-center gap-2.5">
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="flex items-center gap-2 sm:hidden"
+                    >
+                      <button
+                        type="button"
+                        disabled={previewIndex <= 0}
+                        onClick={() => {
+                          if (previewIndex > 0) setPreviewPageId(pages[previewIndex - 1]!.id);
+                        }}
+                        className="inline-flex min-h-9 items-center gap-1 rounded-full border border-white/15 bg-[#1E1E1C]/90 px-3.5 py-1.5 text-xs font-semibold text-[#F5F3EE] disabled:opacity-30"
+                      >
+                        <CaretLeft weight="bold" className="size-3.5" aria-hidden="true" />
+                        {isId ? 'Sebelumnya' : 'Previous'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={previewIndex >= pages.length - 1}
+                        onClick={() => {
+                          if (previewIndex < pages.length - 1) setPreviewPageId(pages[previewIndex + 1]!.id);
+                        }}
+                        className="inline-flex min-h-9 items-center gap-1 rounded-full border border-white/15 bg-[#1E1E1C]/90 px-3.5 py-1.5 text-xs font-semibold text-[#F5F3EE] disabled:opacity-30"
+                      >
+                        {isId ? 'Berikutnya' : 'Next'}
+                        <CaretRight weight="bold" className="size-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                    <span className="hidden rounded-full border border-white/10 bg-[#1E1E1C]/75 px-3.5 py-1 font-mono text-[11px] text-[#A8A59E] sm:inline-flex">
+                      {isId ? '← → navigasi · R putar · Esc tutup' : '← → navigate · R rotate · Esc close'}
+                    </span>
+                  </div>
+                </m.div>
+              ) : null}
+            </AnimatePresence>,
+            document.body,
+          )
+        : null}
+    </div>
+  );
+}
