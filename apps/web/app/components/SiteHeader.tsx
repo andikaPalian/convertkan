@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Andika Palian
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { AnimatePresence, LazyMotion, MotionConfig, domAnimation } from 'motion/react';
+import { AnimatePresence, LazyMotion, MotionConfig, domMax } from 'motion/react';
 import * as m from 'motion/react-m';
 import {
   ArrowRight,
@@ -24,6 +24,28 @@ import { TOOL_CATEGORY_TINT, ToolIcon } from './ToolIcon';
 import type { SupportedLang } from '../lib/i18n';
 
 type MegaMenuId = 'convert' | 'compress' | 'pdf' | 'presets';
+type MobileSheetTabId = 'popular' | MegaMenuId;
+
+const POPULAR_MOBILE_PATHS = [
+  '/compress/pdf',
+  '/compress/image',
+  '/convert/image',
+  '/pdf/merge',
+  '/pdf/organize',
+  '/convert/heic-to-jpg',
+  '/tools/watermark-id',
+  '/tools/ocr',
+];
+
+function resolveInitialMobileTab(pathname: string): MobileSheetTabId {
+  const stripped = pathname.replace(/^\/(en|id)(?=\/|$)/, '') || '/';
+  for (const menu of MEGA_MENUS) {
+    if (menu.columns.some((col) => col.paths.includes(stripped))) {
+      return menu.id;
+    }
+  }
+  return 'popular';
+}
 
 interface MenuColumn {
   title: { en: string; id: string };
@@ -177,12 +199,22 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [mobileSection, setMobileSection] = useState<MegaMenuId | null>('convert');
+  const [mobileTab, setMobileTab] = useState<MobileSheetTabId>('popular');
+  const [mobileQuery, setMobileQuery] = useState('');
   const [iosGuideOpen, setIosGuideOpen] = useState(false);
   const { mode: installMode, canInstall, promptInstall } = usePwaInstall();
 
   const headerRef = useRef<HTMLElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const sheetRef = useRef<HTMLElement>(null);
+  const sheetBodyRef = useRef<HTMLDivElement>(null);
+  const sheetDragRef = useRef<{
+    pointerId: number;
+    startY: number;
+    startTime: number;
+    dy: number;
+  } | null>(null);
+  const sheetSpringTimerRef = useRef<number | null>(null);
 
   const toolsByPath = useMemo(() => {
     const map = new Map<string, HomeToolItem>();
@@ -200,6 +232,20 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
     return filterHomeTools(HOME_TOOLS, { category: 'all', query: trimmed, lang }).slice(0, 12);
   }, [lang, searchQuery]);
 
+  const mobileSearchResults = useMemo(() => {
+    const trimmed = mobileQuery.trim();
+    if (!trimmed) return [];
+    return filterHomeTools(HOME_TOOLS, { category: 'all', query: trimmed, lang }).slice(0, 14);
+  }, [lang, mobileQuery]);
+
+  const popularMobileTools = useMemo(
+    () =>
+      POPULAR_MOBILE_PATHS.map((path) => toolsByPath.get(path)).filter(
+        (item): item is HomeToolItem => Boolean(item),
+      ),
+    [toolsByPath],
+  );
+
   useEffect(() => {
     setIsDark(document.documentElement.classList.contains('dark'));
   }, []);
@@ -209,6 +255,7 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
     setOpenMenu(null);
     setSearchOpen(false);
     setMobileOpen(false);
+    setMobileQuery('');
   }, [location.pathname, location.hash]);
 
   // Global keyboard shortcuts (Ctrl+K / Cmd+K & Escape)
@@ -265,6 +312,79 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
       document.body.style.overflow = prev;
     };
   }, [mobileOpen, searchOpen]);
+
+  // Reset sheet body scroll when switching tabs or typing search
+  useEffect(() => {
+    if (sheetBodyRef.current) {
+      sheetBodyRef.current.scrollTop = 0;
+    }
+  }, [mobileTab, mobileQuery]);
+
+  // Clear pending sheet spring-back timer on unmount
+  useEffect(() => {
+    return () => {
+      if (sheetSpringTimerRef.current !== null) {
+        window.clearTimeout(sheetSpringTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleSheetPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if ((event.target as HTMLElement).closest('button, a, input')) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    const sheet = sheetRef.current;
+    if (!sheet) return;
+    if (sheetSpringTimerRef.current !== null) {
+      window.clearTimeout(sheetSpringTimerRef.current);
+      sheetSpringTimerRef.current = null;
+    }
+    event.currentTarget.setPointerCapture(event.pointerId);
+    sheet.style.transition = 'none';
+    sheetDragRef.current = {
+      pointerId: event.pointerId,
+      startY: event.clientY,
+      startTime: performance.now(),
+      dy: 0,
+    };
+  };
+
+  const handleSheetPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = sheetDragRef.current;
+    const sheet = sheetRef.current;
+    if (!drag || !sheet || event.pointerId !== drag.pointerId) return;
+    const rawDy = event.clientY - drag.startY;
+    const dy = rawDy >= 0 ? rawDy : rawDy * 0.16;
+    drag.dy = rawDy;
+    sheet.style.transform = `translate3d(0, ${dy}px, 0)`;
+  };
+
+  const handleSheetPointerEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = sheetDragRef.current;
+    const sheet = sheetRef.current;
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    sheetDragRef.current = null;
+    if (!sheet) return;
+
+    const elapsed = Math.max(1, performance.now() - drag.startTime);
+    const velocity = drag.dy / elapsed;
+    const shouldClose = drag.dy > 90 || (drag.dy > 28 && velocity > 0.45);
+
+    if (shouldClose) {
+      sheet.style.transition = '';
+      sheet.style.transform = '';
+      setMobileOpen(false);
+    } else {
+      sheet.style.transition = 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1)';
+      sheet.style.transform = 'translate3d(0, 0, 0)';
+      sheetSpringTimerRef.current = window.setTimeout(() => {
+        if (sheetRef.current) {
+          sheetRef.current.style.transition = '';
+          sheetRef.current.style.transform = '';
+        }
+        sheetSpringTimerRef.current = null;
+      }, 260);
+    }
+  };
 
   const toggleTheme = () => {
     const next = !isDark;
@@ -324,7 +444,7 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
 
   return (
     <MotionConfig reducedMotion="user">
-      <LazyMotion features={domAnimation} strict>
+      <LazyMotion features={domMax} strict>
         <header
           ref={headerRef}
           className="sticky top-0 z-40 border-b border-border-subtle bg-canvas/95 backdrop-blur-sm"
@@ -437,7 +557,13 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
                 type="button"
                 onClick={() => {
                   setOpenMenu(null);
-                  setMobileOpen((prev) => !prev);
+                  setMobileOpen((prev) => {
+                    if (!prev) {
+                      setMobileQuery('');
+                      setMobileTab(resolveInitialMobileTab(location.pathname));
+                    }
+                    return !prev;
+                  });
                 }}
                 aria-expanded={mobileOpen}
                 aria-controls="mobile-nav-drawer"
@@ -677,113 +803,297 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.18, ease: EASE_OUT }}
+              transition={{ duration: 0.2, ease: [0.32, 0.72, 0, 1] }}
               onClick={() => setMobileOpen(false)}
-              className="fixed inset-0 z-50 flex justify-end bg-black/50 lg:hidden"
+              className="fixed inset-0 z-50 flex items-end bg-black/60 backdrop-blur-[2px] lg:hidden"
             >
               <m.aside
+                ref={sheetRef}
                 id="mobile-nav-drawer"
                 aria-label={isId ? 'Menu navigasi' : 'Navigation menu'}
-                initial={{ x: '100%' }}
-                animate={{ x: 0 }}
-                exit={{ x: '100%' }}
-                transition={{ duration: 0.24, ease: EASE_OUT }}
+                initial={{ y: '100%' }}
+                animate={{
+                  y: 0,
+                  transition: { type: 'spring', stiffness: 420, damping: 38, mass: 0.9 },
+                }}
+                exit={{
+                  y: '100%',
+                  transition: { duration: 0.2, ease: [0.32, 0.72, 0, 1] },
+                }}
                 onClick={(event) => event.stopPropagation()}
-                className="flex h-full w-[min(320px,90vw)] flex-col border-l-[1.5px] border-ink bg-canvas"
+                className="flex max-h-[86dvh] w-full flex-col overflow-hidden rounded-t-2xl border-t-[1.5px] border-ink bg-canvas shadow-2xl will-change-transform"
               >
-                <div className="flex h-16 shrink-0 items-center justify-between border-b border-border-subtle px-4">
-                  <span className="font-display text-base font-extrabold text-primary">
-                    {t('brand')}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label={isId ? 'Tutup menu' : 'Close menu'}
-                    onClick={() => setMobileOpen(false)}
-                    className="inline-flex size-10 items-center justify-center rounded-lg border-[1.5px] border-ink bg-surface text-primary hover:bg-subtle"
-                  >
-                    <X weight="bold" className="size-4" aria-hidden="true" />
-                  </button>
+                <div
+                  onPointerDown={handleSheetPointerDown}
+                  onPointerMove={handleSheetPointerMove}
+                  onPointerUp={handleSheetPointerEnd}
+                  onPointerCancel={handleSheetPointerEnd}
+                  className="shrink-0 touch-none select-none px-4 pt-2.5 pb-2"
+                >
+                  <div
+                    className="mx-auto mb-2.5 h-1 w-10 rounded-full bg-border-subtle"
+                    aria-hidden="true"
+                  />
+                  <div className="flex items-center justify-between gap-2">
+                    <Link
+                      to={`/${lang}`}
+                      onClick={() => setMobileOpen(false)}
+                      className="inline-flex min-h-9 items-center gap-2 font-display text-sm font-extrabold text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                    >
+                      <img
+                        src="/icon.svg"
+                        alt=""
+                        className="size-6 rounded-md"
+                        width={24}
+                        height={24}
+                      />
+                      <span>{t('brand')}</span>
+                      <span className="rounded-full border border-border-subtle bg-surface px-2 py-0.5 font-sans text-[10px] font-semibold text-secondary">
+                        {isId ? 'Beranda' : 'Home'}
+                      </span>
+                    </Link>
+                    <button
+                      type="button"
+                      aria-label={isId ? 'Tutup menu' : 'Close menu'}
+                      onClick={() => setMobileOpen(false)}
+                      className="inline-flex size-9 items-center justify-center rounded-full border border-border-subtle bg-surface text-primary transition-colors hover:border-ink hover:bg-subtle active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                    >
+                      <X weight="bold" className="size-4" aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
 
-                <div className="flex-1 overflow-y-auto p-4">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileOpen(false);
-                      setSearchOpen(true);
-                    }}
-                    className="mb-4 flex min-h-11 w-full items-center gap-2.5 rounded-xl border-[1.5px] border-ink bg-surface px-3.5 py-2 text-sm text-secondary hover:bg-subtle"
-                  >
-                    <MagnifyingGlass weight="bold" className="size-4 text-primary" aria-hidden="true" />
-                    <span>{isId ? 'Cari alat cepat...' : 'Quick search tools...'}</span>
-                  </button>
+                <div className="shrink-0 px-4 pb-3">
+                  <div className="relative">
+                    <MagnifyingGlass
+                      weight="bold"
+                      className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-secondary"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="text"
+                      role="searchbox"
+                      value={mobileQuery}
+                      onChange={(event) => setMobileQuery(event.target.value)}
+                      placeholder={isId ? 'Cari alat cepat...' : 'Quick search tools...'}
+                      aria-label={isId ? 'Cari alat cepat' : 'Quick search tools'}
+                      className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-surface py-2 pr-10 pl-9 text-sm text-primary placeholder:text-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                    />
+                    {mobileQuery ? (
+                      <button
+                        type="button"
+                        aria-label={isId ? 'Hapus pencarian' : 'Clear search'}
+                        onClick={() => setMobileQuery('')}
+                        className="absolute top-1/2 right-1.5 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-lg text-secondary hover:bg-subtle hover:text-primary focus-visible:outline-2 focus-visible:outline-focus"
+                      >
+                        <X weight="bold" className="size-3.5" aria-hidden="true" />
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
 
-                  <div className="divide-y divide-border-subtle overflow-hidden rounded-2xl border-[1.5px] border-ink bg-surface">
-                    {MEGA_MENUS.map((menu) => {
-                      const isExpanded = mobileSection === menu.id;
-                      const sectionPaths = menu.columns.flatMap((col) => col.paths);
+                {!mobileQuery.trim() ? (
+                  <div
+                    role="group"
+                    aria-label={isId ? 'Kategori navigasi' : 'Navigation categories'}
+                    className="no-scrollbar flex shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto border-b border-border-subtle px-4 pb-3"
+                  >
+                    {(
+                      [
+                        { id: 'popular' as MobileSheetTabId, label: isId ? 'Populer' : 'Popular' },
+                        ...MEGA_MENUS.map((menu) => ({
+                          id: menu.id as MobileSheetTabId,
+                          label: menu.label[lang],
+                        })),
+                      ]
+                    ).map((tab) => {
+                      const isActive = mobileTab === tab.id;
                       return (
-                        <div key={menu.id}>
-                          <button
-                            type="button"
-                            aria-expanded={isExpanded}
-                            onClick={() =>
-                              setMobileSection((prev) => (prev === menu.id ? null : menu.id))
-                            }
-                            className="flex min-h-12 w-full items-center justify-between px-4 py-3 text-left text-sm font-bold text-primary hover:bg-subtle/60"
-                          >
-                            <span>{menu.label[lang]}</span>
-                            <CaretDown
-                              weight="bold"
-                              className={`size-3.5 text-secondary transition-transform duration-200 ${
-                                isExpanded ? 'rotate-180' : ''
-                              }`}
+                        <button
+                          key={tab.id}
+                          type="button"
+                          aria-pressed={isActive}
+                          onClick={() => setMobileTab(tab.id)}
+                          className={`relative inline-flex min-h-9 shrink-0 items-center overflow-hidden rounded-full border px-3.5 text-xs font-semibold transition-colors active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
+                            isActive
+                              ? 'border-ink text-cta-text'
+                              : 'border-border-subtle bg-surface text-primary hover:border-ink'
+                          }`}
+                        >
+                          {isActive ? (
+                            <m.span
+                              layoutId="mobile-sheet-active-tab"
+                              transition={{ type: 'spring', stiffness: 480, damping: 36 }}
+                              className="absolute inset-0 rounded-full bg-cta"
                               aria-hidden="true"
                             />
-                          </button>
-                          <div
-                            className={`grid transition-[grid-template-rows,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                              isExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
-                            }`}
-                          >
-                            <div
-                              aria-hidden={!isExpanded}
-                              className={`min-h-0 overflow-hidden ${
-                                isExpanded ? 'visible' : 'invisible pointer-events-none'
+                          ) : null}
+                          <span className="relative z-10">{tab.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
+
+                <div
+                  ref={sheetBodyRef}
+                  className="flex-1 overflow-y-auto overscroll-contain px-4 py-3.5"
+                >
+                  <AnimatePresence mode="wait" initial={false}>
+                    <m.div
+                      key={mobileQuery.trim() ? 'search' : mobileTab}
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -4 }}
+                      transition={{ duration: 0.14, ease: EASE_OUT }}
+                    >
+                  {mobileQuery.trim() ? (
+                    mobileSearchResults.length === 0 ? (
+                      <div className="py-6 text-center">
+                        <p className="text-sm font-semibold text-primary">
+                          {isId
+                            ? `Tidak ada alat untuk "${mobileQuery.trim()}".`
+                            : `No tools matched "${mobileQuery.trim()}".`}
+                        </p>
+                        <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
+                          {QUICK_SEARCH_CHIPS.map((chip) => (
+                            <button
+                              key={chip}
+                              type="button"
+                              onClick={() => setMobileQuery(chip)}
+                              className="inline-flex min-h-9 items-center rounded-full border border-border-subtle bg-surface px-3 text-xs font-medium text-primary hover:border-ink"
+                            >
+                              {chip}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ) : (
+                      <ul className="space-y-1">
+                        {mobileSearchResults.map((tool) => {
+                          const isCurrent = location.pathname === `/${lang}${tool.path}`;
+                          return (
+                            <li key={`mobile-search-${tool.id}`}>
+                              <Link
+                                to={`/${lang}${tool.path}`}
+                                onClick={() => setMobileOpen(false)}
+                                className={`flex min-h-11 items-center gap-3 rounded-xl px-2.5 py-2 text-sm font-semibold text-primary transition-colors ${
+                                  isCurrent ? 'bg-subtle ring-1 ring-ink/30' : 'hover:bg-subtle/70'
+                                }`}
+                              >
+                                <span
+                                  className={`flex size-8 shrink-0 items-center justify-center rounded-lg border border-border-subtle text-primary ${TOOL_CATEGORY_TINT[tool.category]}`}
+                                >
+                                  <ToolIcon icon={tool.icon} className="size-4" />
+                                </span>
+                                <span className="min-w-0 flex-1 truncate">{tool.label[lang]}</span>
+                                {isCurrent ? (
+                                  <span
+                                    className="size-2 shrink-0 rounded-full bg-status-privacy"
+                                    aria-hidden="true"
+                                  />
+                                ) : null}
+                              </Link>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )
+                  ) : mobileTab === 'popular' ? (
+                    <div>
+                      <p className="mb-2.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-secondary">
+                        {isId ? 'Paling sering dipakai' : 'Most used'}
+                      </p>
+                      <div className="grid grid-cols-2 gap-2">
+                        {popularMobileTools.map((tool) => {
+                          const isCurrent = location.pathname === `/${lang}${tool.path}`;
+                          return (
+                            <Link
+                              key={`mobile-popular-${tool.id}`}
+                              to={`/${lang}${tool.path}`}
+                              onClick={() => setMobileOpen(false)}
+                              className={`flex min-h-12 items-center gap-2.5 rounded-xl border px-2.5 py-2 text-xs font-semibold text-primary transition-colors ${
+                                isCurrent
+                                  ? 'border-ink bg-subtle'
+                                  : 'border-border-subtle bg-surface hover:border-ink'
                               }`}
                             >
-                              <ul className="space-y-1 px-2.5 pb-3">
-                                {sectionPaths.map((toolPath) => {
+                              <span
+                                className={`flex size-7 shrink-0 items-center justify-center rounded-md border border-border-subtle text-primary ${TOOL_CATEGORY_TINT[tool.category]}`}
+                              >
+                                <ToolIcon icon={tool.icon} className="size-3.5" />
+                              </span>
+                              <span className="min-w-0 flex-1 truncate leading-snug">
+                                {tool.label[lang]}
+                              </span>
+                              {isCurrent ? (
+                                <span
+                                  className="size-1.5 shrink-0 rounded-full bg-status-privacy"
+                                  aria-hidden="true"
+                                />
+                              ) : null}
+                            </Link>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : (
+                    (() => {
+                      const selectedMenu = MEGA_MENUS.find((menu) => menu.id === mobileTab);
+                      if (!selectedMenu) return null;
+                      return (
+                        <div className="space-y-4">
+                          {selectedMenu.columns.map((column) => (
+                            <div key={`${selectedMenu.id}-${column.title.en}`}>
+                              <p className="mb-1.5 px-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-secondary">
+                                {column.title[lang]}
+                              </p>
+                              <ul className="space-y-1">
+                                {column.paths.map((toolPath) => {
                                   const tool = toolsByPath.get(toolPath);
                                   if (!tool) return null;
+                                  const isCurrent = location.pathname === `/${lang}${tool.path}`;
                                   return (
-                                    <li key={`${menu.id}-${tool.id}`}>
+                                    <li key={`${selectedMenu.id}-${tool.id}`}>
                                       <Link
                                         to={`/${lang}${tool.path}`}
-                                        tabIndex={isExpanded ? undefined : -1}
                                         onClick={() => setMobileOpen(false)}
-                                        className="flex min-h-10 items-center gap-2.5 rounded-lg px-2 py-1.5 text-xs font-semibold text-primary hover:bg-subtle"
+                                        className={`flex min-h-11 items-center gap-3 rounded-xl px-2.5 py-2 text-sm font-semibold text-primary transition-colors ${
+                                          isCurrent
+                                            ? 'bg-subtle ring-1 ring-ink/30'
+                                            : 'hover:bg-subtle/70'
+                                        }`}
                                       >
                                         <span
-                                          className={`flex size-7 shrink-0 items-center justify-center rounded-md border border-border-subtle text-primary ${TOOL_CATEGORY_TINT[tool.category]}`}
+                                          className={`flex size-8 shrink-0 items-center justify-center rounded-lg border border-border-subtle text-primary ${TOOL_CATEGORY_TINT[tool.category]}`}
                                         >
-                                          <ToolIcon icon={tool.icon} className="size-3.5" />
+                                          <ToolIcon icon={tool.icon} className="size-4" />
                                         </span>
-                                        <span className="truncate">{tool.label[lang]}</span>
+                                        <span className="min-w-0 flex-1 truncate">
+                                          {tool.label[lang]}
+                                        </span>
+                                        {isCurrent ? (
+                                          <span
+                                            className="size-2 shrink-0 rounded-full bg-status-privacy"
+                                            aria-hidden="true"
+                                          />
+                                        ) : null}
                                       </Link>
                                     </li>
                                   );
                                 })}
                               </ul>
                             </div>
-                          </div>
+                          ))}
                         </div>
                       );
-                    })}
-                  </div>
+                    })()
+                  )}
+                    </m.div>
+                  </AnimatePresence>
                 </div>
 
-                <div className="shrink-0 space-y-3 border-t border-border-subtle bg-subtle/50 p-4 text-xs font-semibold">
+                <div className="shrink-0 space-y-2.5 border-t border-border-subtle bg-subtle/45 px-4 pt-3 pb-[calc(0.85rem+env(safe-area-inset-bottom))]">
                   {canInstall ? (
                     <button
                       type="button"
@@ -797,20 +1107,25 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
                     </button>
                   ) : null}
                   <div className="flex items-center justify-between gap-3">
-                    <Link
-                      to={`/${lang}/privacy`}
-                      onClick={() => setMobileOpen(false)}
-                      className="text-secondary hover:text-primary"
-                    >
-                      {t('nav.privacy')}
-                    </Link>
-                    <Link
-                      to={`/${lang}/licenses`}
-                      onClick={() => setMobileOpen(false)}
-                      className="text-secondary hover:text-primary"
-                    >
-                      {t('nav.licenses')}
-                    </Link>
+                    <div className="flex items-center gap-4 text-xs font-semibold">
+                      <Link
+                        to={`/${lang}/privacy`}
+                        onClick={() => setMobileOpen(false)}
+                        className="inline-flex min-h-9 items-center text-secondary hover:text-primary"
+                      >
+                        {t('nav.privacy')}
+                      </Link>
+                      <Link
+                        to={`/${lang}/licenses`}
+                        onClick={() => setMobileOpen(false)}
+                        className="inline-flex min-h-9 items-center text-secondary hover:text-primary"
+                      >
+                        {t('nav.licenses')}
+                      </Link>
+                    </div>
+                    <span className="font-mono text-[10px] font-semibold text-status-privacy">
+                      {isId ? '100% Lokal' : '100% Local'}
+                    </span>
                   </div>
                 </div>
               </m.aside>
