@@ -30,6 +30,20 @@ declare module 'libheif-js/libheif-wasm/libheif-bundle.mjs' {
   export default createLibHeif;
 }
 
+declare module '@jspawn/ghostscript-wasm/gs.js' {
+  const createGhostscriptModule: (
+    config?: Record<string, unknown>,
+  ) => Promise<{
+    FS: {
+      writeFile: (path: string, data: Uint8Array) => void;
+      readFile: (path: string) => Uint8Array;
+      unlink: (path: string) => void;
+    };
+    callMain: (args: string[]) => number;
+  }>;
+  export default createGhostscriptModule;
+}
+
 declare module '@jspawn/ghostscript-wasm' {
   const createGhostscriptModule: (
     config?: Record<string, unknown>,

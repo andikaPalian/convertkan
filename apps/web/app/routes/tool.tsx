@@ -1704,24 +1704,48 @@ export default function ToolPage() {
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -6, scale: 0.99 }}
                 transition={{ duration: 0.22, ease: EASE_OUT }}
-                className="space-y-4 rounded-2xl border-[1.5px] border-ink bg-surface p-5"
+                className="space-y-3 rounded-2xl border-[1.5px] border-ink bg-surface p-5"
               >
-                <div className="flex items-center gap-3">
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-ink bg-subtle text-primary">
-                    <CircleNotch weight="bold" className="size-5 animate-spin" aria-hidden="true" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="font-display text-base font-bold text-primary">
-                      {lang === 'id' ? 'Sedang memproses di perangkat Anda…' : 'Processing on your device…'}
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <CircleNotch
+                      weight="bold"
+                      className="size-4 shrink-0 animate-spin text-primary"
+                      aria-hidden="true"
+                    />
+                    <p className="truncate font-display text-base font-bold text-primary">
+                      {progressLabel}
                     </p>
-                    <p className="text-xs text-secondary">{progressLabel}</p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className="font-mono text-xs font-semibold text-primary">
+                      {Math.max(0, Math.min(100, Math.round(progress)))}%
+                    </span>
+                    {isMediaTool ? (
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        onClick={() => abortRef.current?.abort()}
+                      >
+                        {lang === 'id' ? 'Batal' : 'Cancel'}
+                      </Button>
+                    ) : null}
                   </div>
                 </div>
-                <ProgressBar value={progress} label={progressLabel} />
-                <div className="space-y-2 pt-1" aria-hidden="true">
-                  <div className="h-12 animate-pulse rounded-xl border border-border-subtle bg-subtle/70" />
-                  <div className="h-12 w-4/5 animate-pulse rounded-xl border border-border-subtle bg-subtle/50" />
-                </div>
+                <ProgressBar value={progress} />
+                <p className="truncate text-xs text-secondary">
+                  {files.length === 1
+                    ? `${files[0]!.file.name} · ${
+                        lang === 'id'
+                          ? 'Diproses 100% lokal di perangkat Anda'
+                          : 'Processed 100% locally on your device'
+                      }`
+                    : `${files.length} ${
+                        lang === 'id'
+                          ? 'file · Diproses 100% lokal di perangkat Anda'
+                          : 'files · Processed 100% locally on your device'
+                      }`}
+                </p>
               </m.div>
             ) : outputs.length > 0 ? (
               <m.div
@@ -1769,9 +1793,12 @@ export default function ToolPage() {
                       transition={{ duration: 0.26, delay: Math.min(idx * 0.045, 0.24), ease: EASE_OUT }}
                       className="space-y-3 py-4 first:pt-0 last:pb-0"
                     >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="truncate font-mono text-xs font-semibold text-primary">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <p
+                          title={item.name}
+                          className="truncate font-mono text-xs font-semibold text-primary"
+                        >
                           {item.name}
                         </p>
                         <p className="font-mono text-xs text-secondary">
@@ -1779,17 +1806,46 @@ export default function ToolPage() {
                           <span className="font-semibold text-primary">
                             {formatBytes(item.blob.size)}
                           </span>
-                          {savings !== null ? ` (${savings >= 0 ? `-${savings}%` : `+${Math.abs(savings)}%`})` : ''}
+                          {savings !== null ? (
+                            savings > 0 ? (
+                              <span className="font-semibold text-status-privacy">
+                                {` (-${savings}%)`}
+                              </span>
+                            ) : savings < 0 ? (
+                              ` (+${Math.abs(savings)}%)`
+                            ) : (
+                              ' (0%)'
+                            )
+                          ) : null}
                         </p>
                       </div>
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        onClick={() => triggerDownload(item.url, item.name)}
-                      >
-                        <DownloadSimple weight="bold" className="size-3.5" aria-hidden="true" />
-                        {lang === 'id' ? 'Unduh' : 'Download'}
-                      </Button>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {item.blob.type === 'application/pdf' ||
+                        item.name.toLowerCase().endsWith('.pdf') ? (
+                          <a
+                            href={item.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={
+                              lang === 'id' ? `Lihat ${item.name}` : `View ${item.name}`
+                            }
+                            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border-[1.5px] border-ink bg-surface px-2.5 text-xs font-semibold text-primary transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                          >
+                            <Eye weight="bold" className="size-3.5" aria-hidden="true" />
+                            <span className="hidden sm:inline">
+                              {lang === 'id' ? 'Lihat' : 'View'}
+                            </span>
+                          </a>
+                        ) : null}
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          onClick={() => triggerDownload(item.url, item.name)}
+                        >
+                          <DownloadSimple weight="bold" className="size-3.5" aria-hidden="true" />
+                          {lang === 'id' ? 'Unduh' : 'Download'}
+                        </Button>
+                      </div>
                     </div>
 
                     {item.metTarget === false ? (
@@ -2841,30 +2897,88 @@ export default function ToolPage() {
                       : 'The crisp-text engine downloads once on demand and is cached for offline use.'}
                   </p>
                 ) : null}
-                <label className="flex items-center gap-2.5 text-xs font-semibold text-primary">
-                  <input
-                    type="checkbox"
-                    className="size-4 rounded border-ink accent-cta"
-                    checked={useTargetSize}
-                    onChange={(e) => setUseTargetSize(e.target.checked)}
-                  />
-                  {lang === 'id' ? 'Aktifkan target ukuran (KB)' : 'Enable target size (KB)'}
-                </label>
-                {useTargetSize ? (
-                  <div className="relative">
-                    <input
-                      type="number"
-                      min={50}
-                      max={50000}
-                      value={targetKb}
-                      onChange={(e) => setTargetKb(Number(e.target.value) || 200)}
-                      className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas py-2 pr-12 pl-3.5 font-mono text-sm font-semibold text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-                    />
-                    <span className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 font-mono text-xs font-semibold text-secondary">
-                      KB
+                <div className="space-y-3 border-t border-border-subtle pt-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-xs font-semibold text-primary">
+                      {lang === 'id' ? 'Target ukuran file (KB)' : 'Target file size (KB)'}
                     </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={useTargetSize}
+                      aria-label={
+                        lang === 'id'
+                          ? 'Aktifkan target ukuran (KB)'
+                          : 'Enable target size (KB)'
+                      }
+                      onClick={() => setUseTargetSize((prev) => !prev)}
+                      className={`inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-ink p-0.5 transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
+                        useTargetSize ? 'justify-end bg-cta' : 'justify-start bg-surface'
+                      }`}
+                    >
+                      <m.span
+                        layout
+                        transition={{ type: 'spring', stiffness: 520, damping: 34 }}
+                        className={`inline-block size-4 rounded-full ${
+                          useTargetSize ? 'bg-cta-text' : 'bg-primary'
+                        }`}
+                      />
+                    </button>
                   </div>
-                ) : null}
+
+                  <AnimatePresence initial={false}>
+                    {useTargetSize ? (
+                      <m.div
+                        key="pdf-target-kb-mode"
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={{ duration: 0.18, ease: EASE_OUT }}
+                        className="space-y-2.5"
+                      >
+                        <label className="block space-y-1">
+                          <span className="sr-only">Target max (KB)</span>
+                          <div className="relative">
+                            <input
+                              type="number"
+                              min={50}
+                              max={50000}
+                              value={targetKb}
+                              onChange={(e) => setTargetKb(Number(e.target.value) || 200)}
+                              className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas py-2 pr-12 pl-3.5 font-mono text-sm font-semibold text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                            />
+                            <span className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 font-mono text-xs font-semibold text-secondary">
+                              KB
+                            </span>
+                          </div>
+                        </label>
+                        <div className="flex flex-wrap gap-1.5">
+                          {[
+                            { kb: 200, label: '200 KB' },
+                            { kb: 500, label: '500 KB' },
+                            { kb: 1024, label: '1 MB' },
+                            { kb: 2048, label: '2 MB' },
+                          ].map((presetKb) => (
+                            <m.button
+                              key={presetKb.kb}
+                              type="button"
+                              whileTap={{ scale: 0.96 }}
+                              transition={{ duration: 0.12, ease: EASE_OUT }}
+                              onClick={() => setTargetKb(presetKb.kb)}
+                              className={`rounded-full border px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors ${
+                                targetKb === presetKb.kb
+                                  ? 'border-ink bg-cta text-cta-text'
+                                  : 'border-border-subtle bg-surface text-primary hover:border-ink'
+                              }`}
+                            >
+                              {presetKb.label}
+                            </m.button>
+                          ))}
+                        </div>
+                      </m.div>
+                    ) : null}
+                  </AnimatePresence>
+                </div>
               </div>
             ) : null}
 
@@ -3004,7 +3118,7 @@ export default function ToolPage() {
             ) : null}
 
             <AnimatePresence initial={false}>
-              {busy ? (
+              {busy && isTextTool ? (
                 <m.div
                   key="inline-progress"
                   initial={{ opacity: 0, y: 6 }}
@@ -3014,22 +3128,12 @@ export default function ToolPage() {
                   className="space-y-2.5"
                 >
                   <ProgressBar value={progress} label={progressLabel} />
-                  {isMediaTool ? (
-                    <Button
-                      variant="destructive"
-                      size="md"
-                      className="w-full"
-                      onClick={() => abortRef.current?.abort()}
-                    >
-                      {lang === 'id' ? 'Batal Proses' : 'Cancel'}
-                    </Button>
-                  ) : null}
                 </m.div>
               ) : null}
             </AnimatePresence>
 
             <Button
-              variant="primary"
+              variant={outputs.length > 0 && !busy ? 'secondary' : 'primary'}
               size="lg"
               className="w-full"
               disabled={busy || preparing > 0 || scanning || (!isTextTool && files.length === 0)}
@@ -3038,7 +3142,7 @@ export default function ToolPage() {
               {busy ? (
                 <>
                   <CircleNotch weight="bold" className="size-4 animate-spin" aria-hidden="true" />
-                  <span>{progressLabel}</span>
+                  <span>{lang === 'id' ? 'Memproses…' : 'Processing…'}</span>
                 </>
               ) : (
                 <>

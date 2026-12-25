@@ -296,6 +296,9 @@ test('warns about a signature after the first 512 KiB', async ({ page }) => {
   await page.locator('input[type=file]').first().setInputFiles(FIXTURE_PDF);
   await expect(page.getByRole('button', { name: 'Process Locally' })).toBeEnabled();
   await expect(page.getByText('Digital signature detected')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Process Locally' }).click();
+  await expect(page.getByText(/Ready to Download/)).toBeVisible({ timeout: 20000 });
+  await expect(page.getByText('sample-multi-page-compressed.pdf')).toBeVisible();
 });
 
 test('reloads a visited tool and processes data offline', async ({ page, context }) => {

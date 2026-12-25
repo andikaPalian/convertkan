@@ -28,9 +28,10 @@ async function resolveGhostscriptWasmUrl(override?: string): Promise<string> {
 async function createGhostscriptInstance(
   options?: Pick<GhostscriptCompressOptions, 'wasmUrl' | 'wasmBinary'>,
 ): Promise<GhostscriptModuleInstance> {
-  const createGsModule = (await import('@jspawn/ghostscript-wasm')).default as (
-    config: Record<string, unknown>,
-  ) => Promise<GhostscriptModuleInstance>;
+  const mod = await import('@jspawn/ghostscript-wasm/gs.js');
+  const createGsModule = (
+    typeof mod.default === 'function' ? mod.default : (mod as unknown)
+  ) as (config: Record<string, unknown>) => Promise<GhostscriptModuleInstance>;
 
   if (options?.wasmBinary) {
     const binary = options.wasmBinary;
@@ -119,6 +120,7 @@ export async function compressPdfWithGhostscript(
   for (let i = 0; i < presetsToTry.length; i += 1) {
     const preset = presetsToTry[i]!;
     onProgress?.(Math.round(((i + 0.5) / presetsToTry.length) * 100));
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
     const blob = await runSingleGsPass(inputBytes, preset, options);
 
     if (!best || blob.size < best.blob.size) {

@@ -140,7 +140,7 @@ export default defineConfig({
       '@convertkan/converters > pdf-lib',
       '@convertkan/converters > fast-xml-parser',
       '@convertkan/converters > yaml',
-      '@convertkan/converters > @jspawn/ghostscript-wasm',
+      '@convertkan/converters > @jspawn/ghostscript-wasm/gs.js',
       '@convertkan/converters > @neslinesli93/qpdf-wasm',
     ],
     exclude: ['@jsquash/avif', '@jsquash/jpeg', '@jsquash/oxipng', 'libheif-js', '@ffmpeg/core', 'tesseract.js'],

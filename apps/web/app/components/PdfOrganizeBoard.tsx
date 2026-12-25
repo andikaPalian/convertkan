@@ -634,13 +634,16 @@ export function PdfOrganizeBoard({
 
   return (
     <div className="space-y-4">
-      <div className="sticky top-16 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border-[1.5px] border-ink bg-surface/95 px-4 py-3 backdrop-blur-sm">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <div className="sticky top-16 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border-[1.5px] border-ink bg-surface/95 px-4 py-3 backdrop-blur-sm lg:flex-nowrap">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:flex-nowrap">
           <Badge tone="neutral">PDF</Badge>
-          <span className="max-w-[200px] truncate text-sm font-semibold text-primary sm:max-w-xs">
+          <span
+            title={file.name}
+            className="min-w-0 flex-1 truncate text-sm font-semibold text-primary"
+          >
             {file.name}
           </span>
-          <span className="font-mono text-xs text-secondary">{formatBytes(file.size)}</span>
+          <span className="shrink-0 font-mono text-xs text-secondary">{formatBytes(file.size)}</span>
           <input
             ref={fileInputRef}
             type="file"
@@ -655,35 +658,34 @@ export function PdfOrganizeBoard({
           <Button
             variant="ghost"
             size="sm"
+            className="shrink-0"
             onClick={() => fileInputRef.current?.click()}
             disabled={busy}
           >
             <UploadSimple weight="bold" className="size-3.5" aria-hidden="true" />
             {isId ? 'Ganti PDF' : 'Change PDF'}
           </Button>
-          <Button variant="ghost" size="sm" onClick={onClear} disabled={busy}>
+          <Button variant="ghost" size="sm" className="shrink-0" onClick={onClear} disabled={busy}>
             {isId ? 'Bersihkan' : 'Clear'}
           </Button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           {pages.length > 0 ? (
             <Button variant="secondary" size="sm" onClick={handleRotateAll} disabled={busy || loading}>
               <ArrowClockwise weight="bold" className="size-3.5" aria-hidden="true" />
               {isId ? 'Putar Semua' : 'Rotate All'}
             </Button>
           ) : null}
-          {modified ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => onChange(initialPages)}
-              disabled={busy || loading}
-            >
-              <ArrowCounterClockwise weight="bold" className="size-3.5" aria-hidden="true" />
-              {isId ? 'Reset' : 'Reset'}
-            </Button>
-          ) : null}
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onChange(initialPages)}
+            disabled={!modified || busy || loading}
+          >
+            <ArrowCounterClockwise weight="bold" className="size-3.5" aria-hidden="true" />
+            {isId ? 'Reset' : 'Reset'}
+          </Button>
           <Button
             variant="primary"
             size="md"
