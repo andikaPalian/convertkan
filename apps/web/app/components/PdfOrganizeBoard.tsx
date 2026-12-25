@@ -596,7 +596,7 @@ export function PdfOrganizeBoard({
                 : `Preview page ${pageItem.pageNumber}`
             }
             onClick={() => setPreviewPageId(pageItem.id)}
-            className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-lg border border-border-subtle bg-surface text-secondary transition-colors hover:border-ink hover:text-primary focus-visible:outline-2 focus-visible:outline-focus"
+            className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-border-subtle bg-surface text-secondary transition-colors hover:border-ink hover:text-primary focus-visible:outline-2 focus-visible:outline-focus sm:min-h-8 sm:min-w-8"
           >
             <MagnifyingGlassPlus weight="bold" className="size-3.5" aria-hidden="true" />
           </button>
@@ -610,7 +610,7 @@ export function PdfOrganizeBoard({
                   : `Rotate page ${pageItem.pageNumber} 90 degrees`
               }
               onClick={() => handleRotateOne(pageItem.id)}
-              className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-lg border border-border-subtle bg-surface text-secondary transition-colors hover:border-ink hover:text-primary focus-visible:outline-2 focus-visible:outline-focus"
+              className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-border-subtle bg-surface text-secondary transition-colors hover:border-ink hover:text-primary focus-visible:outline-2 focus-visible:outline-focus sm:min-h-8 sm:min-w-8"
             >
               <ArrowClockwise weight="bold" className="size-3.5" aria-hidden="true" />
             </button>
@@ -622,7 +622,7 @@ export function PdfOrganizeBoard({
                 isId ? `Hapus halaman ${pageItem.pageNumber}` : `Remove page ${pageItem.pageNumber}`
               }
               onClick={() => handleRemoveOne(pageItem.id)}
-              className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-lg border border-border-subtle bg-surface text-secondary transition-colors hover:border-ink hover:bg-cat-pdf hover:text-status-error focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-30"
+              className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-border-subtle bg-surface text-secondary transition-colors hover:border-ink hover:bg-cat-pdf hover:text-status-error focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-30 sm:min-h-8 sm:min-w-8"
             >
               <Trash weight="duotone" className="size-3.5" aria-hidden="true" />
             </button>
@@ -633,8 +633,8 @@ export function PdfOrganizeBoard({
   };
 
   return (
-    <div className="space-y-4">
-      <div className="sticky top-16 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border-[1.5px] border-ink bg-surface/95 px-4 py-3 backdrop-blur-sm lg:flex-nowrap">
+    <div className="space-y-4 pb-24 lg:pb-0">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-[1.5px] border-ink bg-surface/95 px-4 py-3 backdrop-blur-sm lg:sticky lg:top-16 lg:z-20 lg:flex-nowrap">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:flex-nowrap">
           <Badge tone="neutral">PDF</Badge>
           <span
@@ -686,24 +686,26 @@ export function PdfOrganizeBoard({
             <ArrowCounterClockwise weight="bold" className="size-3.5" aria-hidden="true" />
             {isId ? 'Reset' : 'Reset'}
           </Button>
-          <Button
-            variant="primary"
-            size="md"
-            disabled={busy || loading || pages.length === 0}
-            onClick={onRun}
-          >
-            {busy ? (
-              <>
-                <CircleNotch weight="bold" className="size-4 animate-spin" aria-hidden="true" />
-                <span>{progressLabel}</span>
-              </>
-            ) : (
-              <>
-                <Play weight="fill" className="size-4" aria-hidden="true" />
-                <span>{isId ? 'Proses Sekarang (Lokal)' : 'Process Locally'}</span>
-              </>
-            )}
-          </Button>
+          <span className="hidden lg:inline-flex">
+            <Button
+              variant="primary"
+              size="md"
+              disabled={busy || loading || pages.length === 0}
+              onClick={onRun}
+            >
+              {busy ? (
+                <>
+                  <CircleNotch weight="bold" className="size-4 animate-spin" aria-hidden="true" />
+                  <span>{progressLabel}</span>
+                </>
+              ) : (
+                <>
+                  <Play weight="fill" className="size-4" aria-hidden="true" />
+                  <span>{isId ? 'Proses Sekarang (Lokal)' : 'Process Locally'}</span>
+                </>
+              )}
+            </Button>
+          </span>
         </div>
       </div>
 
@@ -792,6 +794,35 @@ export function PdfOrganizeBoard({
           </div>
         )}
       </div>
+
+      {pages.length > 0 || busy ? (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t-[1.5px] border-ink bg-surface/95 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur-sm lg:hidden">
+          <div className="mx-auto flex max-w-[1120px] items-center gap-3">
+            <span className="shrink-0 font-mono text-xs font-semibold text-secondary">
+              {pages.length} {isId ? 'hal.' : 'pg'}
+            </span>
+            <Button
+              variant="primary"
+              size="md"
+              className="min-h-11 flex-1"
+              disabled={busy || loading || pages.length === 0}
+              onClick={onRun}
+            >
+              {busy ? (
+                <>
+                  <CircleNotch weight="bold" className="size-4 animate-spin" aria-hidden="true" />
+                  <span>{progressLabel}</span>
+                </>
+              ) : (
+                <>
+                  <Play weight="fill" className="size-4" aria-hidden="true" />
+                  <span>{isId ? 'Proses Sekarang (Lokal)' : 'Process Locally'}</span>
+                </>
+              )}
+            </Button>
+          </div>
+        </div>
+      ) : null}
 
       {draggingId && draggedItem && overlaySize && typeof document !== 'undefined'
         ? createPortal(

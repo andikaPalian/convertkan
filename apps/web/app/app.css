@@ -135,3 +135,12 @@ body {
 .progress-sheen {
   animation: convertkan-sheen 1.4s ease-in-out infinite;
 }
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

@@ -373,6 +373,7 @@ export default function HomePage() {
 
   const [activeTab, setActiveTab] = useState<HomeTabId>('all');
   const [presetTab, setPresetTab] = useState<PresetFilterTabId>('all');
+  const [presetsExpanded, setPresetsExpanded] = useState(false);
   const [pdfIndexExpanded, setPdfIndexExpanded] = useState(false);
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(null);
   const [iosHintOpen, setIosHintOpen] = useState(false);
@@ -871,9 +872,9 @@ export default function HomePage() {
   return (
     <MotionConfig reducedMotion="user">
       <LazyMotion features={domMax} strict>
-        <div className="mx-auto max-w-[1120px] px-4 py-8 sm:px-6 sm:py-12">
+        <div className="mx-auto max-w-[1120px] px-4 py-6 sm:px-6 sm:py-12">
           {/* 1. Hero Split + Single Framed Focal Workbench */}
-          <section className="grid items-start gap-8 lg:grid-cols-12 lg:gap-10">
+          <section className="grid items-start gap-6 lg:grid-cols-12 lg:gap-10">
             <div className="lg:col-span-7">
               <h1 className="font-display text-3xl font-extrabold leading-[1.12] tracking-tight text-primary sm:text-[44px]">
                 {t('hero.titlePrefix')}{' '}
@@ -920,7 +921,7 @@ export default function HomePage() {
                 </p>
               ) : null}
 
-              <div className="mt-7 max-w-xl">
+              <div className="mt-5 max-w-xl sm:mt-7">
                 <label htmlFor="tool-search" className="sr-only">
                   {isId ? 'Cari tool atau preset' : 'Search tools or presets'}
                 </label>
@@ -964,7 +965,7 @@ export default function HomePage() {
               aria-label={isId ? 'Area jatuhkan file cepat' : 'Quick file drop bar'}
             >
               <div className="overflow-hidden rounded-2xl border-[1.5px] border-ink bg-surface shadow-frame">
-                <div className="flex items-center justify-between gap-2 border-b border-border-subtle bg-subtle/70 px-4 py-2.5">
+                <div className="hidden items-center justify-between gap-2 border-b border-border-subtle bg-subtle/70 px-4 py-2.5 sm:flex">
                   <div className="flex items-center gap-2">
                     <span className="flex items-center gap-1.5" aria-hidden="true">
                       <span className="size-2.5 rounded-full border border-ink/40 bg-cat-pdf" />
@@ -984,12 +985,12 @@ export default function HomePage() {
                   onDragOver={handleDragOver}
                   onDragLeave={handleDragLeave}
                   onDrop={handleDrop}
-                  className={`p-5 transition-colors duration-150 ease-out ${
+                  className={`p-3.5 transition-colors duration-150 ease-out sm:p-5 ${
                     isDragging ? 'bg-cat-image/70' : 'bg-surface'
                   }`}
                 >
                   <div
-                    className={`rounded-xl border border-dashed p-5 text-center transition-colors duration-150 ${
+                    className={`rounded-xl border border-dashed p-4 text-center transition-colors duration-150 sm:p-5 ${
                       isDragging ? 'border-solid border-ink bg-surface/80' : 'border-ink/50 bg-subtle/35'
                     }`}
                   >
@@ -997,11 +998,18 @@ export default function HomePage() {
                       <TrayArrowUp weight="duotone" className="size-5" aria-hidden="true" />
                     </div>
                     <p className="mt-3 font-display text-sm font-bold text-primary">
-                      {isDragging
-                        ? t('dropzone.dragTitle')
-                        : isId
-                          ? 'Jatuhkan file di sini'
-                          : 'Drop files here'}
+                      {isDragging ? (
+                        t('dropzone.dragTitle')
+                      ) : (
+                        <>
+                          <span className="sm:hidden">
+                            {isId ? 'Pilih foto atau dokumen' : 'Pick photos or documents'}
+                          </span>
+                          <span className="hidden sm:inline">
+                            {isId ? 'Jatuhkan file di sini' : 'Drop files here'}
+                          </span>
+                        </>
+                      )}
                     </p>
                     <p className="mt-1 text-xs leading-relaxed text-secondary">
                       {isId
@@ -1013,21 +1021,23 @@ export default function HomePage() {
                       <Button
                         variant="primary"
                         size="sm"
-                        className="min-h-11 sm:min-h-9"
+                        className="min-h-11 w-full sm:min-h-9 sm:w-auto"
                         onClick={() => fileInputRef.current?.click()}
                       >
                         <TrayArrowUp weight="duotone" className="size-4" aria-hidden="true" />
                         {t('dropzone.selectFiles')}
                       </Button>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        className="min-h-11 sm:min-h-9"
-                        onClick={() => folderInputRef.current?.click()}
-                      >
-                        <FolderOpen weight="duotone" className="size-4" aria-hidden="true" />
-                        {t('dropzone.selectFolder')}
-                      </Button>
+                      <span className="hidden sm:inline-flex">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          className="min-h-9"
+                          onClick={() => folderInputRef.current?.click()}
+                        >
+                          <FolderOpen weight="duotone" className="size-4" aria-hidden="true" />
+                          {t('dropzone.selectFolder')}
+                        </Button>
+                      </span>
                     </div>
                   </div>
 
@@ -1148,7 +1158,7 @@ export default function HomePage() {
           </section>
 
           {/* 2. Popular Tasks / Filter Results (Open Hairline Grid) */}
-          <section id="tools-hub" className="mt-10 border-t border-border-subtle pt-6">
+          <section id="tools-hub" className="mt-8 border-t border-border-subtle pt-6 sm:mt-10">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
               <div className="flex items-center gap-3">
                 <h2 className="font-display text-sm font-bold text-primary">
@@ -1184,7 +1194,7 @@ export default function HomePage() {
               </div>
 
               <div
-                className="flex flex-wrap items-center gap-1.5"
+                className="no-scrollbar flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-1 sm:w-auto sm:flex-wrap sm:overflow-visible sm:pb-0"
                 role="group"
                 aria-label={isId ? 'Filter kategori tool' : 'Filter tool categories'}
               >
@@ -1198,7 +1208,7 @@ export default function HomePage() {
                       whileTap={{ scale: 0.985 }}
                       transition={{ duration: 0.12, ease: EASE_OUT }}
                       onClick={() => setActiveTab(tab.id)}
-                      className={`relative inline-flex min-h-11 items-center overflow-hidden rounded-lg border-[1.5px] border-ink px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:min-h-9 ${
+                      className={`relative inline-flex min-h-11 shrink-0 items-center overflow-hidden rounded-lg border-[1.5px] border-ink px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:min-h-9 ${
                         isActive
                           ? 'bg-transparent text-cta-text'
                           : 'bg-surface text-primary hover:bg-subtle'
@@ -1298,13 +1308,13 @@ export default function HomePage() {
           {/* 3. Explore by Category (Open Editorial Index) */}
           <m.section
             id="categories"
-            className="mt-16"
+            className="mt-12 sm:mt-16"
             initial={{ opacity: 0.72, y: 18 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={VIEWPORT_ONCE}
             transition={{ duration: 0.38, ease: EASE_OUT }}
           >
-            <div className="mb-8">
+            <div className="mb-5 sm:mb-8">
               <h2 className="font-display text-2xl font-bold tracking-tight text-primary sm:text-[28px]">
                 {t('categories.heading')}
               </h2>
@@ -1315,7 +1325,7 @@ export default function HomePage() {
               </p>
             </div>
 
-            <div className="grid items-start gap-x-10 gap-y-12 lg:grid-cols-2">
+            <div className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-2 lg:gap-y-12">
               {categorySections.map((section) => (
                 <EditorialCategoryBlock
                   key={section.id}
@@ -1335,7 +1345,7 @@ export default function HomePage() {
           {/* 4. Ready-to-Upload Presets (Interactive Specification Ledger) */}
           <m.section
             id="presets"
-            className="mt-16"
+            className="mt-12 sm:mt-16"
             initial={{ opacity: 0.72, y: 18 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={VIEWPORT_ONCE}
@@ -1353,7 +1363,7 @@ export default function HomePage() {
                 </p>
               </div>
               <div
-                className="flex flex-wrap items-center gap-1.5 lg:shrink-0 lg:flex-nowrap"
+                className="no-scrollbar flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-1 lg:w-auto lg:shrink-0 lg:overflow-visible lg:pb-0"
                 role="group"
                 aria-label={isId ? 'Filter kategori preset' : 'Filter preset categories'}
               >
@@ -1367,7 +1377,7 @@ export default function HomePage() {
                       whileTap={{ scale: 0.985 }}
                       transition={{ duration: 0.12, ease: EASE_OUT }}
                       onClick={() => setPresetTab(tab.id)}
-                      className={`relative inline-flex min-h-10 items-center overflow-hidden rounded-lg border-[1.5px] border-ink px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:min-h-8 ${
+                      className={`relative inline-flex min-h-10 shrink-0 items-center overflow-hidden rounded-lg border-[1.5px] border-ink px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:min-h-8 ${
                         isActive
                           ? 'bg-transparent text-cta-text'
                           : 'bg-surface text-primary hover:bg-subtle'
@@ -1422,7 +1432,11 @@ export default function HomePage() {
                           opacity: { duration: 0.2, delay: stagger, ease: EASE_OUT },
                           y: { duration: 0.22, delay: stagger, ease: EASE_OUT },
                         }}
-                        className="border-b border-border-subtle"
+                        className={`border-b border-border-subtle ${
+                          presetTab === 'all' && !presetsExpanded && index >= 5
+                            ? 'hidden md:block'
+                            : ''
+                        }`}
                       >
                         <Link
                           to={`/${lang}/presets/${preset.id}`}
@@ -1471,12 +1485,40 @@ export default function HomePage() {
                 </AnimatePresence>
               </div>
             </div>
+
+            {presetTab === 'all' && filteredPresets.length > 5 ? (
+              <div className="mt-3 md:hidden">
+                <button
+                  type="button"
+                  aria-expanded={presetsExpanded}
+                  onClick={() => setPresetsExpanded((prev) => !prev)}
+                  className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border-[1.5px] border-ink bg-surface px-3 py-2 text-xs font-semibold text-primary transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                >
+                  <span>
+                    {presetsExpanded
+                      ? isId
+                        ? 'Tampilkan lebih ringkas'
+                        : 'Show fewer presets'
+                      : isId
+                        ? `Lihat ${filteredPresets.length - 5} preset lainnya`
+                        : `Show ${filteredPresets.length - 5} more presets`}
+                  </span>
+                  <CaretDown
+                    weight="bold"
+                    className={`size-3.5 transition-transform duration-200 ${
+                      presetsExpanded ? 'rotate-180' : ''
+                    }`}
+                    aria-hidden="true"
+                  />
+                </button>
+              </div>
+            ) : null}
           </m.section>
         </div>
 
         {/* 5. Why 100% Local Is Verifiable (Full-Bleed Contrast Band) */}
         <m.section
-          className="mt-16 border-y-[1.5px] border-ink bg-subtle/80 py-14"
+          className="mt-12 border-y-[1.5px] border-ink bg-subtle/80 py-10 sm:mt-16 sm:py-14"
           aria-labelledby="verify-local-heading"
           initial={{ opacity: 0.72, y: 18 }}
           whileInView={{ opacity: 1, y: 0 }}
@@ -1581,7 +1623,7 @@ export default function HomePage() {
           </div>
         </m.section>
 
-        <div className="mx-auto max-w-[1120px] px-4 pt-16 pb-12 sm:px-6">
+        <div className="mx-auto max-w-[1120px] px-4 pt-10 pb-10 sm:px-6 sm:pt-16 sm:pb-12">
           {/* 6. Frequently Asked Questions (Open Split Editorial Accordion) */}
           <m.section
             id="faq"
@@ -1670,7 +1712,7 @@ export default function HomePage() {
           {/* 7. Support Convertkan (Open Editorial Closing Strip) */}
           {hasDonateLinks ? (
             <m.section
-              className="mt-16 border-t-2 border-ink pt-10"
+              className="mt-12 border-t-2 border-ink pt-8 sm:mt-16 sm:pt-10"
               aria-labelledby="support-heading"
               initial={{ opacity: 0.72, y: 18 }}
               whileInView={{ opacity: 1, y: 0 }}

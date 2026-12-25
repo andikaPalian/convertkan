@@ -103,10 +103,12 @@ export function Dropzone({
             <TrayArrowUp weight="duotone" className="size-3.5" aria-hidden="true" />
             {selectFilesLabel}
           </Button>
-          <Button variant="secondary" size="sm" onClick={() => folderInputRef.current?.click()}>
-            <FolderOpen weight="duotone" className="size-3.5" aria-hidden="true" />
-            {selectFolderLabel}
-          </Button>
+          <span className="hidden sm:inline-flex">
+            <Button variant="secondary" size="sm" onClick={() => folderInputRef.current?.click()}>
+              <FolderOpen weight="duotone" className="size-3.5" aria-hidden="true" />
+              {selectFolderLabel}
+            </Button>
+          </span>
         </div>
         {inputs}
       </div>
@@ -127,7 +129,7 @@ export function Dropzone({
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`flex flex-col items-center justify-center rounded-xl border-[1.5px] px-4 py-10 text-center transition-colors duration-150 ease-out sm:px-6 sm:py-12 ${frameClass}`}
+      className={`flex flex-col items-center justify-center rounded-xl border-[1.5px] px-4 py-7 text-center transition-colors duration-150 ease-out sm:px-6 sm:py-12 ${frameClass}`}
     >
       <div className="mb-4 flex size-12 items-center justify-center rounded-xl border-[1.5px] border-ink bg-surface text-primary">
         <TrayArrowUp weight="duotone" className="size-6" aria-hidden="true" />
@@ -140,12 +142,14 @@ export function Dropzone({
           <TrayArrowUp weight="duotone" className="size-4" aria-hidden="true" />
           {selectFilesLabel}
         </Button>
-        <Button variant="secondary" onClick={() => folderInputRef.current?.click()}>
-          <FolderOpen weight="duotone" className="size-4" aria-hidden="true" />
-          {selectFolderLabel}
-        </Button>
+        <span className="hidden sm:inline-flex">
+          <Button variant="secondary" onClick={() => folderInputRef.current?.click()}>
+            <FolderOpen weight="duotone" className="size-4" aria-hidden="true" />
+            {selectFolderLabel}
+          </Button>
+        </span>
       </div>
-      <p className="mt-4 text-xs text-secondary">{pasteHint}</p>
+      <p className="mt-4 hidden text-xs text-secondary sm:block">{pasteHint}</p>
       <p className="mt-1.5 font-mono text-[11px] text-secondary">{formatsHint}</p>
       {inputs}
     </div>

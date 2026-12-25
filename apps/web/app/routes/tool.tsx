@@ -1480,6 +1480,7 @@ export default function ToolPage() {
     toolKind === 'srt-vtt' ||
     toolKind === 'structured-data' ||
     toolKind === 'md-to-pdf';
+  const showMobileActionBar = !isOrganizePdf;
   const hasOutputReady =
     outputs.length > 0 ||
     Boolean(textOutput) ||
@@ -1576,7 +1577,11 @@ export default function ToolPage() {
   return (
     <MotionConfig reducedMotion="user">
       <LazyMotion features={domMax} strict>
-        <div className="mx-auto max-w-[1120px] px-4 py-7 sm:px-6 sm:py-10">
+        <div
+          className={`mx-auto max-w-[1120px] px-4 py-7 sm:px-6 sm:py-10 ${
+            showMobileActionBar ? 'pb-28 lg:pb-10' : ''
+          }`}
+        >
       <nav
         aria-label="Breadcrumb"
         className="mb-4 flex flex-wrap items-center gap-1.5 text-xs text-secondary"
@@ -1772,10 +1777,18 @@ export default function ToolPage() {
                     </span>
                   </h2>
                   {outputs.length > 1 ? (
-                    <Button variant="primary" size="sm" onClick={() => void handleDownloadAllZip().catch((error) => setError(String(error)))}>
-                      <FileZip weight="duotone" className="size-4" aria-hidden="true" />
-                      {lang === 'id' ? 'Unduh Semua (.ZIP)' : 'Download All (.ZIP)'}
-                    </Button>
+                    <span className="hidden lg:inline-flex">
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() =>
+                          void handleDownloadAllZip().catch((error) => setError(String(error)))
+                        }
+                      >
+                        <FileZip weight="duotone" className="size-4" aria-hidden="true" />
+                        {lang === 'id' ? 'Unduh Semua (.ZIP)' : 'Download All (.ZIP)'}
+                      </Button>
+                    </span>
                   ) : null}
                 </div>
 
@@ -1837,14 +1850,16 @@ export default function ToolPage() {
                             </span>
                           </a>
                         ) : null}
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          onClick={() => triggerDownload(item.url, item.name)}
-                        >
-                          <DownloadSimple weight="bold" className="size-3.5" aria-hidden="true" />
-                          {lang === 'id' ? 'Unduh' : 'Download'}
-                        </Button>
+                        <span className={outputs.length === 1 ? 'hidden lg:inline-flex' : 'inline-flex'}>
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            onClick={() => triggerDownload(item.url, item.name)}
+                          >
+                            <DownloadSimple weight="bold" className="size-3.5" aria-hidden="true" />
+                            {lang === 'id' ? 'Unduh' : 'Download'}
+                          </Button>
+                        </span>
                       </div>
                     </div>
 
@@ -3132,33 +3147,35 @@ export default function ToolPage() {
               ) : null}
             </AnimatePresence>
 
-            <Button
-              variant={outputs.length > 0 && !busy ? 'secondary' : 'primary'}
-              size="lg"
-              className="w-full"
-              disabled={busy || preparing > 0 || scanning || (!isTextTool && files.length === 0)}
-              onClick={() => void handleRun()}
-            >
-              {busy ? (
-                <>
-                  <CircleNotch weight="bold" className="size-4 animate-spin" aria-hidden="true" />
-                  <span>{lang === 'id' ? 'Memproses…' : 'Processing…'}</span>
-                </>
-              ) : (
-                <>
-                  <Play weight="fill" className="size-4" aria-hidden="true" />
-                  <span>
-                    {needsFfmpeg && !ffmpegCached
-                      ? lang === 'id'
-                        ? 'Unduh ffmpeg.wasm (~7 MB) & Proses'
-                        : 'Download ffmpeg.wasm (~7 MB) & Process'
-                      : lang === 'id'
-                        ? 'Proses Sekarang (Lokal)'
-                        : 'Process Locally'}
-                  </span>
-                </>
-              )}
-            </Button>
+            <div className="hidden lg:block">
+              <Button
+                variant={outputs.length > 0 && !busy ? 'secondary' : 'primary'}
+                size="lg"
+                className="w-full"
+                disabled={busy || preparing > 0 || scanning || (!isTextTool && files.length === 0)}
+                onClick={() => void handleRun()}
+              >
+                {busy ? (
+                  <>
+                    <CircleNotch weight="bold" className="size-4 animate-spin" aria-hidden="true" />
+                    <span>{lang === 'id' ? 'Memproses…' : 'Processing…'}</span>
+                  </>
+                ) : (
+                  <>
+                    <Play weight="fill" className="size-4" aria-hidden="true" />
+                    <span>
+                      {needsFfmpeg && !ffmpegCached
+                        ? lang === 'id'
+                          ? 'Unduh ffmpeg.wasm (~7 MB) & Proses'
+                          : 'Download ffmpeg.wasm (~7 MB) & Process'
+                        : lang === 'id'
+                          ? 'Proses Sekarang (Lokal)'
+                          : 'Process Locally'}
+                    </span>
+                  </>
+                )}
+              </Button>
+            </div>
           </m.div>
         </aside>
         ) : null}
@@ -3266,6 +3283,95 @@ export default function ToolPage() {
         </div>
       </section>
     </div>
+
+        {showMobileActionBar ? (
+          <div className="fixed inset-x-0 bottom-0 z-30 border-t-[1.5px] border-ink bg-surface/95 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur-sm lg:hidden">
+            <div className="mx-auto flex max-w-[1120px] items-center gap-2.5">
+              {busy ? (
+                <>
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    className="min-h-11 flex-1"
+                    disabled
+                  >
+                    <CircleNotch weight="bold" className="size-4 animate-spin" aria-hidden="true" />
+                    <span>
+                      {lang === 'id' ? 'Memproses…' : 'Processing…'} (
+                      {Math.max(0, Math.min(100, Math.round(progress)))}%)
+                    </span>
+                  </Button>
+                  {isMediaTool ? (
+                    <Button
+                      variant="destructive"
+                      size="md"
+                      className="min-h-11 shrink-0"
+                      onClick={() => abortRef.current?.abort()}
+                    >
+                      {lang === 'id' ? 'Batal' : 'Cancel'}
+                    </Button>
+                  ) : null}
+                </>
+              ) : outputs.length > 0 ? (
+                <>
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    className="size-11 shrink-0 p-0"
+                    aria-label={lang === 'id' ? 'Proses Sekarang (Lokal)' : 'Process Locally'}
+                    title={lang === 'id' ? 'Proses ulang' : 'Process again'}
+                    disabled={preparing > 0 || scanning || (!isTextTool && files.length === 0)}
+                    onClick={() => void handleRun()}
+                  >
+                    <Play weight="fill" className="size-4" aria-hidden="true" />
+                  </Button>
+                  {outputs.length > 1 ? (
+                    <Button
+                      variant="primary"
+                      size="md"
+                      className="min-h-11 flex-1"
+                      onClick={() =>
+                        void handleDownloadAllZip().catch((error) => setError(String(error)))
+                      }
+                    >
+                      <FileZip weight="duotone" className="size-4" aria-hidden="true" />
+                      {lang === 'id' ? 'Unduh Semua (.ZIP)' : 'Download All (.ZIP)'}
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="primary"
+                      size="md"
+                      className="min-h-11 flex-1"
+                      onClick={() => triggerDownload(outputs[0]!.url, outputs[0]!.name)}
+                    >
+                      <DownloadSimple weight="bold" className="size-4" aria-hidden="true" />
+                      {lang === 'id' ? 'Unduh' : 'Download'}
+                    </Button>
+                  )}
+                </>
+              ) : (
+                <Button
+                  variant="primary"
+                  size="md"
+                  className="min-h-11 w-full"
+                  disabled={preparing > 0 || scanning || (!isTextTool && files.length === 0)}
+                  onClick={() => void handleRun()}
+                >
+                  <Play weight="fill" className="size-4" aria-hidden="true" />
+                  <span>
+                    {needsFfmpeg && !ffmpegCached
+                      ? lang === 'id'
+                        ? 'Unduh ffmpeg.wasm (~7 MB) & Proses'
+                        : 'Download ffmpeg.wasm (~7 MB) & Process'
+                      : lang === 'id'
+                        ? 'Proses Sekarang (Lokal)'
+                        : 'Process Locally'}
+                  </span>
+                </Button>
+              )}
+            </div>
+          </div>
+        ) : null}
       </LazyMotion>
     </MotionConfig>
   );

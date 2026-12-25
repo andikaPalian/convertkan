@@ -329,7 +329,7 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
           ref={headerRef}
           className="sticky top-0 z-40 border-b border-border-subtle bg-canvas/95 backdrop-blur-sm"
         >
-          <div className="mx-auto flex h-16 max-w-[1120px] items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6">
+          <div className="mx-auto flex h-14 max-w-[1120px] items-center justify-between gap-2 px-3 sm:h-16 sm:gap-4 sm:px-6">
             <div className="flex min-w-0 items-center gap-4 lg:gap-6">
               <Link
                 to={`/${lang}`}
