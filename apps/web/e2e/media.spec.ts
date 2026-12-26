@@ -119,7 +119,7 @@ test('trims WAV audio locally and offline without uploading', async ({ page, con
   });
 
   await expect(page.getByText('Media Preview & Info')).toBeVisible();
-  await expect(page.getByText('0:02.0')).toBeVisible({ timeout: 10000 });
+  await expect(page.getByText('0:02.0', { exact: true })).toBeVisible({ timeout: 10000 });
   await expect(page.locator('audio')).toHaveCount(1);
 
   await page.getByLabel('Audio Format').click();
@@ -145,7 +145,7 @@ test('trims WAV audio locally and offline without uploading', async ({ page, con
     mimeType: 'audio/wav',
     buffer: wav,
   });
-  await expect(page.getByText('0:02.0')).toBeVisible({ timeout: 10000 });
+  await expect(page.getByText('0:02.0', { exact: true })).toBeVisible({ timeout: 10000 });
   await page.getByLabel('Audio Format').click();
   await page.getByRole('option', { name: /^WAV\b/i }).click();
   await page.getByLabel('Trim end (s)').fill('0.8');
@@ -184,7 +184,7 @@ test('opt-in downloads ffmpeg.wasm once, encodes MP3, and encodes FLAC offline f
     mimeType: 'audio/wav',
     buffer: makeWavBuffer(1.0, 8000),
   });
-  await expect(page.getByText('0:01.0')).toBeVisible({ timeout: 10000 });
+  await expect(page.getByText('0:01.0', { exact: true })).toBeVisible({ timeout: 10000 });
   await page.getByLabel('Audio Format').click();
   await page.getByRole('option', { name: /^MP3\b/i }).click();
 
@@ -215,7 +215,7 @@ test('opt-in downloads ffmpeg.wasm once, encodes MP3, and encodes FLAC offline f
     mimeType: 'audio/wav',
     buffer: makeWavBuffer(1.0, 8000),
   });
-  await expect(page.getByText('0:01.0')).toBeVisible({ timeout: 10000 });
+  await expect(page.getByText('0:01.0', { exact: true })).toBeVisible({ timeout: 10000 });
   await page.getByLabel('Audio Format').click();
   await page.getByRole('option', { name: /^FLAC\b/i }).click();
   const cachedBtn = page.getByRole('button', { name: 'Process Locally' });
@@ -260,7 +260,7 @@ test('blocks tampered ffmpeg.wasm bytes via SHA-256 integrity verification', asy
     mimeType: 'audio/wav',
     buffer: makeWavBuffer(1.0, 8000),
   });
-  await expect(page.getByText('0:01.0')).toBeVisible({ timeout: 10000 });
+  await expect(page.getByText('0:01.0', { exact: true })).toBeVisible({ timeout: 10000 });
   await page.getByLabel('Audio Format').click();
   await page.getByRole('option', { name: /^MP3\b/i }).click();
   await page.getByRole('button', { name: 'Download ffmpeg.wasm (~7 MB) & Process' }).click();
@@ -324,7 +324,7 @@ test('runs GIF -> Video -> GIF and target-size video compression when WebCodecs 
 
   await page.goto('/en/convert/video-to-gif', { waitUntil: 'networkidle' });
   await page.locator('input[type=file]').first().setInputFiles(webmPath!);
-  await expect(page.getByText('0:01.0')).toBeVisible({ timeout: 10000 });
+  await expect(page.getByText('0:01.0', { exact: true })).toBeVisible({ timeout: 10000 });
   await page.getByRole('button', { name: 'Process Locally' }).click();
   await expect(page.getByText(/Ready to Download/)).toBeVisible({ timeout: 25000 });
   await expect(page.locator('main img')).toHaveCount(1);
