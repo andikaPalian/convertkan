@@ -9,6 +9,7 @@
   "badges": {
     "local": "100% Local",
     "offlineReady": "Offline Ready",
+    "offlineActive": "Offline Mode",
     "beta": "Beta",
     "experimental": "Experimental"
   },
@@ -80,7 +81,20 @@
     "wasmHeading": "Optional large WASM engines & OCR models",
     "wasmBody": "MP3 encoding, FLAC, legacy video formats (AVI, WMV, FLV, 3GP), and browsers without WebCodecs optionally use single-thread ffmpeg.wasm; English/Indonesian OCR optionally fetches tessdata models (eng ~2.95 MB, ind ~1.19 MB). Both are downloaded read-only on demand from cdn.jsdelivr.net (or self-hosted assets.convertkan.com), verified against pinned SHA-256 hashes before execution, and cached locally for offline use. That CDN only sees the initial read request (IP/User-Agent); your files are never uploaded.",
     "historyHeading": "Local History (Metadata Only)",
-    "historyBody": "Convertkan stores lightweight job metadata (file name, format, byte size, tool link, and timestamp) strictly inside your browser's IndexedDB so you can quickly reopen recent tools. Raw file bytes and document contents are never saved, and you can pause logging or delete all entries in one click from the Home page."
+    "historyBody": "Convertkan stores lightweight job metadata (file name, format, byte size, tool link, and timestamp) strictly inside your browser's IndexedDB so you can quickly reopen recent tools. Raw file bytes and document contents are never saved, and you can pause logging or delete all entries in one click from the Home page.",
+    "cacheHeading": "Local Storage & Offline Cache",
+    "cacheBody": "Manage optional assets and offline pages stored inside your browser's Cache Storage. Clearing cache frees device storage and never touches your original files.",
+    "cacheAppShell": "App Shell & Local Engines",
+    "cacheOcr": "OCR Language Models",
+    "cacheFfmpeg": "FFmpeg Fallback WASM",
+    "cacheTotal": "Total cached",
+    "cacheFiles": "files",
+    "cacheEmpty": "No offline cache stored yet.",
+    "cacheUnsupported": "Cache Storage is unavailable in this browser context.",
+    "cacheClearModels": "Clear Model Caches",
+    "cacheClearAll": "Clear All Offline Caches",
+    "cacheClearedModels": "Optional OCR & FFmpeg caches cleared. App shell remains ready offline.",
+    "cacheClearedAll": "All Convertkan offline caches cleared."
   },
   "licenses": {
     "title": "Open Source Licenses",

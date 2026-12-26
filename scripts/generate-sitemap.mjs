@@ -50,12 +50,13 @@ mkdirSync(assetsDir, { recursive: true });
 const writtenBootScripts = new Set();
 const allHtmlFiles = collectHtmlFiles(clientDir);
 const inlineScriptPattern = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+const isJsonLdScript = (attrs) => /\btype\s*=\s*["']application\/ld\+json["']/i.test(attrs);
 
 for (const htmlFile of allHtmlFiles) {
   const original = readFileSync(htmlFile, 'utf8');
   let changed = false;
   const updated = original.replace(inlineScriptPattern, (fullMatch, attrs, body) => {
-    if (/\bsrc\s*=/i.test(attrs) || body.trim().length === 0) {
+    if (/\bsrc\s*=/i.test(attrs) || isJsonLdScript(attrs) || body.trim().length === 0) {
       return fullMatch;
     }
     const id = createHash('sha256').update(body, 'utf8').digest('hex').slice(0, 12);
@@ -72,9 +73,9 @@ for (const htmlFile of allHtmlFiles) {
   if (changed) {
     writeFileSync(htmlFile, updated, 'utf8');
   }
-  // Fail build if any non-empty inline <script> survived externalization.
+  // Fail build if any executable non-empty inline <script> survived externalization.
   for (const match of updated.matchAll(inlineScriptPattern)) {
-    if (!/\bsrc\s*=/i.test(match[1]) && match[2].trim().length > 0) {
+    if (!/\bsrc\s*=/i.test(match[1]) && !isJsonLdScript(match[1]) && match[2].trim().length > 0) {
       throw new Error(`Remaining inline <script> detected in ${htmlFile}`);
     }
   }

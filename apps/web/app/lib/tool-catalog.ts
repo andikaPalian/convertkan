@@ -94,9 +94,12 @@ const PRESET_TOOLS: HomeToolItem[] = PRESETS.map((preset) => {
       preset.description.id.toLowerCase(),
       ...(preset.id.includes('sscasn') ? ['cpns', 'casn', 'bkn', '200kb', '300kb', 'pas foto'] : []),
       ...(preset.id.includes('discord') ? ['discord', '20mb', 'video', 'kompres'] : []),
-      ...(preset.id.includes('whatsapp') ? ['wa', 'whatsapp', 'chat', 'foto'] : []),
+      ...(preset.id.includes('whatsapp') ? ['wa', 'whatsapp', 'chat', 'foto', 'video', '16mb'] : []),
+      ...(preset.id.includes('telegram') ? ['telegram', 'chat', 'foto', 'photo'] : []),
+      ...(preset.id.includes('tiktok') ? ['tiktok', 'vertical', 'vertikal', '9:16', 'video', 'reels'] : []),
+      ...(preset.id.includes('linkedin') ? ['linkedin', 'post', 'postingan', 'kerja', 'image', 'gambar'] : []),
       ...(preset.id.includes('passport') || preset.id.includes('visa') ? ['paspor', 'passport', 'visa', 'foto'] : []),
-      ...(preset.id.includes('shopee') || preset.id.includes('amazon') ? ['marketplace', 'produk', 'product', 'toko'] : []),
+      ...(preset.id.includes('shopee') || preset.id.includes('amazon') || preset.id.includes('tokopedia') || preset.id.includes('etsy') ? ['marketplace', 'produk', 'product', 'toko', 'tokopedia', 'etsy'] : []),
     ],
   };
 });

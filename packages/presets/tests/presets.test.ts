@@ -24,4 +24,23 @@ describe('presets catalog', () => {
     expect(validateFileAgainstPreset({ format: 'jpg', bytes: 150000 }, preset!).valid).toBe(true);
     expect(validateFileAgainstPreset({ format: 'png', bytes: 300000 }, preset!).valid).toBe(false);
   });
+
+  it('includes Batch 5B social, messaging, and marketplace presets', () => {
+    const expectedIds = [
+      'tiktok-vertical-video',
+      'linkedin-post-image',
+      'whatsapp-video-16mb',
+      'telegram-photo',
+      'tokopedia-product-photo',
+      'etsy-listing-photo',
+    ];
+    for (const id of expectedIds) {
+      expect(getPresetById(id), `missing preset ${id}`).toBeDefined();
+    }
+    const tiktok = getPresetById('tiktok-vertical-video')!;
+    expect(validateFileAgainstPreset({ format: 'mp4', bytes: 20_000_000, width: 1080, height: 1920 }, tiktok).valid).toBe(true);
+    const etsy = getPresetById('etsy-listing-photo')!;
+    expect(validateFileAgainstPreset({ format: 'jpg', bytes: 500_000, width: 2000, height: 2000 }, etsy).valid).toBe(true);
+    expect(validateFileAgainstPreset({ format: 'jpg', bytes: 2_000_000, width: 2000, height: 2000 }, etsy).valid).toBe(false);
+  });
 });

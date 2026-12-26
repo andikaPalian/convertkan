@@ -2,11 +2,13 @@
 // Copyright (C) 2026 Andika Palian
 
 const CACHE_NAME = 'convertkan-__BUILD_ID__';
+const PRESERVED_CACHES = new Set(['convertkan-ocr-v1', 'convertkan-wasm-v1']);
 const APP_SHELL = ['/', '/en', '/id', '/__spa-fallback.html', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/apple-touch-icon.png', '/theme-init.js', /* generated assets */];
 const MAX_SHARE_TOKENS = 4;
 const MAX_SHARE_FILES = 50;
 const MAX_SHARE_BYTES = 100 * 1024 * 1024;
 const shares = new Map();
+let preferredLang = 'en';
 
 function getTotalSharedBytes() {
   let total = 0;
@@ -32,7 +34,9 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     for (const key of await caches.keys()) {
-      if (key.startsWith('convertkan-') && key !== CACHE_NAME) await caches.delete(key);
+      if (key.startsWith('convertkan-') && key !== CACHE_NAME && !PRESERVED_CACHES.has(key)) {
+        await caches.delete(key);
+      }
     }
     await self.clients.claim();
   })());
@@ -65,14 +69,37 @@ async function receiveShare(request) {
     const token = crypto.randomUUID();
     const timer = setTimeout(() => deleteShareEntry(token), 60000);
     shares.set(token, { files, totalBytes: batchBytes, timer });
-    return Response.redirect(new URL('/en#share=' + token, self.location.origin), 303);
+    let targetLang = preferredLang;
+    try {
+      const windowClients = await self.clients.matchAll({
+        type: 'window',
+        includeUncontrolled: true,
+      });
+      const activeClient =
+        windowClients.find((client) => client.focused) ??
+        windowClients.find((client) => client.visibilityState === 'visible') ??
+        windowClients[0];
+      if (activeClient?.url) {
+        const clientPath = new URL(activeClient.url).pathname;
+        if (clientPath === '/id' || clientPath.startsWith('/id/')) targetLang = 'id';
+        else if (clientPath === '/en' || clientPath.startsWith('/en/')) targetLang = 'en';
+      }
+    } catch {
+      // Fall back to preferredLang.
+    }
+    return Response.redirect(new URL('/' + targetLang + '#share=' + token, self.location.origin), 303);
   } catch {
     return new Response('Invalid share', { status: 400 });
   }
 }
 
 self.addEventListener('message', (event) => {
-  if (event.origin !== self.location.origin || event.data?.type !== 'take-share') return;
+  if (event.origin !== self.location.origin) return;
+  if (event.data?.type === 'set-lang') {
+    preferredLang = event.data.lang === 'id' ? 'id' : 'en';
+    return;
+  }
+  if (event.data?.type !== 'take-share') return;
   const entry = deleteShareEntry(event.data.token);
   event.ports[0]?.postMessage(entry ? entry.files : []);
 });

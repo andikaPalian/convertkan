@@ -39,5 +39,46 @@
     "stripMetadata": true,
     "verifiedAt": "2026-12-23",
     "sourceUrl": "https://sellercentral.amazon.com/seller-forums/discussions/t/0149bdb3-2056-42ce-b0bb-9eef94e3d2b8"
+  },
+  {
+    "id": "tokopedia-product-photo",
+    "category": "marketplace",
+    "country": "ID",
+    "label": {
+      "en": "Tokopedia Product Photo",
+      "id": "Foto Produk Tokopedia"
+    },
+    "description": {
+      "en": "Square 1000×1000 JPG under 2 MB for fast Tokopedia listings.",
+      "id": "Persegi 1000×1000 JPG di bawah 2 MB agar cepat diunggah di Tokopedia."
+    },
+    "outputFormat": "jpg",
+    "width": 1000,
+    "height": 1000,
+    "aspectRatio": "1:1",
+    "maxBytes": 2097152,
+    "stripMetadata": true,
+    "verifiedAt": "2026-12-26",
+    "sourceUrl": "https://seller.tokopedia.com/edu/panduan-foto-produk/"
+  },
+  {
+    "id": "etsy-listing-photo",
+    "category": "marketplace",
+    "label": {
+      "en": "Etsy Listing Photo",
+      "id": "Foto Produk Etsy"
+    },
+    "description": {
+      "en": "Square 2000×2000 JPG under 1 MB for fast Etsy storefront loads.",
+      "id": "Persegi 2000×2000 JPG di bawah 1 MB agar toko Etsy memuat cepat."
+    },
+    "outputFormat": "jpg",
+    "width": 2000,
+    "height": 2000,
+    "aspectRatio": "1:1",
+    "maxBytes": 1048576,
+    "stripMetadata": true,
+    "verifiedAt": "2026-12-26",
+    "sourceUrl": "https://help.etsy.com/hc/en-us/articles/115015663347-Requirements-and-Best-Practices-for-Images-in-Your-Etsy-Shop"
   }
 ]

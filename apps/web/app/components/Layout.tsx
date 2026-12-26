@@ -6,6 +6,7 @@ import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Heart } from '@phosphor-icons/react';
 import { SiteHeader } from './SiteHeader';
+import { PwaUpdateToast } from './PwaUpdateToast';
 import { APP_ENV } from '../lib/env';
 import type { SupportedLang } from '../lib/i18n';
 
@@ -66,6 +67,7 @@ export function Layout({ lang, children }: LayoutProps) {
           <p>© 2026 Andika Palian · AGPL-3.0-or-later</p>
         </div>
       </footer>
+      <PwaUpdateToast lang={lang} />
     </div>
   );
 }

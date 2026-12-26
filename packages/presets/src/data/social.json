@@ -38,5 +38,44 @@
     "stripMetadata": true,
     "verifiedAt": "2026-12-23",
     "sourceUrl": "https://support.google.com/youtube/answer/72431"
+  },
+  {
+    "id": "tiktok-vertical-video",
+    "category": "social",
+    "label": {
+      "en": "TikTok Vertical Video (9:16)",
+      "id": "Video Vertikal TikTok (9:16)"
+    },
+    "description": {
+      "en": "Vertical 1080×1920 MP4 under 72 MB for crisp mobile uploads.",
+      "id": "MP4 vertikal 1080×1920 di bawah 72 MB agar tajam dan cepat diunggah."
+    },
+    "outputFormat": "mp4",
+    "width": 1080,
+    "height": 1920,
+    "aspectRatio": "9:16",
+    "maxBytes": 75497472,
+    "verifiedAt": "2026-12-26",
+    "sourceUrl": "https://support.tiktok.com/en/using-tiktok/creating-videos/uploading-videos"
+  },
+  {
+    "id": "linkedin-post-image",
+    "category": "social",
+    "label": {
+      "en": "LinkedIn Post Image",
+      "id": "Gambar Postingan LinkedIn"
+    },
+    "description": {
+      "en": "Landscape 1200×627 JPG under 5 MB with metadata stripped.",
+      "id": "JPG lanskap 1200×627 di bawah 5 MB dengan metadata dihapus."
+    },
+    "outputFormat": "jpg",
+    "width": 1200,
+    "height": 627,
+    "aspectRatio": "1200:627",
+    "maxBytes": 5242880,
+    "stripMetadata": true,
+    "verifiedAt": "2026-12-26",
+    "sourceUrl": "https://www.linkedin.com/help/linkedin/answer/a521928"
   }
 ]

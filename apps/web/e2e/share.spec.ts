@@ -30,3 +30,29 @@ test('receives files via the installed share action offline without a server POS
   await page.reload({ waitUntil: 'networkidle' });
   await expect(page.getByText('one.txt')).toHaveCount(0);
 });
+
+test('redirects shared files to /id when user is browsing in Indonesian', async ({ page, context }) => {
+  await page.goto('/id', { waitUntil: 'networkidle' });
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  const action = await page.evaluate(async () => (await (await fetch('/manifest.webmanifest')).json()).share_target.action);
+  await context.setOffline(true);
+  await page.evaluate((path) => {
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = path;
+    form.enctype = 'multipart/form-data';
+    const input = document.createElement('input');
+    input.name = 'files';
+    input.type = 'file';
+    form.append(input);
+    document.body.append(form);
+  }, action);
+  await page.locator('input[name=files]').last().setInputFiles({
+    name: 'berkas-id.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('halo convertkan'),
+  });
+  await page.locator('input[name=files]').last().evaluate((input: HTMLInputElement) => input.form!.submit());
+  await expect(page).toHaveURL(/\/id$/);
+  await expect(page.getByText('berkas-id.txt')).toBeVisible();
+});

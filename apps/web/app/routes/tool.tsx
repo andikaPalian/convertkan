@@ -29,6 +29,8 @@ import {
 } from '@phosphor-icons/react';
 import { prepareFiles, useWorkspaceStore } from '../lib/store';
 import { canShareFiles, shareFilesOrFallback, useWakeLock } from '../lib/mobile-capabilities';
+import { useOnlineStatus } from '../lib/pwa-offline';
+import { JsonLd } from '../components/JsonLd';
 import {
   MediaError,
   addPageNumbersOffThread,
@@ -391,6 +393,7 @@ export default function ToolPage() {
   const outputsCardRef = useRef<HTMLDivElement>(null);
   const settingsPanelRef = useRef<HTMLElement>(null);
   useWakeLock(busy);
+  const isOnline = useOnlineStatus();
   const canShareOutputs = useMemo(() => canShareFiles(outputs), [outputs]);
 
   const scrollToSettings = () => {
@@ -1786,9 +1789,57 @@ export default function ToolPage() {
                 ? 'MP4 · WebM · MOV · MKV · AVI · WMV · FLV · 3GP · M4A · AAC · OGG · WAV · MP3 · FLAC'
                 : 'JPG · PNG · WebP · AVIF · HEIC · SVG · GIF · BMP';
 
+  const toolJsonLd = useMemo(
+    () => ({
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            {
+              '@type': 'ListItem',
+              position: 1,
+              name: lang === 'id' ? 'Beranda' : 'Home',
+              item: `${APP_ENV.siteUrl}/${lang}`,
+            },
+            {
+              '@type': 'ListItem',
+              position: 2,
+              name: categoryLabels[resolvedCategory][lang],
+              item: `${APP_ENV.siteUrl}/${lang}#categories`,
+            },
+            {
+              '@type': 'ListItem',
+              position: 3,
+              name: titleLabel,
+              item: `${APP_ENV.siteUrl}${location.pathname}`,
+            },
+          ],
+        },
+        {
+          '@type': 'WebApplication',
+          name: titleLabel,
+          url: `${APP_ENV.siteUrl}${location.pathname}`,
+          description: toolDescription,
+          applicationCategory: 'UtilitiesApplication',
+          operatingSystem: 'Any',
+          inLanguage: lang,
+          isAccessibleForFree: true,
+          offers: {
+            '@type': 'Offer',
+            price: '0',
+            priceCurrency: 'USD',
+          },
+        },
+      ],
+    }),
+    [lang, location.pathname, resolvedCategory, titleLabel, toolDescription],
+  );
+
   return (
     <MotionConfig reducedMotion="user">
       <LazyMotion features={domMax} strict>
+        <JsonLd data={toolJsonLd} />
         <div
           className={`mx-auto max-w-[1120px] px-4 py-4 sm:px-6 sm:py-10 ${
             showMobileActionBar ? 'pb-[calc(7rem+env(safe-area-inset-bottom))] lg:pb-10' : ''
@@ -1834,11 +1885,27 @@ export default function ToolPage() {
             <Badge tone="beta">{t('badges.beta')}</Badge>
           ) : null}
           <Badge tone="privacy">{t('badges.local')}</Badge>
-          <span className="hidden sm:inline-flex">
-            <Badge tone="neutral">{t('badges.offlineReady')}</Badge>
-          </span>
+          {isOnline ? (
+            <span className="hidden sm:inline-flex">
+              <Badge tone="neutral">{t('badges.offlineReady')}</Badge>
+            </span>
+          ) : (
+            <Badge tone="beta">{t('badges.offlineActive')}</Badge>
+          )}
         </div>
       </header>
+
+      {!isOnline && ((toolKind === 'ocr' && !ocrModelCached) || (needsFfmpeg && !ffmpegCached)) ? (
+        <AlertBanner tone="warn" className="mb-5">
+          {toolKind === 'ocr'
+            ? lang === 'id'
+              ? 'Anda sedang offline dan model bahasa OCR belum tersimpan di perangkat ini. Sambungkan internet sekali untuk mengunduh dan memverifikasi model sebelum dipakai offline.'
+              : 'You are offline and the OCR language model is not cached on this device yet. Connect once to download and verify it before offline use.'
+            : lang === 'id'
+              ? 'Anda sedang offline dan ffmpeg.wasm belum tersimpan di perangkat ini. Sambungkan internet sekali untuk mengunduh dan memverifikasi komponen sebelum dipakai offline.'
+              : 'You are offline and ffmpeg.wasm is not cached on this device yet. Connect once to download and verify it before offline use.'}
+        </AlertBanner>
+      ) : null}
 
       {slug.includes('heic') ? (
         <AlertBanner tone="info" className="mb-5">

@@ -63,8 +63,10 @@ import {
 } from '@phosphor-icons/react';
 import { prepareFiles, useWorkspaceStore } from '../lib/store';
 import { usePwaInstall } from '../lib/pwa-install';
+import { useOnlineStatus } from '../lib/pwa-offline';
 import { SLIDING_PILL_TRANSITION, useSlidingIndicator } from '../lib/use-sliding-indicator';
 import { HistoryPanel } from '../components/HistoryPanel';
+import { JsonLd } from '../components/JsonLd';
 import { TOOL_CATEGORY_TINT, ToolIcon } from '../components/ToolIcon';
 import {
   HOME_TOOLS,
@@ -386,6 +388,7 @@ export default function HomePage() {
   const [isDragging, setIsDragging] = useState(false);
   const [zipStatus, setZipStatus] = useState<string | null>(null);
   const { mode: installMode, promptInstall } = usePwaInstall();
+  const isOnline = useOnlineStatus();
 
   const toolTabsIndicator = useSlidingIndicator<HomeTabId>(activeTab);
   const presetTabsIndicator = useSlidingIndicator<PresetFilterTabId>(presetTab);
@@ -940,6 +943,43 @@ export default function HomePage() {
   const hasHighRisk = files.some((item) => item.memory.level !== 'safe');
   const hasDonateLinks = Boolean(APP_ENV.donateSaweriaUrl || APP_ENV.donateYappUrl);
 
+  const homeJsonLd = useMemo(
+    () => ({
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'WebApplication',
+          name: 'Convertkan',
+          url: `${APP_ENV.siteUrl}/${lang}`,
+          applicationCategory: 'UtilitiesApplication',
+          operatingSystem: 'Any',
+          inLanguage: lang,
+          isAccessibleForFree: true,
+          offers: {
+            '@type': 'Offer',
+            price: '0',
+            priceCurrency: 'USD',
+          },
+          description: isId
+            ? 'Konversi dan kompres PDF, gambar, video, audio, dokumen, dan arsip ZIP langsung di browser tanpa upload.'
+            : 'Convert and compress PDF, images, video, audio, documents, and ZIP archives locally in your browser with zero uploads.',
+        },
+        {
+          '@type': 'FAQPage',
+          mainEntity: faqItems.map((item) => ({
+            '@type': 'Question',
+            name: item.q,
+            acceptedAnswer: {
+              '@type': 'Answer',
+              text: item.a,
+            },
+          })),
+        },
+      ],
+    }),
+    [faqItems, isId, lang],
+  );
+
   const presetTabs: Array<{ id: PresetFilterTabId; label: string }> = [
     { id: 'all', label: isId ? 'Semua preset' : 'All presets' },
     { id: 'official', label: isId ? 'Portal & Visa' : 'Portals & Visa' },
@@ -961,6 +1001,7 @@ export default function HomePage() {
   return (
     <MotionConfig reducedMotion="user">
       <LazyMotion features={domAnimation} strict>
+        <JsonLd data={homeJsonLd} />
         <div className="mx-auto max-w-[1120px] px-4 py-4 sm:px-6 sm:py-12">
           {/* 1. Hero Split + Single Framed Focal Workbench */}
           <section className="grid items-start gap-4 lg:grid-cols-12 lg:gap-10">
@@ -977,7 +1018,9 @@ export default function HomePage() {
               </p>
 
               <div className="mt-3 flex flex-wrap items-center gap-2 sm:mt-4 sm:gap-3">
-                <Badge tone="privacy">{t('badges.offlineReady')}</Badge>
+                <Badge tone={isOnline ? 'privacy' : 'beta'}>
+                  {isOnline ? t('badges.offlineReady') : t('badges.offlineActive')}
+                </Badge>
                 <span className="font-mono text-xs text-secondary">
                   {isId ? 'Tanpa akun · Tanpa upload' : 'No accounts · Zero uploads'}
                 </span>

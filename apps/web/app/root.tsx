@@ -12,6 +12,7 @@ import {
   isRouteErrorResponse,
 } from 'react-router';
 import { APP_ENV } from './lib/env';
+import { notifySwUpdateAvailable } from './lib/pwa-offline';
 import { MobileSplashScreen } from './components/MobileSplashScreen';
 import './app.css';
 
@@ -24,11 +25,27 @@ export function Layout({ children }: { children: React.ReactNode }) {
     document.documentElement.lang = lang;
   }, [lang]);
   useEffect(() => {
-    if ('serviceWorker' in navigator && import.meta.env.PROD) {
-      navigator.serviceWorker.register('/sw.js').catch(() => {
+    if (!('serviceWorker' in navigator) || !import.meta.env.PROD) return;
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    const onControllerChange = () => {
+      if (hadController) {
+        notifySwUpdateAvailable();
+      }
+    };
+    navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
+    navigator.serviceWorker
+      .register('/sw.js')
+      .then((reg) => {
+        if (hadController && reg.waiting) {
+          notifySwUpdateAvailable();
+        }
+      })
+      .catch(() => {
         // Non-fatal: app remains usable without offline caching.
       });
-    }
+    return () => {
+      navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+    };
   }, []);
 
   return (

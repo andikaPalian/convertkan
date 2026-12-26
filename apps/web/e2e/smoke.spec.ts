@@ -54,6 +54,11 @@ test('home page hydrates cleanly under CSP and never uploads files', async ({ pa
     .find((part) => part.startsWith('script-src '));
   expect(scriptSrc, 'CSP header must define script-src').toBeTruthy();
   expect(scriptSrc).not.toContain("'unsafe-inline'");
+  const homeJsonLd = await page.locator('script[type="application/ld+json"]').first().textContent();
+  expect(homeJsonLd).toBeTruthy();
+  const parsedHomeJsonLd = JSON.parse(homeJsonLd!) as { '@graph': Array<{ '@type': string }> };
+  expect(parsedHomeJsonLd['@graph'].some((item) => item['@type'] === 'WebApplication')).toBe(true);
+  expect(parsedHomeJsonLd['@graph'].some((item) => item['@type'] === 'FAQPage')).toBe(true);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('100% Local');
 
   const pdfTab = page.getByRole('button', { name: 'PDF', exact: true });
@@ -658,4 +663,37 @@ test('mobile splash screen plays once per session, skips desktop, and leaves zer
   expect(pageErrors).toEqual([]);
   expect(consoleErrors).toEqual([]);
   await mobileContext.close();
+});
+
+test('emits BreadcrumbList JSON-LD, exposes cache manager, new presets, and SW update toast', async ({ page, request }) => {
+  const pageErrors: string[] = [];
+  const consoleErrors: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(String(err)));
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text());
+  });
+
+  const presetRes = await request.get('/id/presets/tokopedia-product-photo');
+  expect(presetRes.status()).toBe(200);
+
+  await page.goto('/en/compress/pdf', { waitUntil: 'networkidle' });
+  const toolJsonLd = await page.locator('script[type="application/ld+json"]').first().textContent();
+  expect(toolJsonLd).toBeTruthy();
+  const parsedToolJsonLd = JSON.parse(toolJsonLd!) as { '@graph': Array<{ '@type': string }> };
+  expect(parsedToolJsonLd['@graph'].some((item) => item['@type'] === 'BreadcrumbList')).toBe(true);
+
+  await page.goto('/en/privacy', { waitUntil: 'networkidle' });
+  await expect(page.getByRole('heading', { name: 'Local Storage & Offline Cache' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Clear All Offline Caches' })).toBeVisible();
+
+  await page.evaluate(() => {
+    window.dispatchEvent(new CustomEvent('ck-sw-update'));
+  });
+  const toast = page.getByRole('status').filter({ hasText: 'A new version of Convertkan is ready.' });
+  await expect(toast).toBeVisible();
+  await toast.getByRole('button', { name: 'Dismiss notification' }).click();
+  await expect(toast).toHaveCount(0);
+
+  expect(pageErrors).toEqual([]);
+  expect(consoleErrors).toEqual([]);
 });
