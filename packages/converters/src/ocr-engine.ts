@@ -341,6 +341,9 @@ export async function runOcr(
     ? await renderPdfPagesForOcr(file, maxPages, options.signal)
     : await renderImageForOcr(file);
 
+  let currentPageIndex = 0;
+  let totalPageCount = Math.max(1, rawPages.length);
+
   throwIfAborted(options.signal);
   const { createWorker, OEM } = await import('tesseract.js');
   const worker = await createWorker(langEntries, OEM.LSTM_ONLY, {
@@ -351,7 +354,8 @@ export async function runOcr(
     gzip: true,
     logger: (msg) => {
       if (msg.status === 'recognizing text' && typeof msg.progress === 'number') {
-        const mapped = 30 + Math.round(msg.progress * 55);
+        const clamped = Math.max(0, Math.min(1, msg.progress));
+        const mapped = 30 + Math.round(((currentPageIndex + clamped) / totalPageCount) * 58);
         onProgress?.(Math.min(89, mapped), 'recognizing');
       }
     },
@@ -367,18 +371,28 @@ export async function runOcr(
     const texts: string[] = [];
     let totalConfidence = 0;
     let totalWords = 0;
+    totalPageCount = Math.max(1, rawPages.length);
 
     for (let i = 0; i < rawPages.length; i += 1) {
       throwIfAborted(options.signal);
+      currentPageIndex = i;
       const page = rawPages[i]!;
       const imgBlob = new Blob([page.imageBytes.buffer.slice(page.imageBytes.byteOffset, page.imageBytes.byteOffset + page.imageBytes.byteLength) as ArrayBuffer], {
         type: page.imageMime,
       });
 
-      const pageBase = 30 + Math.round((i / rawPages.length) * 58);
+      const pageBase = 30 + Math.round((i / totalPageCount) * 58);
       onProgress?.(pageBase, 'recognizing');
 
-      const result = await worker.recognize(imgBlob, {}, { text: true, blocks: true });
+      let result: Awaited<ReturnType<typeof worker.recognize>>;
+      try {
+        result = await worker.recognize(imgBlob, {}, { text: true, blocks: true });
+      } catch (err) {
+        if (options.signal?.aborted) {
+          throwIfAborted(options.signal);
+        }
+        throw err;
+      }
       const pageText = (result.data.text ?? '').trim();
       const words = extractWordBoxes(result.data.blocks);
       texts.push(pageText);

@@ -57,9 +57,11 @@ export function PdfSignControls({
   const isId = lang === 'id';
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawingRef = useRef(false);
+  const activePointerIdRef = useRef<number | null>(null);
   const strokesRef = useRef<Array<{ color: string; points: Array<{ x: number; y: number }> }>>([]);
   const activeStrokeRef = useRef<{ color: string; points: Array<{ x: number; y: number }> } | null>(null);
   const [uploadPreview, setUploadPreview] = useState<string>('');
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [strokeCount, setStrokeCount] = useState(0);
 
   useEffect(() => {
@@ -112,11 +114,23 @@ export function PdfSignControls({
     }
   };
 
+  useEffect(() => {
+    if (state.sourceMode === 'draw') {
+      redrawCanvas();
+    }
+  }, [state.sourceMode]);
+
   const handlePointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+    if (drawingRef.current) return;
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx) return;
-    canvas.setPointerCapture(event.pointerId);
+    try {
+      canvas.setPointerCapture(event.pointerId);
+    } catch {
+      // Ignore synthetic pointer capture errors.
+    }
+    activePointerIdRef.current = event.pointerId;
     drawingRef.current = true;
     const { x, y } = getCoords(event);
     activeStrokeRef.current = { color: state.inkColor, points: [{ x, y }] };
@@ -129,7 +143,7 @@ export function PdfSignControls({
   };
 
   const handlePointerMove = (event: ReactPointerEvent<HTMLCanvasElement>) => {
-    if (!drawingRef.current) return;
+    if (!drawingRef.current || activePointerIdRef.current !== event.pointerId) return;
     const ctx = canvasRef.current?.getContext('2d');
     if (!ctx) return;
     const { x, y } = getCoords(event);
@@ -138,12 +152,21 @@ export function PdfSignControls({
     ctx.stroke();
   };
 
-  const handlePointerUp = () => {
-    if (!drawingRef.current) return;
+  const handlePointerUp = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+    if (!drawingRef.current || activePointerIdRef.current !== event.pointerId) return;
     drawingRef.current = false;
+    activePointerIdRef.current = null;
     const finished = activeStrokeRef.current;
     activeStrokeRef.current = null;
     if (finished && finished.points.length > 0) {
+      if (finished.points.length === 1) {
+        const ctx = canvasRef.current?.getContext('2d');
+        const pt = finished.points[0]!;
+        if (ctx) {
+          ctx.lineTo(pt.x + 0.1, pt.y + 0.1);
+          ctx.stroke();
+        }
+      }
       strokesRef.current.push(finished);
       setStrokeCount(strokesRef.current.length);
       exportCanvas();
@@ -174,6 +197,7 @@ export function PdfSignControls({
   };
 
   const handleUploadImage = async (file: File) => {
+    setUploadError(null);
     const url = URL.createObjectURL(file);
     try {
       const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -188,7 +212,10 @@ export function PdfSignControls({
       canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
       canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
       const ctx = canvas.getContext('2d');
-      if (!ctx) return;
+      if (!ctx) {
+        URL.revokeObjectURL(url);
+        return;
+      }
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       const pngBytes = dataUrlToBytes(canvas.toDataURL('image/png'));
       canvas.width = 0;
@@ -199,6 +226,11 @@ export function PdfSignControls({
       onChange({ ...state, sourceMode: 'upload', signaturePngBytes: pngBytes });
     } catch {
       URL.revokeObjectURL(url);
+      setUploadError(
+        isId
+          ? 'Gambar tanda tangan tidak bisa dibaca. Gunakan file PNG atau JPG yang valid.'
+          : 'Could not read that signature image. Please use a valid PNG or JPG file.',
+      );
     }
   };
 
@@ -242,7 +274,7 @@ export function PdfSignControls({
               aria-label={isId ? 'Area gambar tanda tangan' : 'Signature drawing pad'}
             />
             {strokeCount === 0 ? (
-              <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-neutral-400">
+              <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-neutral-600">
                 {isId ? 'Goreskan tanda tangan di sini' : 'Draw your signature here'}
               </span>
             ) : null}
@@ -316,6 +348,11 @@ export function PdfSignControls({
               }}
             />
           </label>
+          {uploadError ? (
+            <p role="alert" className="text-xs font-medium text-status-error">
+              {uploadError}
+            </p>
+          ) : null}
           {uploadPreview ? (
             <div className="flex items-center justify-center rounded-xl border border-border-subtle bg-white p-2">
               <img src={uploadPreview} alt="Signature preview" className="max-h-20 object-contain" />

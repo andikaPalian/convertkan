@@ -104,7 +104,11 @@ export function ImageEditControls({
     if (!box) return;
     const rect = box.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // Ignore synthetic pointer capture errors.
+    }
     dragRef.current = {
       pointerId: event.pointerId,
       mode,
@@ -166,8 +170,8 @@ export function ImageEditControls({
     <div className="space-y-4 text-sm">
       {previewUrl ? (
         <div className="space-y-1.5">
-          <div className="flex items-center justify-center overflow-hidden rounded-xl border border-ink bg-subtle/60 p-4">
-            <div ref={imageBoxRef} className="relative inline-block max-h-56 overflow-hidden">
+          <div className="flex items-center justify-center overflow-hidden rounded-xl border border-ink bg-subtle/60 p-6">
+            <div ref={imageBoxRef} className="relative inline-block max-h-56">
               <img
                 src={previewUrl}
                 alt={isId ? 'Pratinjau edit gambar' : 'Image edit preview'}
@@ -204,10 +208,10 @@ export function ImageEditControls({
                 >
                   {(
                     [
-                      { id: 'nw', pos: '-top-3 -left-3 cursor-nwse-resize' },
-                      { id: 'ne', pos: '-top-3 -right-3 cursor-nesw-resize' },
-                      { id: 'sw', pos: '-bottom-3 -left-3 cursor-nesw-resize' },
-                      { id: 'se', pos: '-bottom-3 -right-3 cursor-nwse-resize' },
+                      { id: 'nw', pos: '-top-5 -left-5 cursor-nwse-resize' },
+                      { id: 'ne', pos: '-top-5 -right-5 cursor-nesw-resize' },
+                      { id: 'sw', pos: '-bottom-5 -left-5 cursor-nesw-resize' },
+                      { id: 'se', pos: '-bottom-5 -right-5 cursor-nwse-resize' },
                     ] as const
                   ).map((corner) => (
                     <span
@@ -217,9 +221,9 @@ export function ImageEditControls({
                       onPointerUp={endCropDrag}
                       onPointerCancel={endCropDrag}
                       aria-hidden="true"
-                      className={`absolute flex size-8 touch-none items-center justify-center ${corner.pos}`}
+                      className={`absolute flex size-11 touch-none items-center justify-center ${corner.pos}`}
                     >
-                      <span className="size-3 rounded-full border-[1.5px] border-ink bg-highlight shadow-sm" />
+                      <span className="size-3.5 rounded-full border-[1.5px] border-ink bg-highlight shadow-sm" />
                     </span>
                   ))}
                 </div>
@@ -232,8 +236,8 @@ export function ImageEditControls({
                 ? 'Seret kotak atau sudut pada gambar untuk memotong.'
                 : 'Drag the box or corners on the image to crop.'
               : isId
-                ? 'Pratinjau potong langsung aktif pada rotasi 0°.'
-                : 'Direct crop preview is active at 0° rotation.'}
+                ? 'Pratinjau potong langsung aktif saat tidak diputar/dibalik.'
+                : 'Direct crop preview is active when not rotated or flipped.'}
           </p>
         </div>
       ) : null}
@@ -312,12 +316,15 @@ export function ImageEditControls({
             <button
               key={preset.label}
               type="button"
-              onClick={() =>
+              onClick={() => {
+                const isQuarterTurn = state.rotate === 90 || state.rotate === 270;
+                const adjustedRatio =
+                  preset.ratio && isQuarterTurn ? 1 / preset.ratio : preset.ratio;
                 onChange({
                   ...state,
-                  crop: applyAspectPreset(preset.ratio, naturalSize.w, naturalSize.h),
-                })
-              }
+                  crop: applyAspectPreset(adjustedRatio, naturalSize.w, naturalSize.h),
+                });
+              }}
               className="inline-flex min-h-10 items-center rounded-full border border-ink bg-surface px-3 py-1.5 font-mono text-[11px] font-semibold text-primary hover:bg-highlight hover:text-[#111111] sm:min-h-8 sm:px-2.5 sm:py-1"
             >
               {preset.label}

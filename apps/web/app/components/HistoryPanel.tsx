@@ -163,7 +163,7 @@ export function HistoryPanel({ lang }: { lang: SupportedLang }) {
               >
                 <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
                   <Link
-                    to={entry.toolPath}
+                    to={entry.toolPath.replace(/^\/(en|id)(?=\/|$)/, `/${lang}`)}
                     className="font-semibold text-primary underline-offset-2 hover:underline"
                   >
                     {entry.toolLabel}

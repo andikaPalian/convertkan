@@ -219,11 +219,20 @@ const ROUTE_TITLES: Record<string, { en: string; id: string }> = {
   ocr: { en: 'OCR (English & Indonesian) · Searchable PDF', id: 'OCR (Indonesia & Inggris) · Searchable PDF' },
 };
 
-export function meta({ params }: { params: Record<string, string | undefined> }) {
+export function meta({
+  params,
+  location,
+}: {
+  params: Record<string, string | undefined>;
+  location?: { pathname?: string };
+}) {
   const lang = params.lang === 'id' ? 'id' : 'en';
   const slug = params.pair || params.slug || params.tool || 'tool';
+  const normalizedPath = (location?.pathname ?? '').replace(/^\/(en|id)(?=\/|$)/, '') || '/';
+  const catalogLabel = HOME_TOOLS.find((item) => item.path === normalizedPath)?.label[lang];
   const label =
     getPresetById(slug)?.label[lang] ??
+    catalogLabel ??
     (slug === 'video' && !params.pair
       ? lang === 'id'
         ? 'Kompres Video (Target MB)'
@@ -1550,6 +1559,19 @@ export default function ToolPage() {
     toolKind === 'srt-vtt' ||
     toolKind === 'structured-data' ||
     toolKind === 'md-to-pdf';
+
+  useEffect(() => {
+    if (isTextTool) return;
+    const onPaste = (event: ClipboardEvent) => {
+      const pasted = Array.from(event.clipboardData?.files ?? []);
+      if (pasted.length > 0) {
+        void handleFilesSelected(pasted);
+      }
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [handleFilesSelected, isTextTool]);
+
   const showMobileActionBar = !isOrganizePdf;
   const hasOutputReady =
     outputs.length > 0 ||
@@ -1559,7 +1581,7 @@ export default function ToolPage() {
     Boolean(ocrPreviewText);
   const hasInputReady = isTextTool ? textInput.trim().length > 0 : files.length > 0;
   const activeStep: 1 | 2 | 3 = hasOutputReady ? 3 : hasInputReady ? 2 : 1;
-  const hasMediaRamWarning = isMediaTool && files.some((item) => item.memory.level !== 'safe');
+  const hasRamWarning = !isTextTool && files.some((item) => item.memory.level !== 'safe');
   const activeMediaMeta =
     files[0] && mediaMetadata?.file === files[0].file ? mediaMetadata.data : undefined;
   const firstMediaFormat = activeMediaMeta?.format ?? files[0]?.detected.id;
@@ -1626,7 +1648,7 @@ export default function ToolPage() {
   const dropzoneHint =
     toolKind === 'ocr'
       ? 'PDF (Scan) · JPG · PNG · WebP · HEIC · BMP'
-      : toolKind === 'docx'
+      : toolKind === 'docx' || toolKind === 'docx-to-pdf'
       ? 'DOCX (Microsoft Word / LibreOffice)'
       : toolKind === 'spreadsheet'
       ? 'XLSX · ODS · CSV · JSON'
@@ -1779,7 +1801,7 @@ export default function ToolPage() {
 
       <div className="grid items-start gap-6 lg:grid-cols-12">
         <div className={`min-w-0 space-y-4 ${isOrganizePdf ? 'lg:col-span-12' : 'lg:col-span-7'}`}>
-          {hasMediaRamWarning ? (
+          {hasRamWarning ? (
             <AlertBanner tone="warn">{t('dropzone.memoryWarn')}</AlertBanner>
           ) : null}
 
@@ -1810,7 +1832,7 @@ export default function ToolPage() {
                     <span className="font-mono text-xs font-semibold text-primary">
                       {Math.max(0, Math.min(100, Math.round(progress)))}%
                     </span>
-                    {isMediaTool ? (
+                    {isMediaTool || toolKind === 'ocr' ? (
                       <Button
                         variant="destructive"
                         size="sm"
@@ -2197,7 +2219,7 @@ export default function ToolPage() {
                             void navigator.clipboard?.writeText(textOutput).then(() => {
                               setCopiedStructured(true);
                               setTimeout(() => setCopiedStructured(false), 1500);
-                            });
+                            }).catch(() => {});
                           }}
                         >
                           <Copy weight="duotone" className="size-3.5" aria-hidden="true" />
@@ -2375,7 +2397,7 @@ export default function ToolPage() {
                     void navigator.clipboard?.writeText(ocrPreviewText).then(() => {
                       setCopiedOcr(true);
                       setTimeout(() => setCopiedOcr(false), 1500);
-                    });
+                    }).catch(() => {});
                   }}
                 >
                   <Copy weight="duotone" className="size-3.5" aria-hidden="true" />
@@ -2442,7 +2464,7 @@ export default function ToolPage() {
                       void navigator.clipboard?.writeText(docxPreviewText).then(() => {
                         setCopiedDocx(true);
                         setTimeout(() => setCopiedDocx(false), 1500);
-                      });
+                      }).catch(() => {});
                     }}
                   >
                     <Copy weight="duotone" className="size-3.5" aria-hidden="true" />
@@ -2495,9 +2517,10 @@ export default function ToolPage() {
                   variant="secondary"
                   size="sm"
                   onClick={() => {
-                    void navigator.clipboard.writeText(extractedText);
-                    setCopiedText(true);
-                    setTimeout(() => setCopiedText(false), 1500);
+                    void navigator.clipboard?.writeText(extractedText).then(() => {
+                      setCopiedText(true);
+                      setTimeout(() => setCopiedText(false), 1500);
+                    }).catch(() => {});
                   }}
                 >
                   <Copy weight="duotone" className="size-3.5" aria-hidden="true" />
@@ -3419,7 +3442,7 @@ export default function ToolPage() {
                       {Math.max(0, Math.min(100, Math.round(progress)))}%)
                     </span>
                   </Button>
-                  {isMediaTool ? (
+                  {isMediaTool || toolKind === 'ocr' ? (
                     <Button
                       variant="destructive"
                       size="md"
@@ -3429,6 +3452,66 @@ export default function ToolPage() {
                       {lang === 'id' ? 'Batal' : 'Cancel'}
                     </Button>
                   ) : null}
+                </>
+              ) : isTextTool && textOutput ? (
+                <>
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    className="size-11 shrink-0 p-0"
+                    aria-label={lang === 'id' ? 'Proses Sekarang (Lokal)' : 'Process Locally'}
+                    title={lang === 'id' ? 'Proses ulang' : 'Process again'}
+                    disabled={preparing > 0 || scanning || textInput.trim().length === 0}
+                    onClick={() => void handleRun()}
+                  >
+                    <ArrowClockwise weight="bold" className="size-4" aria-hidden="true" />
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="md"
+                    className="min-h-11 flex-1"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(textOutput).then(() => {
+                        setCopiedStructured(true);
+                        setTimeout(() => setCopiedStructured(false), 1500);
+                      }).catch(() => {});
+                    }}
+                  >
+                    <Copy weight="duotone" className="size-4" aria-hidden="true" />
+                    <span>
+                      {copiedStructured
+                        ? lang === 'id'
+                          ? 'Disalin!'
+                          : 'Copied!'
+                        : lang === 'id'
+                          ? 'Salin Hasil'
+                          : 'Copy Result'}
+                    </span>
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    className="min-h-11 shrink-0"
+                    onClick={() => {
+                      const ext =
+                        toolKind === 'structured-data'
+                          ? structuredTo
+                          : toolKind === 'json-csv'
+                            ? dataDirection === 'forward'
+                              ? 'csv'
+                              : 'json'
+                            : dataDirection === 'forward'
+                              ? 'vtt'
+                              : 'srt';
+                      const blob = new Blob([textOutput], { type: 'text/plain;charset=utf-8' });
+                      const url = URL.createObjectURL(blob);
+                      triggerDownload(url, `converted.${ext}`);
+                      setTimeout(() => URL.revokeObjectURL(url), 30000);
+                    }}
+                  >
+                    <DownloadSimple weight="bold" className="size-4" aria-hidden="true" />
+                    <span>{lang === 'id' ? 'Unduh' : 'Download'}</span>
+                  </Button>
                 </>
               ) : outputs.length > 0 ? (
                 <>

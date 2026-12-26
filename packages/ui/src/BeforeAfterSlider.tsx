@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Andika Palian
 
-import { useState } from 'react';
+import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { ArrowsLeftRight } from '@phosphor-icons/react';
 
 export interface BeforeAfterSliderProps {
@@ -23,6 +23,40 @@ export function BeforeAfterSlider({
 }: BeforeAfterSliderProps) {
   const [percent, setPercent] = useState(50);
   const [interacted, setInteracted] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const draggingPointerIdRef = useRef<number | null>(null);
+
+  const updateFromClientX = (clientX: number) => {
+    const el = containerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const next = Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
+    setInteracted(true);
+    setPercent(Math.round(next));
+  };
+
+  const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    draggingPointerIdRef.current = event.pointerId;
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // Ignore synthetic pointer capture errors.
+    }
+    updateFromClientX(event.clientX);
+  };
+
+  const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (draggingPointerIdRef.current !== event.pointerId) return;
+    updateFromClientX(event.clientX);
+  };
+
+  const handlePointerEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (draggingPointerIdRef.current === event.pointerId) {
+      draggingPointerIdRef.current = null;
+    }
+  };
 
   return (
     <div className="space-y-2">
@@ -30,13 +64,20 @@ export function BeforeAfterSlider({
         <span>{beforeLabel}</span>
         <span>{afterLabel}</span>
       </div>
-      <div className="relative overflow-hidden rounded-xl border-[1.5px] border-ink bg-subtle select-none has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus">
-        <img src={afterUrl} alt={alt} className="block max-h-[360px] w-full object-contain" />
+      <div
+        ref={containerRef}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerEnd}
+        onPointerCancel={handlePointerEnd}
+        className="relative overflow-hidden rounded-xl border-[1.5px] border-ink bg-subtle touch-pan-y select-none has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus"
+      >
+        <img src={afterUrl} alt={alt} draggable={false} className="block max-h-[360px] w-full object-contain" />
         <div
           className="pointer-events-none absolute inset-0 overflow-hidden"
           style={{ clipPath: `inset(0 ${100 - percent}% 0 0)` }}
         >
-          <img src={beforeUrl} alt="" className="block max-h-[360px] w-full object-contain" />
+          <img src={beforeUrl} alt="" draggable={false} className="block h-full max-h-[360px] w-full object-contain" />
         </div>
         <div
           className="pointer-events-none absolute inset-y-0 w-0.5 bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.45)]"
