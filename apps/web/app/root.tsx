@@ -12,6 +12,7 @@ import {
   isRouteErrorResponse,
 } from 'react-router';
 import { APP_ENV } from './lib/env';
+import { MobileSplashScreen } from './components/MobileSplashScreen';
 import './app.css';
 
 export function Layout({ children }: { children: React.ReactNode }) {
@@ -37,6 +38,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <meta name="theme-color" content="#EDEAE1" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         <meta name="apple-mobile-web-app-title" content="Convertkan" />
         <link rel="icon" type="image/svg+xml" href="/icon.svg" />
         <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
@@ -51,6 +53,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <Links />
       </head>
       <body>
+        <MobileSplashScreen lang={lang} />
         {children}
         <ScrollRestoration />
         <Scripts />

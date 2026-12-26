@@ -621,3 +621,33 @@ test('long filenames do not break mobile layout in organize board or across rout
     expect(metrics.scrollWidth, route).toBeLessThanOrEqual(metrics.innerWidth);
   }
 });
+
+test('mobile splash screen plays once per session, skips desktop, and leaves zero errors', async ({ browser, baseURL }) => {
+  const desktopContext = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 } });
+  const desktopPage = await desktopContext.newPage();
+  await desktopPage.goto('/en', { waitUntil: 'networkidle' });
+  await expect(desktopPage.locator('#ck-mobile-splash')).toHaveCount(0);
+  await desktopContext.close();
+
+  const mobileContext = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 } });
+  const mobilePage = await mobileContext.newPage();
+  const pageErrors: string[] = [];
+  const consoleErrors: string[] = [];
+  mobilePage.on('pageerror', (err) => pageErrors.push(String(err)));
+  mobilePage.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text());
+  });
+
+  await mobilePage.goto('/id', { waitUntil: 'networkidle' });
+  await expect
+    .poll(() => mobilePage.evaluate(() => window.sessionStorage.getItem('convertkan-splash-seen')))
+    .toBe('1');
+  await expect(mobilePage.locator('#ck-mobile-splash')).toHaveCount(0, { timeout: 3500 });
+  expect(await mobilePage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+  await mobilePage.goto('/id/privacy', { waitUntil: 'networkidle' });
+  await expect(mobilePage.locator('#ck-mobile-splash')).toHaveCount(0);
+  expect(pageErrors).toEqual([]);
+  expect(consoleErrors).toEqual([]);
+  await mobileContext.close();
+});

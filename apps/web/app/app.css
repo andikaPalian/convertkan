@@ -160,3 +160,251 @@ body {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* Mobile & PWA launch splash screen (GPU-composited, auto-disabled under prefers-reduced-motion) */
+.ck-splash-root {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  transition:
+    opacity 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 340ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.ck-splash-root[data-phase='exiting'] {
+  opacity: 0;
+  transform: translate3d(0, -14px, 0) scale(1.03);
+}
+
+.ck-splash-glow {
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--highlight-yellow) 20%, transparent) 0%,
+    transparent 68%
+  );
+  animation: ck-splash-glow 550ms ease-out both;
+}
+
+.ck-splash-emblem {
+  animation: ck-splash-emblem 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.ck-splash-arc {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: ck-splash-arc 380ms cubic-bezier(0.22, 1, 0.36, 1) 110ms both;
+}
+
+.ck-splash-arrow {
+  animation: ck-splash-arrow 300ms cubic-bezier(0.22, 1, 0.36, 1) 290ms both;
+}
+
+.ck-splash-sheen {
+  animation: ck-splash-sheen 480ms cubic-bezier(0.22, 1, 0.36, 1) 400ms both;
+}
+
+.ck-splash-ring {
+  animation: ck-splash-ring 620ms cubic-bezier(0.22, 1, 0.36, 1) 300ms both;
+}
+
+.ck-splash-chip-tl {
+  animation: ck-splash-chip-tl 560ms cubic-bezier(0.22, 1, 0.36, 1) 40ms both;
+}
+
+.ck-splash-chip-tr {
+  animation: ck-splash-chip-tr 560ms cubic-bezier(0.22, 1, 0.36, 1) 70ms both;
+}
+
+.ck-splash-chip-bl {
+  animation: ck-splash-chip-bl 560ms cubic-bezier(0.22, 1, 0.36, 1) 100ms both;
+}
+
+.ck-splash-chip-br {
+  animation: ck-splash-chip-br 560ms cubic-bezier(0.22, 1, 0.36, 1) 130ms both;
+}
+
+.ck-splash-wordmark {
+  animation: ck-splash-wordmark 420ms cubic-bezier(0.22, 1, 0.36, 1) 260ms both;
+}
+
+.ck-splash-tagline {
+  animation: ck-splash-tagline 380ms cubic-bezier(0.22, 1, 0.36, 1) 410ms both;
+}
+
+.ck-splash-bar {
+  animation: ck-splash-bar 780ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+}
+
+@keyframes ck-splash-glow {
+  from {
+    opacity: 0;
+    transform: scale(0.84);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes ck-splash-emblem {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.76) rotate(-4deg);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, -3px, 0) scale(1.04) rotate(0.5deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes ck-splash-arc {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes ck-splash-arrow {
+  from {
+    opacity: 0;
+    transform: translate3d(-10px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ck-splash-sheen {
+  0% {
+    opacity: 0;
+    transform: translate3d(-24px, 0, 0) rotate(24deg);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(132px, 0, 0) rotate(24deg);
+  }
+}
+
+@keyframes ck-splash-ring {
+  0% {
+    opacity: 0;
+    transform: scale(0.88);
+  }
+  25% {
+    opacity: 0.45;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.48);
+  }
+}
+
+@keyframes ck-splash-chip-tl {
+  0% {
+    opacity: 0;
+    transform: translate3d(-86px, -62px, 0) scale(0.85) rotate(-9deg);
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.62) rotate(0deg);
+  }
+}
+
+@keyframes ck-splash-chip-tr {
+  0% {
+    opacity: 0;
+    transform: translate3d(88px, -58px, 0) scale(0.85) rotate(8deg);
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.62) rotate(0deg);
+  }
+}
+
+@keyframes ck-splash-chip-bl {
+  0% {
+    opacity: 0;
+    transform: translate3d(-88px, 56px, 0) scale(0.85) rotate(7deg);
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.62) rotate(0deg);
+  }
+}
+
+@keyframes ck-splash-chip-br {
+  0% {
+    opacity: 0;
+    transform: translate3d(86px, 58px, 0) scale(0.85) rotate(-7deg);
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.62) rotate(0deg);
+  }
+}
+
+@keyframes ck-splash-wordmark {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 105%, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ck-splash-tagline {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ck-splash-bar {
+  from {
+    transform: scaleX(0.06);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
