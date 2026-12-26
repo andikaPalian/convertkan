@@ -536,6 +536,7 @@ export default function HomePage() {
       pushUnique('OCR · Searchable PDF', `/${lang}/tools/ocr`);
       pushUnique(isId ? 'Kunci PDF' : 'Protect', `/${lang}/pdf/protect`);
       pushUnique(isId ? 'Buka PDF' : 'Unlock', `/${lang}/pdf/unlock`);
+      pushUnique(isId ? 'Hapus Metadata PDF' : 'Clean Metadata', `/${lang}/pdf/clean-metadata`);
       pushUnique('Watermark', `/${lang}/pdf/watermark`);
       pushUnique(isId ? 'Watermark KTP / ID' : 'ID Watermark', `/${lang}/tools/watermark-id`);
     }
@@ -603,6 +604,9 @@ export default function HomePage() {
     if (formats.has('srt') || formats.has('vtt')) {
       pushUnique('SRT ↔ VTT', `/${lang}/convert/srt-to-vtt`);
     }
+    if (files.some((item) => item.detected.id !== 'unknown')) {
+      pushUnique(isId ? 'Konversi Otomatis (A→B→C)' : 'Auto-Convert (A→B→C)', `/${lang}/convert/auto`);
+    }
     return list;
   }, [files, isId, lang]);
 
@@ -623,7 +627,7 @@ export default function HomePage() {
         icon: <FilePdf weight="duotone" className="size-5" aria-hidden="true" />,
         title: t('categories.pdf.title'),
         description: t('categories.pdf.desc'),
-        countLabel: isId ? '18 alat' : '18 tools',
+        countLabel: isId ? '19 alat' : '19 tools',
         initialVisibleCount: 6,
         links: [
           {
@@ -733,6 +737,12 @@ export default function HomePage() {
             hint: isId ? 'Ekstrak PDF menjadi dokumen Word' : 'Convert PDF text to editable DOCX',
             href: `/${lang}/convert/pdf-to-docx`,
             icon: <FileDoc weight="duotone" className="size-4" aria-hidden="true" />,
+          },
+          {
+            label: isId ? 'Hapus Metadata PDF' : 'Remove PDF Metadata',
+            hint: isId ? 'Bersihkan author, tanggal & XMP' : 'Strip author, dates & XMP',
+            href: `/${lang}/pdf/clean-metadata`,
+            icon: <ShieldCheck weight="duotone" className="size-4" aria-hidden="true" />,
           },
         ],
       },
@@ -902,43 +912,47 @@ export default function HomePage() {
     [isId, lang, t],
   );
 
-  const faqItems = isId
-    ? [
-        {
-          q: 'Apakah dokumen ber-e-Meterai atau tanda tangan digital aman di sini?',
-          a: 'Mengubah atau mengompres ulang PDF yang memiliki e-Meterai atau tanda tangan digital bisa membuat tanda tangannya tidak lagi terbaca sah. Convertkan mengecek tanda tangan tersebut secara otomatis di perangkat Anda dan memberi peringatan sebelum proses dijalankan.',
-        },
-        {
-          q: 'Kenapa beberapa fitur seperti MP3 atau baca teks (OCR) butuh unduhan tambahan?',
-          a: 'Agar halaman utama tetap ringan dan cepat dibuka, komponen khusus untuk MP3, video format lama, dan baca teks Indonesia/Inggris (OCR) hanya diunduh satu kali saat Anda memakainya. Komponen dicek keasliannya otomatis, lalu disimpan di perangkat agar bisa dipakai offline tanpa mengirim file Anda.',
-        },
-        {
-          q: 'Apakah ada batas ukuran file atau kuota harian?',
-          a: 'Tidak ada batas harian, tidak perlu login, dan tidak ada watermark. Batas ukuran hanya mengikuti kapasitas RAM HP atau komputer Anda. Jika file terlalu besar, Convertkan memberi peringatan terlebih dahulu agar proses tetap lancar.',
-        },
-        {
-          q: 'Bisakah Convertkan dipakai saat offline?',
-          a: 'Bisa. Setelah halaman dan alat yang Anda butuhkan pernah dibuka, Convertkan menyimpannya di perangkat sehingga tetap bisa dipakai bahkan saat Mode Pesawat aktif.',
-        },
-      ]
-    : [
-        {
-          q: 'Is it safe to compress or edit digitally signed PDFs?',
-          a: 'Compressing or re-saving a digitally signed PDF can break its official signature validity. Convertkan checks for signatures on your device first and warns you automatically before making changes.',
-        },
-        {
-          q: 'Why do features like MP3 or text recognition (OCR) download an extra component?',
-          a: 'To keep the main page fast and lightweight, specialized components for MP3, older video formats, and English/Indonesian text recognition (OCR) download once only when you need them. They are verified automatically and cached on your device for offline use without uploading your files.',
-        },
-        {
-          q: 'Are there daily limits or maximum file sizes?',
-          a: 'There are no daily quotas, accounts, or watermarks. Practical size limits depend only on your phone or computer memory. For very large files, Convertkan warns you ahead of time so the page stays stable.',
-        },
-        {
-          q: 'Does Convertkan work offline?',
-          a: 'Yes. Once you visit the site and open a tool, Convertkan caches it on your device so you can keep converting even in Airplane Mode.',
-        },
-      ];
+  const faqItems = useMemo(
+    () =>
+      isId
+        ? [
+            {
+              q: 'Apakah dokumen ber-e-Meterai atau tanda tangan digital aman di sini?',
+              a: 'Mengubah atau mengompres ulang PDF yang memiliki e-Meterai atau tanda tangan digital bisa membuat tanda tangannya tidak lagi terbaca sah. Convertkan mengecek tanda tangan tersebut secara otomatis di perangkat Anda dan memberi peringatan sebelum proses dijalankan.',
+            },
+            {
+              q: 'Kenapa beberapa fitur seperti MP3 atau baca teks (OCR) butuh unduhan tambahan?',
+              a: 'Agar halaman utama tetap ringan dan cepat dibuka, komponen khusus untuk MP3, video format lama, dan baca teks Indonesia/Inggris (OCR) hanya diunduh satu kali saat Anda memakainya. Komponen dicek keasliannya otomatis, lalu disimpan di perangkat agar bisa dipakai offline tanpa mengirim file Anda.',
+            },
+            {
+              q: 'Apakah ada batas ukuran file atau kuota harian?',
+              a: 'Tidak ada batas harian, tidak perlu login, dan tidak ada watermark. Batas ukuran hanya mengikuti kapasitas RAM HP atau komputer Anda. Jika file terlalu besar, Convertkan memberi peringatan terlebih dahulu agar proses tetap lancar.',
+            },
+            {
+              q: 'Bisakah Convertkan dipakai saat offline?',
+              a: 'Bisa. Setelah halaman dan alat yang Anda butuhkan pernah dibuka, Convertkan menyimpannya di perangkat sehingga tetap bisa dipakai bahkan saat Mode Pesawat aktif.',
+            },
+          ]
+        : [
+            {
+              q: 'Is it safe to compress or edit digitally signed PDFs?',
+              a: 'Compressing or re-saving a digitally signed PDF can break its official signature validity. Convertkan checks for signatures on your device first and warns you automatically before making changes.',
+            },
+            {
+              q: 'Why do features like MP3 or text recognition (OCR) download an extra component?',
+              a: 'To keep the main page fast and lightweight, specialized components for MP3, older video formats, and English/Indonesian text recognition (OCR) download once only when you need them. They are verified automatically and cached on your device for offline use without uploading your files.',
+            },
+            {
+              q: 'Are there daily limits or maximum file sizes?',
+              a: 'There are no daily quotas, accounts, or watermarks. Practical size limits depend only on your phone or computer memory. For very large files, Convertkan warns you ahead of time so the page stays stable.',
+            },
+            {
+              q: 'Does Convertkan work offline?',
+              a: 'Yes. Once you visit the site and open a tool, Convertkan caches it on your device so you can keep converting even in Airplane Mode.',
+            },
+          ],
+    [isId],
+  );
 
   const hasHighRisk = files.some((item) => item.memory.level !== 'safe');
   const hasDonateLinks = Boolean(APP_ENV.donateSaweriaUrl || APP_ENV.donateYappUrl);

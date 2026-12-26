@@ -95,3 +95,96 @@ export function findConversionRoute(
 
   return null;
 }
+
+export interface ReachableFormat {
+  to: FormatId;
+  route: ConversionRoute;
+}
+
+export function getReachableFormats(
+  registry: ConverterRegistry,
+  from: FormatId,
+): ReachableFormat[] {
+  const targets = new Set<FormatId>();
+  for (const reg of registry.getAll()) {
+    for (const dst of reg.to) {
+      if (dst !== from) targets.add(dst);
+    }
+  }
+
+  const reachable: ReachableFormat[] = [];
+  for (const to of targets) {
+    const route = findConversionRoute(registry, from, to);
+    if (route && route.steps.length > 0) {
+      reachable.push({ to, route });
+    }
+  }
+
+  reachable.sort((a, b) => {
+    if (a.route.steps.length !== b.route.steps.length) {
+      return a.route.steps.length - b.route.steps.length;
+    }
+    if (a.route.totalWeight !== b.route.totalWeight) {
+      return a.route.totalWeight - b.route.totalWeight;
+    }
+    return a.to.localeCompare(b.to);
+  });
+
+  return reachable;
+}
+
+function replaceExtension(name: string, ext: string): string {
+  const cleanExt = ext.replace(/^\./, '');
+  const trimmed = name.trim() || 'file';
+  const base = trimmed.replace(/\.[a-z0-9]{1,8}$/i, '') || trimmed;
+  return `${base}.${cleanExt}`;
+}
+
+export async function runConversionRoute(
+  registry: ConverterRegistry,
+  files: File[],
+  route: ConversionRoute,
+  options: Record<string, unknown> = {},
+  onProgress?: (progress: number) => void,
+): Promise<Blob[]> {
+  if (files.length === 0) {
+    throw new Error('Select at least one file.');
+  }
+  if (route.steps.length === 0) {
+    throw new Error('Conversion route has no steps.');
+  }
+
+  const signal = options.signal as AbortSignal | undefined;
+  let currentFiles = files;
+  let lastOutputs: Blob[] = [];
+
+  for (let i = 0; i < route.steps.length; i += 1) {
+    signal?.throwIfAborted();
+    const step = route.steps[i]!;
+    const converter = await registry.load(step.converterId);
+    const stepOutputs = await converter.run(
+      currentFiles,
+      { ...options, outputFormat: step.to },
+      (stepProgress) => {
+        const total = Math.round(((i + stepProgress / 100) / route.steps.length) * 100);
+        onProgress?.(Math.max(0, Math.min(100, total)));
+      },
+    );
+    lastOutputs = stepOutputs;
+
+    if (i < route.steps.length - 1) {
+      currentFiles = stepOutputs.map((blob, index) => {
+        const sourceName =
+          blob instanceof File
+            ? blob.name
+            : currentFiles[Math.min(index, currentFiles.length - 1)]?.name ?? `file-${index + 1}`;
+        return new File([blob], replaceExtension(sourceName, step.to), {
+          type: blob.type || undefined,
+        });
+      });
+    }
+  }
+
+  onProgress?.(100);
+  return lastOutputs;
+}

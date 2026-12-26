@@ -697,3 +697,40 @@ test('emits BreadcrumbList JSON-LD, exposes cache manager, new presets, and SW u
   expect(pageErrors).toEqual([]);
   expect(consoleErrors).toEqual([]);
 });
+
+test('supports standalone PDF metadata cleaner, auto-router, camera capture, and live sign preview', async ({ page }) => {
+  const pageErrors: string[] = [];
+  const consoleErrors: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(String(err)));
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text());
+  });
+
+  await page.goto('/en/pdf/clean-metadata', { waitUntil: 'networkidle' });
+  await page.locator('input[type="file"]').first().setInputFiles(FIXTURE_PDF);
+  await page.getByRole('button', { name: 'Process Locally' }).click();
+  await expect(page.getByText('sample-multi-page-cleaned.pdf')).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText('Metadata cleanup summary:')).toBeVisible();
+
+  await page.goto('/en/convert/auto', { waitUntil: 'networkidle' });
+  await page.locator('input[type="file"]').first().setInputFiles({
+    name: 'table.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('name,score\nAlice,95\n'),
+  });
+  await page.getByLabel('Target format').click();
+  await page.getByRole('option', { name: /XML/i }).click();
+  await expect(page.getByText('Automatic conversion route')).toBeVisible();
+  await page.getByRole('button', { name: 'Process Locally' }).click();
+  await expect(page.getByText('table.xml')).toBeVisible({ timeout: 15000 });
+
+  await page.goto('/en/tools/ocr', { waitUntil: 'networkidle' });
+  await expect(page.locator('input[type="file"][capture="environment"]')).toHaveCount(1);
+
+  await page.goto('/en/pdf/sign', { waitUntil: 'networkidle' });
+  await page.locator('input[type="file"]').first().setInputFiles(FIXTURE_PDF);
+  await expect(page.getByRole('img', { name: 'PDF page preview' })).toBeVisible({ timeout: 15000 });
+
+  expect(pageErrors).toEqual([]);
+  expect(consoleErrors).toEqual([]);
+});

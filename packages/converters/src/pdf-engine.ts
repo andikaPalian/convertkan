@@ -177,6 +177,50 @@ export async function rotatePdf(
   return toPdfBlob(await doc.save({ useObjectStreams: true }));
 }
 
+export interface CleanPdfMetadataResult {
+  blob: Blob;
+  removedFields: string[];
+  hadXmp: boolean;
+  pages: number;
+}
+
+/**
+ * Strips legacy /Info metadata fields, timestamps, and XMP /Metadata stream
+ * while returning a summary of what was removed.
+ */
+export async function cleanPdfMetadata(file: Blob): Promise<CleanPdfMetadataResult> {
+  const doc = await PDFDocument.load(await file.arrayBuffer());
+  const removedFields: string[] = [];
+
+  if (doc.getTitle()?.trim()) removedFields.push('Title');
+  if (doc.getAuthor()?.trim()) removedFields.push('Author');
+  if (doc.getSubject()?.trim()) removedFields.push('Subject');
+  const keywords = doc.getKeywords();
+  if (keywords && keywords.trim().length > 0) removedFields.push('Keywords');
+  if (doc.getCreator()?.trim()) removedFields.push('Creator');
+  if (doc.getProducer()?.trim()) removedFields.push('Producer');
+
+  const infoRef = doc.context.trailerInfo.Info;
+  if (infoRef) {
+    const infoDict = doc.context.lookup(infoRef);
+    if (infoDict instanceof PDFDict) {
+      if (infoDict.has(PDFName.of('CreationDate'))) removedFields.push('CreationDate');
+      if (infoDict.has(PDFName.of('ModDate'))) removedFields.push('ModDate');
+    }
+  }
+
+  const hadXmp = doc.catalog.has(PDFName.of('Metadata'));
+  if (hadXmp) removedFields.push('XMP Metadata');
+
+  stripPdfMetadata(doc);
+  return {
+    blob: toPdfBlob(await doc.save({ useObjectStreams: true })),
+    removedFields,
+    hadXmp,
+    pages: doc.getPageCount(),
+  };
+}
+
 /**
  * Clears legacy /Info metadata fields, timestamps, and the catalog XMP /Metadata stream.
  */
@@ -611,7 +655,7 @@ export async function renderPdfThumbnails(
 
 export async function renderPdfPagePreview(
   file: Blob,
-  pageIndex: number,
+  pageIndex: number | 'last',
   scale = 1.75,
   rotationDelta: 0 | 90 | 180 | 270 = 0,
 ): Promise<string> {
@@ -620,10 +664,11 @@ export async function renderPdfPagePreview(
   const loadingTask = pdfjsLib.getDocument({ data });
   const pdf = await loadingTask.promise;
   try {
-    if (pageIndex < 0 || pageIndex >= pdf.numPages) {
-      throw new Error(`Invalid PDF page index: ${pageIndex}`);
+    const resolvedIndex = pageIndex === 'last' ? Math.max(0, pdf.numPages - 1) : pageIndex;
+    if (resolvedIndex < 0 || resolvedIndex >= pdf.numPages) {
+      throw new Error(`Invalid PDF page index: ${resolvedIndex}`);
     }
-    const page = await pdf.getPage(pageIndex + 1);
+    const page = await pdf.getPage(resolvedIndex + 1);
     const rotation = (page.rotate + rotationDelta) % 360;
     let viewport = page.getViewport({ scale, rotation });
     const maxDim = Math.max(viewport.width, viewport.height);

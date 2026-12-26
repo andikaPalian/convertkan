@@ -34,6 +34,7 @@ import { JsonLd } from '../components/JsonLd';
 import {
   MediaError,
   addPageNumbersOffThread,
+  cleanPdfMetadataOffThread,
   compressPdf,
   convertAndCompressImage,
   convertMedia,
@@ -77,6 +78,11 @@ import {
   type SpreadsheetInspectResult,
   type StructuredDataFormat,
 } from '@convertkan/converters';
+import {
+  getReachableFormats,
+  runConversionRoute,
+  type FormatId,
+} from '@convertkan/core';
 import { SpreadsheetControls } from '../components/SpreadsheetControls';
 import { OcrControls } from '../components/OcrControls';
 import { PdfSignControls, defaultPdfSignState, type PdfSignUiState } from '../components/PdfSignControls';
@@ -115,6 +121,19 @@ import { isSupportedLang, type SupportedLang } from '../lib/i18n';
 const registry = createDefaultRegistry();
 const EASE_OUT: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
+const CATEGORY_LABELS: Record<HomeToolCategory, { en: string; id: string }> = {
+  pdf: { en: 'PDF', id: 'PDF' },
+  image: { en: 'Images', id: 'Gambar' },
+  media: { en: 'Video & Audio', id: 'Video & Audio' },
+  archive: { en: 'Docs & Archive', id: 'Dokumen & Arsip' },
+  preset: { en: 'Presets', id: 'Preset' },
+};
+
+function isEncryptedPdfError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /encrypt|password|PasswordException/i.test(msg);
+}
+
 type ToolKind =
   | 'image'
   | 'pdf-merge'
@@ -124,6 +143,8 @@ type ToolKind =
   | 'pdf-rotate'
   | 'pdf-watermark'
   | 'pdf-sign'
+  | 'pdf-clean-metadata'
+  | 'auto-convert'
   | 'watermark-id'
   | 'pdf-protect'
   | 'pdf-unlock'
@@ -184,6 +205,8 @@ function resolveToolKind(pathname: string, presetOutput?: string): ToolKind {
   if (pathname.includes('/pdf/rotate')) return 'pdf-rotate';
   if (pathname.includes('/pdf/watermark')) return 'pdf-watermark';
   if (pathname.includes('/pdf/sign')) return 'pdf-sign';
+  if (pathname.includes('/pdf/clean-metadata')) return 'pdf-clean-metadata';
+  if (pathname.includes('/convert/auto')) return 'auto-convert';
   if (pathname.includes('/tools/watermark-id')) return 'watermark-id';
   if (pathname.includes('/tools/edit-image')) return 'image-edit';
   if (pathname.includes('/pdf/protect')) return 'pdf-protect';
@@ -226,6 +249,8 @@ const ROUTE_TITLES: Record<string, { en: string; id: string }> = {
   data: { en: 'JSON · YAML · XML Converter', id: 'Konverter JSON · YAML · XML' },
   docx: { en: 'DOCX to TXT / HTML / Markdown', id: 'DOCX ke TXT / HTML / Markdown' },
   ocr: { en: 'OCR (English & Indonesian) · Searchable PDF', id: 'OCR (Indonesia & Inggris) · Searchable PDF' },
+  'clean-metadata': { en: 'Remove PDF Metadata', id: 'Hapus Metadata PDF' },
+  auto: { en: 'Smart Auto-Convert (A→B→C)', id: 'Konversi Otomatis (A→B→C)' },
 };
 
 export function meta({
@@ -411,6 +436,37 @@ export default function ToolPage() {
   const [imgGifFps, setImgGifFps] = useState(4);
   const [imgGifMaxWidth, setImgGifMaxWidth] = useState(480);
   const [imgGifLoop, setImgGifLoop] = useState(true);
+  const [cleanedMetaSummary, setCleanedMetaSummary] = useState<
+    Array<{ name: string; removedFields: string[] }>
+  >([]);
+  const [lockedPdfPrompt, setLockedPdfPrompt] = useState(false);
+  const [inlineUnlockPassword, setInlineUnlockPassword] = useState('');
+  const [inlineUnlockShow, setInlineUnlockShow] = useState(false);
+  const [inlineUnlockBusy, setInlineUnlockBusy] = useState(false);
+  const [inlineUnlockError, setInlineUnlockError] = useState<string | null>(null);
+  const [autoTargetFormat, setAutoTargetFormat] = useState<FormatId | ''>('');
+
+  const autoRoutes = useMemo(() => {
+    const firstFormat = files[0]?.detected.id;
+    if (toolKind !== 'auto-convert' || !firstFormat || firstFormat === 'unknown') {
+      return [];
+    }
+    return getReachableFormats(registry, firstFormat);
+  }, [files, toolKind]);
+
+  const selectedAutoRoute = useMemo(() => {
+    if (autoRoutes.length === 0) return undefined;
+    return autoRoutes.find((item) => item.to === autoTargetFormat) ?? autoRoutes[0];
+  }, [autoRoutes, autoTargetFormat]);
+
+  useEffect(() => {
+    if (files.length === 0) {
+      setLockedPdfPrompt(false);
+      setInlineUnlockPassword('');
+      setInlineUnlockShow(false);
+      setInlineUnlockError(null);
+    }
+  }, [files.length]);
 
   // Cleanup generated object URLs when replaced/unmounted
   useEffect(() => {
@@ -441,6 +497,12 @@ export default function ToolPage() {
     setPdfPassword('');
     setPdfPasswordConfirm('');
     setShowPassword(false);
+    setCleanedMetaSummary([]);
+    setLockedPdfPrompt(false);
+    setInlineUnlockPassword('');
+    setInlineUnlockShow(false);
+    setInlineUnlockError(null);
+    setAutoTargetFormat('');
     setSelectedPresetId(activePresetFromRoute?.id ?? '');
     setUseTargetSize(
       Boolean(
@@ -615,7 +677,12 @@ export default function ToolPage() {
         }
       } catch (err) {
         if (active) {
-          setError(err instanceof Error ? err.message : 'Failed to load PDF thumbnails.');
+          if (isEncryptedPdfError(err)) {
+            setLockedPdfPrompt(true);
+            setError(null);
+          } else {
+            setError(err instanceof Error ? err.message : 'Failed to load PDF thumbnails.');
+          }
         }
       } finally {
         if (active) setLoadingThumbs(false);
@@ -956,6 +1023,63 @@ export default function ToolPage() {
           },
         ]);
         setProgress(100);
+        return;
+      }
+
+      if (toolKind === 'pdf-clean-metadata') {
+        const next: OutputItem[] = [];
+        const summaries: Array<{ name: string; removedFields: string[] }> = [];
+        for (let i = 0; i < files.length; i += 1) {
+          controller.signal.throwIfAborted();
+          const f = files[i]!.file;
+          const res = await cleanPdfMetadataOffThread(f, controller.signal);
+          summaries.push({ name: f.name, removedFields: res.removedFields });
+          next.push({
+            name: withOutputSuffix(f.name, '-cleaned', 'pdf'),
+            blob: res.blob,
+            url: trackUrl(res.blob),
+            originalBytes: f.size,
+            metTarget: true,
+          });
+          setProgress(Math.round(((i + 1) / files.length) * 100));
+        }
+        setCleanedMetaSummary(summaries);
+        finishOutputs(next);
+        return;
+      }
+
+      if (toolKind === 'auto-convert') {
+        if (!selectedAutoRoute) {
+          throw new Error(
+            lang === 'id'
+              ? 'Belum ada rute konversi otomatis untuk format file ini.'
+              : 'No automatic conversion route is available for this file format yet.',
+          );
+        }
+        const results = await runConversionRoute(
+          registry,
+          files.map((f) => f.file),
+          selectedAutoRoute.route,
+          { signal: controller.signal },
+          setProgress,
+        );
+        const outExt = selectedAutoRoute.to;
+        finishOutputs(
+          results.map((blob, index) => {
+            const sourceName =
+              blob instanceof File
+                ? blob.name
+                : files[Math.min(index, files.length - 1)]?.file.name ?? `output-${index + 1}`;
+            return {
+              name: withOutputSuffix(sourceName, '', outExt),
+              blob,
+              url: trackUrl(blob),
+              originalBytes:
+                results.length === files.length ? files[index]?.file.size : undefined,
+              metTarget: true,
+            };
+          }),
+        );
         return;
       }
 
@@ -1591,6 +1715,17 @@ export default function ToolPage() {
       }
     } catch (err) {
       if (isStaleRun() || (err as Error)?.name === 'AbortError') return;
+      if (
+        toolKind !== 'pdf-unlock' &&
+        (toolKind.startsWith('pdf') || toolKind === 'watermark-id' || toolKind === 'ocr') &&
+        files.some((item) => item.detected.id === 'pdf') &&
+        isEncryptedPdfError(err)
+      ) {
+        setLockedPdfPrompt(true);
+        setInlineUnlockError(null);
+        setError(null);
+        return;
+      }
       setError(
         isMediaTool
           ? formatMediaError(err, lang)
@@ -1610,6 +1745,42 @@ export default function ToolPage() {
       if (!isStaleRun()) {
         setBusy(false);
       }
+    }
+  };
+
+  const handleInlineUnlock = async () => {
+    const lockedItem = files.find((item) => item.detected.id === 'pdf');
+    if (!lockedItem) return;
+    if (!inlineUnlockPassword) {
+      setInlineUnlockError(
+        lang === 'id' ? 'Masukkan kata sandi PDF terlebih dahulu.' : 'Enter the PDF password first.',
+      );
+      return;
+    }
+    setInlineUnlockBusy(true);
+    setInlineUnlockError(null);
+    try {
+      const unlockedBlob = await unlockPdfOffThread(lockedItem.file, inlineUnlockPassword);
+      const unlockedFile = new File([unlockedBlob], lockedItem.file.name, {
+        type: 'application/pdf',
+      });
+      const [prepared] = await prepareFiles([unlockedFile]);
+      if (!prepared) return;
+      const updatedQueue = files.map((item) => (item.id === lockedItem.id ? prepared : item));
+      clearFiles();
+      addFiles(updatedQueue);
+      setInlineUnlockPassword('');
+      setInlineUnlockShow(false);
+      setLockedPdfPrompt(false);
+      setError(null);
+    } catch {
+      setInlineUnlockError(
+        lang === 'id'
+          ? 'Kata sandi salah atau PDF tidak bisa dibuka. Coba lagi.'
+          : 'Incorrect password or PDF could not be unlocked. Try again.',
+      );
+    } finally {
+      setInlineUnlockBusy(false);
     }
   };
 
@@ -1640,13 +1811,6 @@ export default function ToolPage() {
     return HOME_TOOLS.filter((item) => item.category === cat && item.path !== normalizedPath).slice(0, 4);
   }, [catalogTool?.category, isMediaTool, normalizedPath, toolKind]);
 
-  const categoryLabels: Record<HomeToolCategory, { en: string; id: string }> = {
-    pdf: { en: 'PDF', id: 'PDF' },
-    image: { en: 'Images', id: 'Gambar' },
-    media: { en: 'Video & Audio', id: 'Video & Audio' },
-    archive: { en: 'Docs & Archive', id: 'Dokumen & Arsip' },
-    preset: { en: 'Presets', id: 'Preset' },
-  };
   const resolvedCategory: HomeToolCategory =
     catalogTool?.category ?? (isMediaTool ? 'media' : toolKind.startsWith('pdf') ? 'pdf' : 'image');
 
@@ -1749,7 +1913,9 @@ export default function ToolPage() {
             ? 'Memproses lokal…'
             : 'Processing locally…';
   const dropzoneAccept =
-    toolKind === 'ocr'
+    toolKind === 'auto-convert'
+      ? undefined
+      : toolKind === 'ocr'
       ? 'application/pdf,.pdf,image/*,.heic,.heif'
       : toolKind === 'docx' || toolKind === 'docx-to-pdf'
       ? '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document'
@@ -1769,7 +1935,9 @@ export default function ToolPage() {
               ? 'audio/*,video/*,.mp4,.webm,.mov,.mkv,.avi,.wmv,.flv,.3gp,.m4a,.aac,.ogg,.wav,.mp3,.flac'
               : undefined;
   const dropzoneHint =
-    toolKind === 'ocr'
+    toolKind === 'auto-convert'
+      ? 'PDF · JPG · PNG · WebP · AVIF · HEIC · XLSX · ODS · CSV · JSON · YAML · XML · DOCX · MP4 · MP3'
+      : toolKind === 'ocr'
       ? 'PDF (Scan) · JPG · PNG · WebP · HEIC · BMP'
       : toolKind === 'docx' || toolKind === 'docx-to-pdf'
       ? 'DOCX (Microsoft Word / LibreOffice)'
@@ -1805,7 +1973,7 @@ export default function ToolPage() {
             {
               '@type': 'ListItem',
               position: 2,
-              name: categoryLabels[resolvedCategory][lang],
+              name: CATEGORY_LABELS[resolvedCategory][lang],
               item: `${APP_ENV.siteUrl}/${lang}#categories`,
             },
             {
@@ -1857,7 +2025,7 @@ export default function ToolPage() {
           {t('workspace.back')}
         </Link>
         <span aria-hidden="true">/</span>
-        <span>{categoryLabels[resolvedCategory][lang]}</span>
+        <span>{CATEGORY_LABELS[resolvedCategory][lang]}</span>
         <span aria-hidden="true" className="hidden sm:inline">/</span>
         <span className="hidden truncate font-semibold text-primary sm:inline">{titleLabel}</span>
       </nav>
@@ -1998,6 +2166,89 @@ export default function ToolPage() {
                 ? `Alat ini memproses file pertama (${files[0]!.file.name}). ${files.length - 1} file lain di antrean akan diabaikan.`
                 : `This tool processes the first file (${files[0]!.file.name}). ${files.length - 1} other queued file(s) will be ignored.`}
             </AlertBanner>
+          ) : null}
+
+          {lockedPdfPrompt ? (
+            <div className="space-y-3 rounded-2xl border-[1.5px] border-ink bg-cat-image/45 p-4 sm:p-5">
+              <p className="font-display text-sm font-bold text-primary">
+                {lang === 'id'
+                  ? 'PDF ini terkunci kata sandi'
+                  : 'This PDF is password-protected'}
+              </p>
+              <p className="text-xs leading-relaxed text-secondary">
+                {lang === 'id'
+                  ? 'Masukkan kata sandi untuk membuka kunci secara lokal di browser lalu lanjutkan proses.'
+                  : 'Enter the password to unlock this PDF locally in your browser and continue.'}
+              </p>
+              {inlineUnlockError ? (
+                <p role="alert" className="text-xs font-semibold text-status-error">
+                  {inlineUnlockError}
+                </p>
+              ) : null}
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex min-w-0 flex-1 gap-2">
+                  <input
+                    type={inlineUnlockShow ? 'text' : 'password'}
+                    autoComplete="off"
+                    aria-label={lang === 'id' ? 'Kata sandi PDF terkunci' : 'Locked PDF password'}
+                    placeholder={lang === 'id' ? 'Kata sandi PDF' : 'PDF password'}
+                    value={inlineUnlockPassword}
+                    onChange={(e) => setInlineUnlockPassword(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') void handleInlineUnlock();
+                    }}
+                    className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas px-3.5 py-2 text-base text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:text-sm"
+                  />
+                  <button
+                    type="button"
+                    aria-label="Toggle password visibility"
+                    onClick={() => setInlineUnlockShow((s) => !s)}
+                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl border-[1.5px] border-ink bg-surface text-primary hover:bg-subtle"
+                  >
+                    {inlineUnlockShow ? (
+                      <EyeSlash weight="duotone" className="size-4" aria-hidden="true" />
+                    ) : (
+                      <Eye weight="duotone" className="size-4" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  className="min-h-11 shrink-0"
+                  disabled={inlineUnlockBusy || !inlineUnlockPassword}
+                  onClick={() => void handleInlineUnlock()}
+                >
+                  {inlineUnlockBusy
+                    ? lang === 'id'
+                      ? 'Membuka…'
+                      : 'Unlocking…'
+                    : lang === 'id'
+                      ? 'Buka Kunci Lokal'
+                      : 'Unlock Locally'}
+                </Button>
+              </div>
+            </div>
+          ) : null}
+
+          {toolKind === 'pdf-clean-metadata' && cleanedMetaSummary.length > 0 && outputs.length > 0 ? (
+            <div className="rounded-2xl border border-border-subtle bg-subtle/60 p-4 text-xs">
+              <p className="font-semibold text-primary">
+                {lang === 'id' ? 'Ringkasan pembersihan metadata:' : 'Metadata cleanup summary:'}
+              </p>
+              <ul className="mt-2 space-y-1 text-secondary">
+                {cleanedMetaSummary.map((entry) => (
+                  <li key={entry.name}>
+                    <span className="font-mono font-semibold text-primary">{entry.name}:</span>{' '}
+                    {entry.removedFields.length > 0
+                      ? entry.removedFields.join(', ')
+                      : lang === 'id'
+                        ? 'Tidak ada field metadata terisi (XMP & /Info tetap disanitasi)'
+                        : 'No populated metadata fields found (XMP & /Info still sanitized)'}
+                  </li>
+                ))}
+              </ul>
+            </div>
           ) : null}
 
           {error ? <AlertBanner tone="error">{error}</AlertBanner> : null}
@@ -2474,6 +2725,12 @@ export default function ToolPage() {
                   pasteHint={t('dropzone.pasteHint')}
                   accept={dropzoneAccept}
                   formatsHint={dropzoneHint}
+                  enableCamera={
+                    toolKind === 'ocr' ||
+                    toolKind === 'watermark-id' ||
+                    toolKind === 'image-to-pdf'
+                  }
+                  cameraLabel={lang === 'id' ? 'Ambil Foto' : 'Take Photo'}
                   onFilesSelected={(selected) => {
                     void handleFilesSelected(selected);
                   }}
@@ -3359,7 +3616,66 @@ export default function ToolPage() {
                 lang={lang}
                 state={pdfSignState}
                 onChange={setPdfSignState}
+                previewFile={files[0]?.file}
               />
+            ) : null}
+
+            {toolKind === 'pdf-clean-metadata' ? (
+              <p className="rounded-xl border border-border-subtle bg-subtle/50 p-3 text-xs leading-relaxed text-secondary">
+                {lang === 'id'
+                  ? 'Menghapus judul, penulis, subjek, kata kunci, informasi pembuat/producer, tanggal pembuatan & modifikasi, serta stream XMP metadata langsung di perangkat Anda tanpa mengubah isi halaman.'
+                  : 'Strips title, author, subject, keywords, creator/producer, creation & modification dates, and embedded XMP metadata streams locally without altering page content.'}
+              </p>
+            ) : null}
+
+            {toolKind === 'auto-convert' ? (
+              <div className="space-y-3 text-sm">
+                {autoRoutes.length > 0 && selectedAutoRoute ? (
+                  <>
+                    <CustomSelect<FormatId>
+                      label={lang === 'id' ? 'Format tujuan' : 'Target format'}
+                      value={selectedAutoRoute.to}
+                      onChange={(val) => setAutoTargetFormat(val)}
+                      options={autoRoutes.map((item) => ({
+                        value: item.to,
+                        label: item.to.toUpperCase(),
+                        badge:
+                          item.route.steps.length > 1
+                            ? lang === 'id'
+                              ? `${item.route.steps.length} tahap`
+                              : `${item.route.steps.length} steps`
+                            : lang === 'id'
+                              ? 'Langsung'
+                              : 'Direct',
+                      }))}
+                    />
+                    <div className="space-y-1.5 rounded-xl border border-border-subtle bg-subtle/50 p-3">
+                      <p className="font-mono text-[10px] font-semibold uppercase tracking-wide text-secondary">
+                        {lang === 'id' ? 'Rute konversi otomatis' : 'Automatic conversion route'}
+                      </p>
+                      <p className="flex flex-wrap items-center gap-1.5 font-mono text-xs font-bold text-primary">
+                        <span>{files[0]!.detected.id.toUpperCase()}</span>
+                        {selectedAutoRoute.route.steps.map((step, idx) => (
+                          <span key={`${step.converterId}-${idx}`} className="inline-flex items-center gap-1.5">
+                            <ArrowRight weight="bold" className="size-3 text-secondary" aria-hidden="true" />
+                            <span>{step.to.toUpperCase()}</span>
+                          </span>
+                        ))}
+                      </p>
+                    </div>
+                  </>
+                ) : (
+                  <p className="text-xs leading-relaxed text-secondary">
+                    {files.length === 0
+                      ? lang === 'id'
+                        ? 'Pilih file apa saja untuk melihat semua format tujuan dan rute otomatis (A→B→C) yang tersedia.'
+                        : 'Add any supported file to inspect all reachable output formats and automatic A→B→C routes.'
+                      : lang === 'id'
+                        ? 'Format file ini belum memiliki rute konversi otomatis.'
+                        : 'No automatic conversion route is available for this detected format.'}
+                  </p>
+                )}
+              </div>
             ) : null}
 
             {toolKind === 'image-edit' ? (
@@ -3476,6 +3792,7 @@ export default function ToolPage() {
                 onPresetChange={handleApplyPreset}
                 needsFfmpeg={needsFfmpeg}
                 ffmpegCached={ffmpegCached}
+                duration={activeMediaMeta?.duration}
                 lang={lang}
               />
             ) : null}

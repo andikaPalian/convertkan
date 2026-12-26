@@ -8,6 +8,8 @@ import {
   compressToTargetSize,
   detectFormatFromBytes,
   findConversionRoute,
+  getReachableFormats,
+  runConversionRoute,
   type Converter,
 } from '../src';
 
@@ -224,6 +226,55 @@ describe('ConverterRegistry & router', () => {
     expect(route!.steps.map((s) => s.converterId)).toEqual(['heic-to-jpg', 'jpg-to-pdf']);
     expect(route!.totalWeight).toBe(3);
     expect(route!.worstQuality).toBe('high');
+  });
+
+  it('discovers reachable formats and executes A -> B -> C conversion routes', async () => {
+    const registry = new ConverterRegistry();
+    registry.register({
+      id: 'csv-to-json',
+      from: ['csv'],
+      to: ['json'],
+      engine: 'local',
+      quality: 'lossless',
+      factory: async () => ({
+        ...makeDummy('csv-to-json'),
+        run: async (files) => {
+          const text = await files[0]!.text();
+          return [new Blob([JSON.stringify({ rows: text.trim().split('\n') })], { type: 'application/json' })];
+        },
+      }),
+    });
+    registry.register({
+      id: 'json-to-yaml',
+      from: ['json'],
+      to: ['yaml'],
+      engine: 'local',
+      quality: 'lossless',
+      factory: async () => ({
+        ...makeDummy('json-to-yaml'),
+        run: async (files) => {
+          const data = JSON.parse(await files[0]!.text()) as { rows: string[] };
+          return [new Blob([`count: ${data.rows.length}\n`], { type: 'application/yaml' })];
+        },
+      }),
+    });
+
+    const reachable = getReachableFormats(registry, 'csv');
+    expect(reachable.map((r) => r.to)).toEqual(['json', 'yaml']);
+    const yamlRoute = reachable.find((r) => r.to === 'yaml')!.route;
+    expect(yamlRoute.steps).toHaveLength(2);
+
+    const progress: number[] = [];
+    const output = await runConversionRoute(
+      registry,
+      [new File(['a,b\n1,2\n'], 'data.csv', { type: 'text/csv' })],
+      yamlRoute,
+      {},
+      (p) => progress.push(p),
+    );
+    expect(output).toHaveLength(1);
+    expect(await output[0]!.text()).toBe('count: 2\n');
+    expect(progress[progress.length - 1]).toBe(100);
   });
 });
 

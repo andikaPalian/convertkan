@@ -2,9 +2,10 @@
 // Copyright (C) 2026 Andika Palian
 
 import { describe, expect, it } from 'vitest';
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, PDFName } from 'pdf-lib';
 import {
   addPageNumbersOffThread,
+  cleanPdfMetadataOffThread,
   compressPdfGhostscriptOffThread,
   encodeAvifOffThread,
   encodeGifFramesOffThread,
@@ -117,5 +118,31 @@ describe('wasm-worker-host (Node fallback & abort handling)', () => {
     expect(blob.type).toBe('image/gif');
     expect(blob.size).toBeGreaterThan(0);
     expect(progressValues).toEqual([50, 100]);
+  });
+
+  it('cleans PDF metadata and reports removed fields via cleanPdfMetadataOffThread', async () => {
+    const doc = await PDFDocument.create();
+    doc.addPage([200, 200]);
+    doc.setTitle('Secret Report');
+    doc.setAuthor('Andika');
+    doc.setCreator('TestApp');
+    const xmpStream = doc.context.flateStream('<x:xmpmeta></x:xmpmeta>');
+    doc.catalog.set(PDFName.of('Metadata'), doc.context.register(xmpStream));
+    const bytes = await doc.save();
+    const copy = new Uint8Array(bytes.byteLength);
+    copy.set(bytes);
+    const file = new File([copy.buffer], 'meta.pdf', { type: 'application/pdf' });
+
+    const res = await cleanPdfMetadataOffThread(file);
+    expect(res.hadXmp).toBe(true);
+    expect(res.removedFields).toContain('Title');
+    expect(res.removedFields).toContain('Author');
+    expect(res.removedFields).toContain('XMP Metadata');
+    expect(res.pages).toBe(1);
+
+    const cleaned = await PDFDocument.load(await res.blob.arrayBuffer());
+    expect(cleaned.getTitle()).toBe('');
+    expect(cleaned.getAuthor()).toBe('');
+    expect(cleaned.catalog.has(PDFName.of('Metadata'))).toBe(false);
   });
 });

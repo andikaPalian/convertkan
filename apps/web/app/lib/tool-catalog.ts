@@ -302,6 +302,32 @@ export const HOME_TOOLS: HomeToolItem[] = [
     keywords: ['pdf', 'unlock', 'buka kunci', 'hapus password', 'decrypt'],
   },
   {
+    id: 'pdf-clean-metadata',
+    category: 'pdf',
+    icon: 'pdf-protect',
+    path: '/pdf/clean-metadata',
+    label: { en: 'Remove PDF Metadata', id: 'Hapus Metadata PDF' },
+    description: {
+      en: 'Strip hidden author, title, dates, software tags, and XMP data from PDFs.',
+      id: 'Hapus info tersembunyi penulis, judul, tanggal, aplikasi, dan XMP dari PDF.',
+    },
+    tag: 'PDF · Privacy',
+    keywords: ['pdf', 'metadata', 'exif', 'xmp', 'author', 'penulis', 'privasi', 'privacy', 'clean', 'hapus', 'strip'],
+  },
+  {
+    id: 'auto-convert',
+    category: 'archive',
+    icon: 'image-convert',
+    path: '/convert/auto',
+    label: { en: 'Auto-Convert (A→B→C)', id: 'Konversi Otomatis (A→B→C)' },
+    description: {
+      en: 'Automatically chain multiple local converters to reach your target format.',
+      id: 'Rangkai beberapa konverter lokal secara otomatis ke format tujuan Anda.',
+    },
+    tag: 'A → B → C',
+    keywords: ['auto', 'otomatis', 'router', 'chain', 'multi', 'convert', 'konversi', 'a to b to c', 'format'],
+  },
+  {
     id: 'pdf-to-jpg',
     category: 'pdf',
     icon: 'pdf-to-image',

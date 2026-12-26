@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Andika Palian
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   MediaError,
   audioFormats,
@@ -185,6 +185,185 @@ function formatDuration(seconds: number): string {
   return `${mins}:${secs.toFixed(1).padStart(4, '0')}`;
 }
 
+export function clampTrimRange(
+  start: number,
+  end: number,
+  duration: number,
+  moved: 'start' | 'end',
+): { start: number; end: number } {
+  const safeDuration = Math.max(0.1, Number(duration.toFixed(1)));
+  const minGap = safeDuration > 0.2 ? 0.1 : safeDuration;
+  const round = (v: number) => Math.round(v * 10) / 10;
+
+  let nextStart = Number.isFinite(start) ? start : 0;
+  let nextEnd = Number.isFinite(end) ? end : safeDuration;
+
+  if (moved === 'start') {
+    nextStart = Math.max(0, Math.min(safeDuration - minGap, round(nextStart)));
+    if (nextEnd < nextStart + minGap) {
+      nextEnd = Math.min(safeDuration, round(nextStart + minGap));
+    }
+  } else {
+    nextEnd = Math.min(safeDuration, Math.max(minGap, round(nextEnd)));
+    if (nextStart > nextEnd - minGap) {
+      nextStart = Math.max(0, round(nextEnd - minGap));
+    }
+  }
+
+  return { start: round(nextStart), end: round(nextEnd) };
+}
+
+function TrimScrubber({
+  duration,
+  startStr,
+  endStr,
+  onChange,
+  lang,
+}: {
+  duration: number;
+  startStr: string;
+  endStr: string;
+  onChange: (patch: Partial<MediaSettingsState>) => void;
+  lang: SupportedLang;
+}) {
+  const isId = lang === 'id';
+  const trackRef = useRef<HTMLDivElement>(null);
+  const activeHandleRef = useRef<'start' | 'end' | null>(null);
+
+  const parsedStart = startStr.trim() === '' ? 0 : Number(startStr);
+  const parsedEnd = endStr.trim() === '' ? duration : Number(endStr);
+  const safeStart = Number.isFinite(parsedStart) ? Math.max(0, Math.min(duration, parsedStart)) : 0;
+  const safeEnd = Number.isFinite(parsedEnd)
+    ? Math.max(safeStart, Math.min(duration, parsedEnd))
+    : duration;
+
+  const startPct = (safeStart / duration) * 100;
+  const endPct = (safeEnd / duration) * 100;
+  const selectedDuration = Math.max(0, safeEnd - safeStart);
+  const isTrimmed = safeStart > 0.05 || safeEnd < duration - 0.05;
+
+  const updateFromClientX = (clientX: number, handle: 'start' | 'end') => {
+    const track = trackRef.current;
+    if (!track) return;
+    const rect = track.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    const rawTime = ratio * duration;
+    const clamped =
+      handle === 'start'
+        ? clampTrimRange(rawTime, safeEnd, duration, 'start')
+        : clampTrimRange(safeStart, rawTime, duration, 'end');
+    onChange({
+      start: String(clamped.start),
+      end: String(clamped.end),
+    });
+  };
+
+  const handlePointerDown =
+    (handle: 'start' | 'end') => (event: ReactPointerEvent<HTMLDivElement>) => {
+      event.preventDefault();
+      activeHandleRef.current = handle;
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      } catch {
+        // Ignore synthetic capture failures.
+      }
+      updateFromClientX(event.clientX, handle);
+    };
+
+  const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const handle = activeHandleRef.current;
+    if (!handle) return;
+    updateFromClientX(event.clientX, handle);
+  };
+
+  const handlePointerUp = () => {
+    activeHandleRef.current = null;
+  };
+
+  const handleKeyDown =
+    (handle: 'start' | 'end') => (event: ReactKeyboardEvent<HTMLDivElement>) => {
+      const step = event.shiftKey ? 2 : 0.5;
+      let delta = 0;
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') delta = -step;
+      else if (event.key === 'ArrowRight' || event.key === 'ArrowUp') delta = step;
+      else return;
+      event.preventDefault();
+      const clamped =
+        handle === 'start'
+          ? clampTrimRange(safeStart + delta, safeEnd, duration, 'start')
+          : clampTrimRange(safeStart, safeEnd + delta, duration, 'end');
+      onChange({ start: String(clamped.start), end: String(clamped.end) });
+    };
+
+  return (
+    <div className="space-y-2 rounded-xl border border-border-subtle bg-subtle/40 p-3">
+      <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
+        <span className="font-semibold text-primary">
+          {formatDuration(safeStart)} – {formatDuration(safeEnd)}
+        </span>
+        <div className="flex items-center gap-2">
+          <span className="text-secondary">
+            {isId ? 'Durasi:' : 'Clip:'} {formatDuration(selectedDuration)}
+          </span>
+          {isTrimmed ? (
+            <button
+              type="button"
+              onClick={() => onChange({ start: '', end: '' })}
+              className="rounded px-1.5 py-0.5 text-[10px] font-semibold text-primary underline underline-offset-2 hover:bg-surface"
+            >
+              Reset
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      <div ref={trackRef} className="relative flex h-11 items-center select-none">
+        <div className="h-2.5 w-full rounded-full border border-ink bg-canvas" />
+        <div
+          className="pointer-events-none absolute h-2.5 rounded-full bg-highlight"
+          style={{ left: `${startPct}%`, width: `${Math.max(0, endPct - startPct)}%` }}
+        />
+
+        <div
+          role="slider"
+          tabIndex={0}
+          aria-label={isId ? 'Geser titik mulai potong' : 'Trim start handle'}
+          aria-valuemin={0}
+          aria-valuemax={Number(duration.toFixed(1))}
+          aria-valuenow={Number(safeStart.toFixed(1))}
+          onPointerDown={handlePointerDown('start')}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          onKeyDown={handleKeyDown('start')}
+          style={{ left: `${startPct}%` }}
+          className="absolute top-1/2 flex size-11 -translate-x-1/2 -translate-y-1/2 touch-none cursor-ew-resize items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        >
+          <span className="h-6 w-3 rounded-full border-[1.5px] border-ink bg-cta shadow-sm" />
+        </div>
+
+        <div
+          role="slider"
+          tabIndex={0}
+          aria-label={isId ? 'Geser titik selesai potong' : 'Trim end handle'}
+          aria-valuemin={0}
+          aria-valuemax={Number(duration.toFixed(1))}
+          aria-valuenow={Number(safeEnd.toFixed(1))}
+          onPointerDown={handlePointerDown('end')}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          onKeyDown={handleKeyDown('end')}
+          style={{ left: `${endPct}%` }}
+          className="absolute top-1/2 flex size-11 -translate-x-1/2 -translate-y-1/2 touch-none cursor-ew-resize items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        >
+          <span className="h-6 w-3 rounded-full border-[1.5px] border-ink bg-surface shadow-sm" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function MediaInputPreview({
   file,
   metadata,
@@ -287,6 +466,7 @@ export function MediaSettingsPanel({
   onPresetChange,
   needsFfmpeg,
   ffmpegCached,
+  duration,
   lang,
 }: {
   toolKind: MediaToolKind;
@@ -296,6 +476,7 @@ export function MediaSettingsPanel({
   onPresetChange: (presetId: string) => void;
   needsFfmpeg: boolean;
   ffmpegCached: boolean;
+  duration?: number;
   lang: SupportedLang;
 }) {
   const isId = lang === 'id';
@@ -520,35 +701,46 @@ export function MediaSettingsPanel({
       ) : null}
 
       {toolKind !== 'gif-to-video' ? (
-        <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
-          <label className="block space-y-1.5">
-            <span className="text-xs font-semibold text-secondary">
-              {isId ? 'Mulai (detik)' : 'Trim start (s)'}
-            </span>
-            <input
-              type="number"
-              min={0}
-              step={0.1}
-              placeholder="0"
-              value={settings.start}
-              onChange={(e) => onChange({ start: e.target.value })}
-              className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas px-3.5 py-2 font-mono text-base text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:text-sm"
+        <div className="space-y-3">
+          {duration && Number.isFinite(duration) && duration > 0.2 ? (
+            <TrimScrubber
+              duration={duration}
+              startStr={settings.start}
+              endStr={settings.end}
+              onChange={onChange}
+              lang={lang}
             />
-          </label>
-          <label className="block space-y-1.5">
-            <span className="text-xs font-semibold text-secondary">
-              {isId ? 'Selesai (detik)' : 'Trim end (s)'}
-            </span>
-            <input
-              type="number"
-              min={0}
-              step={0.1}
-              placeholder={isId ? 'Akhir' : 'End'}
-              value={settings.end}
-              onChange={(e) => onChange({ end: e.target.value })}
-              className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas px-3.5 py-2 font-mono text-base text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:text-sm"
-            />
-          </label>
+          ) : null}
+          <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
+            <label className="block space-y-1.5">
+              <span className="text-xs font-semibold text-secondary">
+                {isId ? 'Mulai (detik)' : 'Trim start (s)'}
+              </span>
+              <input
+                type="number"
+                min={0}
+                step={0.1}
+                placeholder="0"
+                value={settings.start}
+                onChange={(e) => onChange({ start: e.target.value })}
+                className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas px-3.5 py-2 font-mono text-base text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:text-sm"
+              />
+            </label>
+            <label className="block space-y-1.5">
+              <span className="text-xs font-semibold text-secondary">
+                {isId ? 'Selesai (detik)' : 'Trim end (s)'}
+              </span>
+              <input
+                type="number"
+                min={0}
+                step={0.1}
+                placeholder={isId ? 'Akhir' : 'End'}
+                value={settings.end}
+                onChange={(e) => onChange({ end: e.target.value })}
+                className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas px-3.5 py-2 font-mono text-base text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:text-sm"
+              />
+            </label>
+          </div>
         </div>
       ) : null}
 

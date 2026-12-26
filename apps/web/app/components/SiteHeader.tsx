@@ -83,6 +83,7 @@ const MEGA_MENUS: MegaMenuDefinition[] = [
           '/convert/pdf-to-jpg',
           '/convert/pdf-to-markdown',
           '/convert/pdf-to-txt',
+          '/convert/auto',
         ],
       },
       {
@@ -150,6 +151,7 @@ const MEGA_MENUS: MegaMenuDefinition[] = [
           '/pdf/sign',
           '/pdf/protect',
           '/pdf/unlock',
+          '/pdf/clean-metadata',
         ],
       },
       {

@@ -30,7 +30,8 @@ export type PdfWasmWorkerRequest =
   | { type: 'pdf-rotate'; file: Blob; angle: 90 | 180 | 270 }
   | { type: 'pdf-watermark'; file: Blob; options: WatermarkOptions }
   | { type: 'pdf-page-numbers'; file: Blob; options: PageNumberOptions }
-  | { type: 'pdf-sign'; file: Blob; options: PdfVisualSignOptions };
+  | { type: 'pdf-sign'; file: Blob; options: PdfVisualSignOptions }
+  | { type: 'pdf-clean-metadata'; file: Blob };
 
 function toPdfBlob(bytes: Uint8Array): Blob {
   const copy = new Uint8Array(bytes.byteLength);
@@ -164,6 +165,13 @@ self.onmessage = async (event: MessageEvent<PdfWasmWorkerRequest>) => {
         const { signPdfVisual } = await import('./pdf-engine');
         const blob = await signPdfVisual(req.file, req.options);
         self.postMessage({ result: blob });
+        return;
+      }
+
+      case 'pdf-clean-metadata': {
+        const { cleanPdfMetadata } = await import('./pdf-engine');
+        const result = await cleanPdfMetadata(req.file);
+        self.postMessage({ result });
         return;
       }
     }

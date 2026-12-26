@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { ArrowUUpLeft, Eraser, UploadSimple } from '@phosphor-icons/react';
+import { renderPdfPagePreview } from '@convertkan/converters';
 import { CustomSelect } from './CustomSelect';
 import type { SupportedLang } from '../lib/i18n';
 
@@ -49,10 +50,12 @@ export function PdfSignControls({
   lang,
   state,
   onChange,
+  previewFile,
 }: {
   lang: SupportedLang;
   state: PdfSignUiState;
   onChange: (next: PdfSignUiState) => void;
+  previewFile?: File;
 }) {
   const isId = lang === 'id';
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -60,15 +63,84 @@ export function PdfSignControls({
   const activePointerIdRef = useRef<number | null>(null);
   const strokesRef = useRef<Array<{ color: string; points: Array<{ x: number; y: number }> }>>([]);
   const activeStrokeRef = useRef<{ color: string; points: Array<{ x: number; y: number }> } | null>(null);
+  const previewCacheRef = useRef<Map<string, string>>(new Map());
   const [uploadPreview, setUploadPreview] = useState<string>('');
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [strokeCount, setStrokeCount] = useState(0);
+  const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
+  const [pdfPreviewLoading, setPdfPreviewLoading] = useState(false);
+  const [pdfPreviewUnavailable, setPdfPreviewUnavailable] = useState(false);
+  const [sigOverlayUrl, setSigOverlayUrl] = useState<string | null>(null);
 
   useEffect(() => {
     return () => {
       if (uploadPreview) URL.revokeObjectURL(uploadPreview);
     };
   }, [uploadPreview]);
+
+  useEffect(() => {
+    if (!state.signaturePngBytes || state.signaturePngBytes.byteLength === 0) {
+      setSigOverlayUrl(null);
+      return;
+    }
+    const copy = new Uint8Array(state.signaturePngBytes.byteLength);
+    copy.set(state.signaturePngBytes);
+    const url = URL.createObjectURL(new Blob([copy.buffer], { type: 'image/png' }));
+    setSigOverlayUrl(url);
+    return () => {
+      URL.revokeObjectURL(url);
+    };
+  }, [state.signaturePngBytes]);
+
+  useEffect(() => {
+    previewCacheRef.current.clear();
+  }, [previewFile]);
+
+  useEffect(() => {
+    if (!previewFile) {
+      setPdfPreviewUrl(null);
+      setPdfPreviewLoading(false);
+      setPdfPreviewUnavailable(false);
+      return;
+    }
+    const targetKey = state.pageTarget === 'last' ? 'last' : 'first';
+    const cached = previewCacheRef.current.get(targetKey);
+    if (cached) {
+      setPdfPreviewUrl(cached);
+      setPdfPreviewLoading(false);
+      setPdfPreviewUnavailable(false);
+      return;
+    }
+    let active = true;
+    setPdfPreviewLoading(true);
+    setPdfPreviewUnavailable(false);
+    void renderPdfPagePreview(previewFile, targetKey === 'last' ? 'last' : 0, 1.0)
+      .then((dataUrl) => {
+        if (!active) return;
+        previewCacheRef.current.set(targetKey, dataUrl);
+        setPdfPreviewUrl(dataUrl);
+      })
+      .catch(() => {
+        if (!active) return;
+        setPdfPreviewUrl(null);
+        setPdfPreviewUnavailable(true);
+      })
+      .finally(() => {
+        if (active) setPdfPreviewLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [previewFile, state.pageTarget]);
+
+  const overlayPositionClass =
+    state.position === 'bottom-left'
+      ? 'bottom-[8%] left-[6%]'
+      : state.position === 'bottom-center'
+        ? 'bottom-[8%] left-1/2 -translate-x-1/2'
+        : state.position === 'center'
+          ? 'top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2'
+          : 'right-[6%] bottom-[8%]';
 
   const exportCanvas = () => {
     const canvas = canvasRef.current;
@@ -428,6 +500,57 @@ export function PdfSignControls({
           ? 'Tanda tangan ini berupa gambar visual pada PDF (bukan e-Meterai atau sertifikat digital kriptografis).'
           : 'This adds a visual signature image to the PDF (not a cryptographic certificate).'}
       </p>
+
+      {previewFile ? (
+        <div className="space-y-2 rounded-xl border border-border-subtle bg-subtle/40 p-3">
+          <div className="flex items-center justify-between gap-2 text-xs font-semibold text-primary">
+            <span>{isId ? 'Pratinjau Posisi di PDF' : 'Live Placement Preview'}</span>
+            {pdfPreviewLoading ? (
+              <span className="font-mono text-[10px] text-secondary">
+                {isId ? 'Memuat…' : 'Loading…'}
+              </span>
+            ) : null}
+          </div>
+          {pdfPreviewUrl ? (
+            <div className="flex justify-center">
+              <div className="relative inline-block overflow-hidden rounded-lg border border-ink bg-white">
+                <img
+                  src={pdfPreviewUrl}
+                  alt={isId ? 'Pratinjau halaman PDF' : 'PDF page preview'}
+                  className="block max-h-72 w-auto max-w-full"
+                />
+                <div
+                  style={{ width: `${state.widthPct}%` }}
+                  className={`pointer-events-none absolute flex flex-col items-center ${overlayPositionClass}`}
+                >
+                  {sigOverlayUrl ? (
+                    <img
+                      src={sigOverlayUrl}
+                      alt={isId ? 'Tanda tangan' : 'Signature overlay'}
+                      className="w-full object-contain"
+                    />
+                  ) : (
+                    <div className="flex h-8 w-full items-center justify-center rounded border border-dashed border-ink/70 bg-highlight/60 px-1 text-[9px] font-bold text-[#111111]">
+                      {isId ? 'TTD' : 'SIGN'}
+                    </div>
+                  )}
+                  {state.includeDate && state.dateText.trim() ? (
+                    <span className="mt-0.5 truncate rounded bg-white/85 px-1 text-[9px] font-medium text-[#222222]">
+                      {state.dateText}
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          ) : pdfPreviewUnavailable ? (
+            <p className="text-[11px] text-secondary">
+              {isId
+                ? 'Pratinjau belum tersedia (PDF mungkin terkunci password). Anda tetap dapat membuka kuncinya terlebih dahulu.'
+                : 'Preview unavailable (the PDF may be password-protected). Unlock it first to preview placement.'}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

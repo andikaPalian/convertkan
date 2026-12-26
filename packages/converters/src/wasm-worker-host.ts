@@ -3,7 +3,12 @@
 
 import type { RgbaImageInput } from './image-codecs';
 import type { GhostscriptPreset } from './pdf-ghostscript';
-import type { PageNumberOptions, PagePlanItem, PdfVisualSignOptions } from './pdf-engine';
+import type {
+  CleanPdfMetadataResult,
+  PageNumberOptions,
+  PagePlanItem,
+  PdfVisualSignOptions,
+} from './pdf-engine';
 import type { WatermarkOptions } from './watermark';
 import type { PdfWasmWorkerRequest } from './pdf-wasm.worker';
 
@@ -582,4 +587,16 @@ export async function signPdfVisualOffThread(
     return signPdfVisual(file, options);
   }
   return runPdfWasmJob<Blob>({ type: 'pdf-sign', file, options }, { signal });
+}
+
+export async function cleanPdfMetadataOffThread(
+  file: Blob,
+  signal?: AbortSignal,
+): Promise<CleanPdfMetadataResult> {
+  throwIfAborted(signal);
+  if (!canUseBrowserWorker()) {
+    const { cleanPdfMetadata } = await import('./pdf-engine');
+    return cleanPdfMetadata(file);
+  }
+  return runPdfWasmJob<CleanPdfMetadataResult>({ type: 'pdf-clean-metadata', file }, { signal });
 }

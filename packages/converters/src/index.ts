@@ -12,6 +12,7 @@ export {
 export { runLocal, createManagedWorker, type ManagedWorker } from './worker-host';
 export {
   addPageNumbersOffThread,
+  cleanPdfMetadataOffThread,
   compressPdfGhostscriptOffThread,
   decodeAvifOffThread,
   decodeHeicOffThread,
@@ -64,6 +65,7 @@ export {
 export { decodeHeicToRgba, isHeicBytes } from './image-heic';
 export {
   addPageNumbersToPdf,
+  cleanPdfMetadata,
   compressPdf,
   extractPdfStructuredPages,
   extractPdfText,
@@ -80,6 +82,7 @@ export {
   signPdfVisual,
   splitPdf,
   watermarkPdf,
+  type CleanPdfMetadataResult,
   type PageNumberOptions,
   type PagePlanItem,
   type PdfThumbnailItem,

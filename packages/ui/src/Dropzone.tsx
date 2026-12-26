@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Andika Palian
 
 import { useRef, useState, type DragEvent } from 'react';
-import { FolderOpen, Plus, TrayArrowUp } from '@phosphor-icons/react';
+import { Camera, FolderOpen, Plus, TrayArrowUp } from '@phosphor-icons/react';
 import { Button } from './Button';
 
 export interface DropzoneProps {
@@ -16,6 +16,8 @@ export interface DropzoneProps {
   variant?: 'default' | 'embedded' | 'compact';
   compactTitle?: string;
   compactMobileTitle?: string;
+  enableCamera?: boolean;
+  cameraLabel?: string;
   onFilesSelected: (files: File[]) => void;
 }
 
@@ -99,11 +101,14 @@ export function Dropzone({
   variant = 'default',
   compactTitle,
   compactMobileTitle,
+  enableCamera = false,
+  cameraLabel,
   onFilesSelected,
 }: DropzoneProps) {
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
 
   const handleDragOver = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
@@ -149,6 +154,20 @@ export function Dropzone({
           event.target.value = '';
         }}
       />
+      {enableCamera ? (
+        <input
+          ref={cameraInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="hidden"
+          onChange={(event) => {
+            const files = Array.from(event.target.files ?? []);
+            if (files.length > 0) onFilesSelected(files);
+            event.target.value = '';
+          }}
+        />
+      ) : null}
     </>
   );
 
@@ -180,6 +199,18 @@ export function Dropzone({
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-2">
+          {enableCamera ? (
+            <span className="inline-flex sm:hidden">
+              <Button
+                variant="secondary"
+                size="sm"
+                aria-label={cameraLabel ?? 'Take Photo'}
+                onClick={() => cameraInputRef.current?.click()}
+              >
+                <Camera weight="duotone" className="size-3.5" aria-hidden="true" />
+              </Button>
+            </span>
+          ) : null}
           <Button variant="secondary" size="sm" onClick={() => fileInputRef.current?.click()}>
             <TrayArrowUp weight="duotone" className="size-3.5" aria-hidden="true" />
             {selectFilesLabel}
@@ -223,6 +254,14 @@ export function Dropzone({
           <TrayArrowUp weight="duotone" className="size-4" aria-hidden="true" />
           {selectFilesLabel}
         </Button>
+        {enableCamera ? (
+          <span className="inline-flex sm:hidden">
+            <Button variant="secondary" onClick={() => cameraInputRef.current?.click()}>
+              <Camera weight="duotone" className="size-4" aria-hidden="true" />
+              {cameraLabel ?? 'Take Photo'}
+            </Button>
+          </span>
+        ) : null}
         <span className="hidden sm:inline-flex">
           <Button variant="secondary" onClick={() => folderInputRef.current?.click()}>
             <FolderOpen weight="duotone" className="size-4" aria-hidden="true" />
