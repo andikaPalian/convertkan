@@ -138,6 +138,38 @@ describe('Mediabunny & gifenc Node round-trips', () => {
       confidence: 'magic',
     });
   });
+
+  it('resolves gifenc named exports when default export is a function', async () => {
+    const gifencMod = await import('gifenc');
+    const esmShaped = {
+      ...gifencMod,
+      default: gifencMod.GIFEncoder,
+    };
+    const esmDefault = esmShaped.default;
+    const resolved =
+      typeof esmShaped.GIFEncoder === 'function'
+        ? esmShaped
+        : esmDefault && typeof esmDefault === 'object' && 'GIFEncoder' in esmDefault
+          ? esmDefault
+          : esmShaped;
+
+    expect(typeof resolved.GIFEncoder).toBe('function');
+    expect(typeof resolved.quantize).toBe('function');
+    expect(typeof resolved.applyPalette).toBe('function');
+
+    const gif = resolved.GIFEncoder();
+    const pixels = new Uint8ClampedArray([255, 0, 0, 255]);
+    const palette = resolved.quantize(pixels, 2);
+    gif.writeFrame(resolved.applyPalette(pixels, palette), 1, 1, {
+      palette,
+      delay: 100,
+      repeat: 0,
+    });
+    gif.finish();
+    expect(new TextDecoder('ascii').decode(new Uint8Array(gif.bytes()).subarray(0, 6))).toBe(
+      'GIF89a',
+    );
+  });
 });
 
 describe('Phase 2A default registry routes', () => {

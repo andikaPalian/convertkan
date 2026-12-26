@@ -207,7 +207,14 @@ async function toGif(
   options: MediaOptions,
 ): Promise<MediaResult> {
   const gifencMod = await import('gifenc');
-  const { GIFEncoder, quantize, applyPalette } = gifencMod.default ?? gifencMod;
+  const gifencDefault = gifencMod.default;
+  const gifenc =
+    typeof gifencMod.GIFEncoder === 'function'
+      ? gifencMod
+      : gifencDefault && typeof gifencDefault === 'object' && 'GIFEncoder' in gifencDefault
+        ? gifencDefault
+        : gifencMod;
+  const { GIFEncoder, quantize, applyPalette } = gifenc;
   const fps = Math.min(20, Math.max(1, Math.round(options.gifFps ?? 10)));
   const maxWidth = Math.min(960, Math.max(120, Math.round(options.gifMaxWidth ?? 480)));
   const totalRotation = (((await track.getRotation()) + rotate) % 360) as Rotation;

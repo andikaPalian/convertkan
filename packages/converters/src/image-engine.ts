@@ -643,7 +643,14 @@ export async function imagesToGif(
   }
 
   const gifencMod = await import('gifenc');
-  const { GIFEncoder, quantize, applyPalette } = gifencMod.default ?? gifencMod;
+  const gifencDefault = gifencMod.default;
+  const gifenc =
+    typeof gifencMod.GIFEncoder === 'function'
+      ? gifencMod
+      : gifencDefault && typeof gifencDefault === 'object' && 'GIFEncoder' in gifencDefault
+        ? gifencDefault
+        : gifencMod;
+  const { GIFEncoder, quantize, applyPalette } = gifenc;
   const gif = GIFEncoder();
 
   try {

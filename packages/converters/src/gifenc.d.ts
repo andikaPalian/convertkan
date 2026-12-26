@@ -24,6 +24,6 @@ declare module 'gifenc' {
   export const GIFEncoder: GifencApi['GIFEncoder'];
   export const quantize: GifencApi['quantize'];
   export const applyPalette: GifencApi['applyPalette'];
-  const gifenc: GifencApi | undefined;
-  export default gifenc;
+  const gifencDefault: GifencApi['GIFEncoder'] | GifencApi | undefined;
+  export default gifencDefault;
 }
