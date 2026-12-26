@@ -942,7 +942,7 @@ export default function HomePage() {
                         ? 'Cari: PDF, 200KB, KTP, OCR, MP3...'
                         : 'Search: PDF, 200KB, OCR, MP3...'
                     }
-                    className="min-h-12 w-full border-b-[1.5px] border-ink bg-transparent py-2.5 pr-10 pl-7 text-sm font-medium text-primary placeholder:text-secondary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus"
+                    className="min-h-12 w-full border-b-[1.5px] border-ink bg-transparent py-2.5 pr-10 pl-7 text-base font-medium text-primary placeholder:text-secondary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus sm:text-sm"
                   />
                   {searchQuery ? (
                     <button
@@ -1103,7 +1103,7 @@ export default function HomePage() {
                             <Link
                               key={action.to}
                               to={action.to}
-                              className="inline-flex min-h-8 items-center gap-1 rounded-full border border-ink bg-surface px-2.5 py-1 text-[11px] font-semibold text-primary hover:bg-cta hover:text-cta-text"
+                              className="inline-flex min-h-10 items-center gap-1 rounded-full border border-ink bg-surface px-3 py-1 text-[11px] font-semibold text-primary hover:bg-cta hover:text-cta-text sm:min-h-8 sm:px-2.5"
                             >
                               {action.label}
                               <ArrowRight weight="bold" className="size-3" aria-hidden="true" />
@@ -1138,7 +1138,7 @@ export default function HomePage() {
                                 type="button"
                                 aria-label={`Remove ${item.file.name}`}
                                 onClick={() => removeFile(item.id)}
-                                className="inline-flex size-8 items-center justify-center rounded-md text-secondary hover:bg-surface hover:text-status-error focus-visible:outline-2 focus-visible:outline-focus"
+                                className="inline-flex size-11 items-center justify-center rounded-md text-secondary hover:bg-surface hover:text-status-error focus-visible:outline-2 focus-visible:outline-focus sm:size-8"
                               >
                                 <Trash weight="duotone" className="size-4" aria-hidden="true" />
                               </button>

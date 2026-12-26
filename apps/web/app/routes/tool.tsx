@@ -360,6 +360,7 @@ export default function ToolPage() {
   const [ocrPreviewText, setOcrPreviewText] = useState('');
   const [ocrStats, setOcrStats] = useState<{ pages: number; words: number; confidence: number } | undefined>();
   const [copiedOcr, setCopiedOcr] = useState(false);
+  const outputsCardRef = useRef<HTMLDivElement>(null);
 
   // New tool states
   const [pdfSignState, setPdfSignState] = useState<PdfSignUiState>(() => defaultPdfSignState(lang));
@@ -456,6 +457,20 @@ export default function ToolPage() {
       }
     }
   }, [activePresetFromRoute, lang, location.pathname, toolKind]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || window.innerWidth >= 1024 || outputs.length === 0) return;
+    const rafId = window.requestAnimationFrame(() => {
+      const el = outputsCardRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.top < 64 || rect.top > window.innerHeight * 0.6) {
+        const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        el.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+      }
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [outputs]);
 
   // Lazy-probe WebCodecs capabilities and ffmpeg.wasm cache state once when entering a media tool
   useEffect(() => {
@@ -1579,7 +1594,7 @@ export default function ToolPage() {
       <LazyMotion features={domMax} strict>
         <div
           className={`mx-auto max-w-[1120px] px-4 py-7 sm:px-6 sm:py-10 ${
-            showMobileActionBar ? 'pb-28 lg:pb-10' : ''
+            showMobileActionBar ? 'pb-[calc(7rem+env(safe-area-inset-bottom))] lg:pb-10' : ''
           }`}
         >
       <nav
@@ -1754,12 +1769,13 @@ export default function ToolPage() {
               </m.div>
             ) : outputs.length > 0 ? (
               <m.div
+                ref={outputsCardRef}
                 key="outputs-ready"
                 initial={{ opacity: 0, y: 14, scale: 0.985 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -6, scale: 0.99 }}
                 transition={{ duration: 0.32, ease: EASE_OUT }}
-                className="space-y-4 rounded-2xl border-[1.5px] border-ink bg-surface p-5"
+                className="scroll-mt-20 space-y-4 rounded-2xl border-[1.5px] border-ink bg-surface p-5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-3">
                   <h2 className="inline-flex items-center gap-2 font-display text-lg font-bold text-primary">
@@ -2059,7 +2075,7 @@ export default function ToolPage() {
                           : '{"name":"Convertkan","local":true}'
                       : '1\n00:00:01,000 --> 00:00:03,000\nHello world'
                 }
-                className="w-full rounded-lg border border-ink bg-canvas p-3 font-mono text-xs text-primary focus-visible:outline-2 focus-visible:outline-focus"
+                className="w-full rounded-lg border border-ink bg-canvas p-3 font-mono text-base text-primary focus-visible:outline-2 focus-visible:outline-focus sm:text-xs"
               />
               <AnimatePresence initial={false}>
                 {textOutput ? (
@@ -2174,7 +2190,7 @@ export default function ToolPage() {
                               <Badge tone="neutral">{item.detected.id.toUpperCase()}</Badge>
                               <span className="truncate font-medium text-primary">{item.file.name}</span>
                             </div>
-                            <div className="flex shrink-0 items-center gap-1.5">
+                            <div className="flex shrink-0 items-center gap-1">
                               <span className="font-mono text-secondary">
                                 {formatBytes(item.file.size)}
                               </span>
@@ -2186,7 +2202,7 @@ export default function ToolPage() {
                                     aria-label="Move up"
                                     onClick={() => moveFile(idx, -1)}
                                     disabled={idx === 0}
-                                    className="rounded p-1 transition-colors hover:bg-subtle disabled:opacity-30"
+                                    className="inline-flex size-11 items-center justify-center rounded-lg transition-colors hover:bg-subtle disabled:opacity-30 sm:size-8"
                                   >
                                     <ArrowUp weight="bold" className="size-3.5" aria-hidden="true" />
                                   </button>
@@ -2195,7 +2211,7 @@ export default function ToolPage() {
                                     aria-label="Move down"
                                     onClick={() => moveFile(idx, 1)}
                                     disabled={idx === files.length - 1}
-                                    className="rounded p-1 transition-colors hover:bg-subtle disabled:opacity-30"
+                                    className="inline-flex size-11 items-center justify-center rounded-lg transition-colors hover:bg-subtle disabled:opacity-30 sm:size-8"
                                   >
                                     <ArrowDown weight="bold" className="size-3.5" aria-hidden="true" />
                                   </button>
@@ -2205,7 +2221,7 @@ export default function ToolPage() {
                                 type="button"
                                 aria-label={`Remove ${item.file.name}`}
                                 onClick={() => removeFile(item.id)}
-                                className="rounded p-1 text-secondary transition-colors hover:bg-subtle hover:text-status-error"
+                                className="inline-flex size-11 items-center justify-center rounded-lg text-secondary transition-colors hover:bg-subtle hover:text-status-error sm:size-8"
                               >
                                 <Trash weight="duotone" className="size-3.5" aria-hidden="true" />
                               </button>
@@ -2535,7 +2551,7 @@ export default function ToolPage() {
                               max={25000}
                               value={targetKb}
                               onChange={(e) => setTargetKb(Number(e.target.value) || 200)}
-                              className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas py-2 pr-12 pl-3.5 font-mono text-sm font-semibold text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                              className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas py-2 pr-12 pl-3.5 font-mono text-base font-semibold text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:text-sm"
                             />
                             <span className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 font-mono text-xs font-semibold text-secondary">
                               KB
@@ -2555,7 +2571,7 @@ export default function ToolPage() {
                               whileTap={{ scale: 0.96 }}
                               transition={{ duration: 0.12, ease: EASE_OUT }}
                               onClick={() => setTargetKb(presetKb.kb)}
-                              className={`rounded-full border px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors ${
+                              className={`inline-flex min-h-10 items-center rounded-full border px-3 py-1.5 font-mono text-[11px] font-semibold transition-colors sm:min-h-8 sm:px-2.5 sm:py-1 ${
                                 targetKb === presetKb.kb
                                   ? 'border-ink bg-cta text-cta-text'
                                   : 'border-border-subtle bg-surface text-primary hover:border-ink'
@@ -2641,7 +2657,7 @@ export default function ToolPage() {
                               placeholder={lang === 'id' ? 'Otomatis' : 'Auto'}
                               value={maxWidth}
                               onChange={(e) => setMaxWidth(e.target.value)}
-                              className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas px-3 py-2 font-mono text-sm text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                              className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas px-3 py-2 font-mono text-base text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:text-sm"
                             />
                           </label>
                           <CustomSelect
@@ -2715,7 +2731,7 @@ export default function ToolPage() {
                       type="text"
                       value={pageRange}
                       onChange={(e) => setPageRange(e.target.value)}
-                      className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas px-3.5 py-2 font-mono text-sm text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                      className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas px-3.5 py-2 font-mono text-base text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:text-sm"
                     />
                   </label>
                 ) : null}
@@ -2840,7 +2856,7 @@ export default function ToolPage() {
                       type={showPassword ? 'text' : 'password'}
                       value={pdfPassword}
                       onChange={(e) => setPdfPassword(e.target.value)}
-                      className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas px-3.5 py-2 text-sm text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                      className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas px-3.5 py-2 text-base text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:text-sm"
                     />
                     <button
                       type="button"
@@ -2865,7 +2881,7 @@ export default function ToolPage() {
                       type={showPassword ? 'text' : 'password'}
                       value={pdfPasswordConfirm}
                       onChange={(e) => setPdfPasswordConfirm(e.target.value)}
-                      className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas px-3.5 py-2 text-sm text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                      className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas px-3.5 py-2 text-base text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:text-sm"
                     />
                   </label>
                 ) : null}
@@ -2960,7 +2976,7 @@ export default function ToolPage() {
                               max={50000}
                               value={targetKb}
                               onChange={(e) => setTargetKb(Number(e.target.value) || 200)}
-                              className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas py-2 pr-12 pl-3.5 font-mono text-sm font-semibold text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                              className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas py-2 pr-12 pl-3.5 font-mono text-base font-semibold text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:text-sm"
                             />
                             <span className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 font-mono text-xs font-semibold text-secondary">
                               KB
@@ -2980,7 +2996,7 @@ export default function ToolPage() {
                               whileTap={{ scale: 0.96 }}
                               transition={{ duration: 0.12, ease: EASE_OUT }}
                               onClick={() => setTargetKb(presetKb.kb)}
-                              className={`rounded-full border px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors ${
+                              className={`inline-flex min-h-10 items-center rounded-full border px-3 py-1.5 font-mono text-[11px] font-semibold transition-colors sm:min-h-8 sm:px-2.5 sm:py-1 ${
                                 targetKb === presetKb.kb
                                   ? 'border-ink bg-cta text-cta-text'
                                   : 'border-border-subtle bg-surface text-primary hover:border-ink'

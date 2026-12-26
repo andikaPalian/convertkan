@@ -390,6 +390,9 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
     const next = !isDark;
     setIsDark(next);
     document.documentElement.classList.toggle('dark', next);
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', next ? '#141413' : '#EDEAE1');
     try {
       window.localStorage.setItem('convertkan-theme', next ? 'dark' : 'light');
     } catch {
@@ -702,7 +705,7 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
                         ? 'Ketik nama alat: PDF, KTP, 200KB, OCR, MP3...'
                         : 'Type a tool: PDF, 200KB, OCR, Excel, MP3...'
                     }
-                    className="w-full bg-transparent text-sm text-primary placeholder:text-secondary focus:outline-none"
+                    className="w-full bg-transparent text-base text-primary placeholder:text-secondary focus:outline-none sm:text-sm"
                   />
                   <button
                     type="button"
@@ -856,7 +859,7 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
                       type="button"
                       aria-label={isId ? 'Tutup menu' : 'Close menu'}
                       onClick={() => setMobileOpen(false)}
-                      className="inline-flex size-9 items-center justify-center rounded-full border border-border-subtle bg-surface text-primary transition-colors hover:border-ink hover:bg-subtle active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                      className="inline-flex size-11 items-center justify-center rounded-full border border-border-subtle bg-surface text-primary transition-colors hover:border-ink hover:bg-subtle active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:size-9"
                     >
                       <X weight="bold" className="size-4" aria-hidden="true" />
                     </button>
@@ -877,14 +880,14 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
                       onChange={(event) => setMobileQuery(event.target.value)}
                       placeholder={isId ? 'Cari alat cepat...' : 'Quick search tools...'}
                       aria-label={isId ? 'Cari alat cepat' : 'Quick search tools'}
-                      className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-surface py-2 pr-10 pl-9 text-sm text-primary placeholder:text-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                      className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-surface py-2 pr-12 pl-9 text-base text-primary placeholder:text-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:text-sm"
                     />
                     {mobileQuery ? (
                       <button
                         type="button"
                         aria-label={isId ? 'Hapus pencarian' : 'Clear search'}
                         onClick={() => setMobileQuery('')}
-                        className="absolute top-1/2 right-1.5 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-lg text-secondary hover:bg-subtle hover:text-primary focus-visible:outline-2 focus-visible:outline-focus"
+                        className="absolute top-1/2 right-1 inline-flex size-10 -translate-y-1/2 items-center justify-center rounded-lg text-secondary hover:bg-subtle hover:text-primary focus-visible:outline-2 focus-visible:outline-focus"
                       >
                         <X weight="bold" className="size-3.5" aria-hidden="true" />
                       </button>

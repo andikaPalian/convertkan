@@ -6,8 +6,13 @@
     var stored = window.localStorage.getItem('convertkan-theme');
     var prefersDark =
       window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-    if (stored === 'dark' || (!stored && prefersDark)) {
+    var isDark = stored === 'dark' || (!stored && prefersDark);
+    if (isDark) {
       document.documentElement.classList.add('dark');
+    }
+    var metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', isDark ? '#141413' : '#EDEAE1');
     }
   } catch {
     // Ignore storage access errors in restricted contexts.

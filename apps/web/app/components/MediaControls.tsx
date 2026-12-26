@@ -402,7 +402,7 @@ export function MediaSettingsPanel({
                 step={0.5}
                 value={settings.targetMb}
                 onChange={(e) => onChange({ targetMb: Math.max(0.5, Number(e.target.value) || 20) })}
-                className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas px-3.5 py-2 font-mono text-sm text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas px-3.5 py-2 font-mono text-base text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:text-sm"
               />
             </label>
           ) : (
@@ -526,7 +526,7 @@ export function MediaSettingsPanel({
               placeholder="0"
               value={settings.start}
               onChange={(e) => onChange({ start: e.target.value })}
-              className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas px-3.5 py-2 font-mono text-sm text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+              className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas px-3.5 py-2 font-mono text-base text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:text-sm"
             />
           </label>
           <label className="block space-y-1.5">
@@ -540,7 +540,7 @@ export function MediaSettingsPanel({
               placeholder={isId ? 'Akhir' : 'End'}
               value={settings.end}
               onChange={(e) => onChange({ end: e.target.value })}
-              className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas px-3.5 py-2 font-mono text-sm text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+              className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas px-3.5 py-2 font-mono text-base text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:text-sm"
             />
           </label>
         </div>

@@ -199,7 +199,7 @@ export function HistoryPanel({ lang }: { lang: SupportedLang }) {
                         : `Remove history for ${entry.sampleFileName}`
                     }
                     onClick={() => void handleDeleteOne(entry.id)}
-                    className="inline-flex size-7 items-center justify-center rounded-md text-secondary hover:bg-surface hover:text-status-error focus-visible:outline-2 focus-visible:outline-focus"
+                    className="inline-flex size-11 items-center justify-center rounded-md text-secondary hover:bg-surface hover:text-status-error focus-visible:outline-2 focus-visible:outline-focus sm:size-7"
                   >
                     <X weight="bold" className="size-3.5" aria-hidden="true" />
                   </button>

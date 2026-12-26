@@ -13,9 +13,9 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANT_CLASS: Record<ButtonVariant, string> = {
   primary:
-    'bg-cta text-cta-text border-[1.5px] border-ink hover:-translate-x-px hover:-translate-y-px',
+    'bg-cta text-cta-text border-[1.5px] border-ink [@media(hover:hover)]:hover:-translate-x-px [@media(hover:hover)]:hover:-translate-y-px',
   secondary:
-    'bg-surface text-primary border-[1.5px] border-ink hover:bg-subtle hover:-translate-x-px hover:-translate-y-px',
+    'bg-surface text-primary border-[1.5px] border-ink hover:bg-subtle [@media(hover:hover)]:hover:-translate-x-px [@media(hover:hover)]:hover:-translate-y-px',
   ghost: 'bg-transparent text-primary border border-transparent hover:bg-subtle',
   destructive:
     'bg-transparent text-status-error border-[1.5px] border-status-error hover:bg-subtle',
@@ -38,7 +38,7 @@ export function Button({
   return (
     <button
       type={type}
-      className={`inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition-all duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50 ${VARIANT_CLASS[variant]} ${SIZE_CLASS[size]} ${className}`.trim()}
+      className={`inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition-all duration-150 ease-out active:scale-[0.98] disabled:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50 ${VARIANT_CLASS[variant]} ${SIZE_CLASS[size]} ${className}`.trim()}
       {...rest}
     >
       {children}

@@ -115,7 +115,7 @@ export function WatermarkControls({
                     : `FOR ${chip.toUpperCase()} ONLY`,
                 })
               }
-              className="rounded-full border border-ink bg-subtle px-2.5 py-1 text-[11px] font-semibold text-primary transition-all duration-150 ease-out hover:bg-highlight hover:text-[#111111] active:scale-[0.98]"
+              className="inline-flex min-h-10 items-center rounded-full border border-ink bg-subtle px-3 py-1.5 text-[11px] font-semibold text-primary transition-all duration-150 ease-out hover:bg-highlight hover:text-[#111111] active:scale-[0.98] sm:min-h-8 sm:px-2.5 sm:py-1"
             >
               {chip}
             </button>
@@ -131,7 +131,7 @@ export function WatermarkControls({
           type="text"
           value={state.text}
           onChange={(e) => onChange({ ...state, text: e.target.value })}
-          className="w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-sm text-primary"
+          className="min-h-11 w-full rounded-lg border border-ink bg-canvas px-3 py-2 text-base text-primary sm:text-sm"
         />
       </label>
 
@@ -151,7 +151,7 @@ export function WatermarkControls({
             aria-label={isId ? 'Tanggal watermark' : 'Watermark date'}
             value={state.dateLabel}
             onChange={(e) => onChange({ ...state, dateLabel: e.target.value })}
-            className="w-full rounded-lg border border-ink bg-canvas px-3 py-1.5 text-xs text-primary"
+            className="min-h-11 w-full rounded-lg border border-ink bg-canvas px-3 py-1.5 text-base text-primary sm:text-xs"
           />
         ) : null}
       </div>
@@ -165,7 +165,7 @@ export function WatermarkControls({
             type="button"
             aria-pressed={state.pattern === 'tiled'}
             onClick={() => onChange({ ...state, pattern: 'tiled' })}
-            className={`rounded-lg border border-ink px-3 py-2 text-xs font-semibold transition-all duration-150 ease-out active:scale-[0.98] ${
+            className={`min-h-11 rounded-lg border border-ink px-3 py-2 text-xs font-semibold transition-all duration-150 ease-out active:scale-[0.98] sm:min-h-9 ${
               state.pattern === 'tiled'
                 ? 'bg-cta text-cta-text'
                 : 'bg-canvas text-primary hover:bg-subtle'
@@ -177,7 +177,7 @@ export function WatermarkControls({
             type="button"
             aria-pressed={state.pattern === 'diagonal'}
             onClick={() => onChange({ ...state, pattern: 'diagonal' })}
-            className={`rounded-lg border border-ink px-3 py-2 text-xs font-semibold transition-all duration-150 ease-out active:scale-[0.98] ${
+            className={`min-h-11 rounded-lg border border-ink px-3 py-2 text-xs font-semibold transition-all duration-150 ease-out active:scale-[0.98] sm:min-h-9 ${
               state.pattern === 'diagonal'
                 ? 'bg-cta text-cta-text'
                 : 'bg-canvas text-primary hover:bg-subtle'
@@ -200,7 +200,7 @@ export function WatermarkControls({
                 type="button"
                 aria-pressed={state.color === opt.id}
                 onClick={() => onChange({ ...state, color: opt.id })}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-semibold transition-all duration-150 ease-out active:scale-[0.98] ${
+                className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-all duration-150 ease-out active:scale-[0.98] sm:min-h-8 sm:px-2 sm:py-1 ${
                   state.color === opt.id
                     ? 'border-ink bg-subtle text-primary ring-1 ring-ink'
                     : 'border-border-subtle bg-canvas text-secondary hover:border-ink'

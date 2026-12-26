@@ -54,8 +54,14 @@ test('home page hydrates cleanly under CSP and never uploads files', async ({ pa
   await pdfTab.click();
   await expect(pdfTab).toHaveAttribute('aria-pressed', 'true');
 
+  await expect(page.locator('meta[name="viewport"]')).toHaveAttribute(
+    'content',
+    /viewport-fit=cover/,
+  );
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#EDEAE1');
   await page.getByRole('button', { name: 'Toggle color theme' }).click();
   await expect(page.locator('html')).toHaveClass(/dark/);
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#141413');
 
   const input = page.locator('input[type="file"]').first();
   await input.setInputFiles({

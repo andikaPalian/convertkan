@@ -633,7 +633,7 @@ export function PdfOrganizeBoard({
   };
 
   return (
-    <div className="space-y-4 pb-24 lg:pb-0">
+    <div className="space-y-4 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-0">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-[1.5px] border-ink bg-surface/95 px-4 py-3 backdrop-blur-sm lg:sticky lg:top-16 lg:z-20 lg:flex-nowrap">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:flex-nowrap">
           <Badge tone="neutral">PDF</Badge>

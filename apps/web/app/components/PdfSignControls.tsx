@@ -160,7 +160,7 @@ export function PdfSignControls({
           type="button"
           aria-pressed={state.sourceMode === 'draw'}
           onClick={() => onChange({ ...state, sourceMode: 'draw' })}
-          className={`min-h-9 rounded-lg text-xs font-semibold transition-colors ${
+          className={`min-h-11 rounded-lg text-xs font-semibold transition-colors sm:min-h-9 ${
             state.sourceMode === 'draw' ? 'bg-cta text-cta-text' : 'text-primary hover:bg-surface'
           }`}
         >
@@ -170,7 +170,7 @@ export function PdfSignControls({
           type="button"
           aria-pressed={state.sourceMode === 'upload'}
           onClick={() => onChange({ ...state, sourceMode: 'upload' })}
-          className={`min-h-9 rounded-lg text-xs font-semibold transition-colors ${
+          className={`min-h-11 rounded-lg text-xs font-semibold transition-colors sm:min-h-9 ${
             state.sourceMode === 'upload' ? 'bg-cta text-cta-text' : 'text-primary hover:bg-surface'
           }`}
         >
@@ -211,7 +211,7 @@ export function PdfSignControls({
                   type="button"
                   aria-pressed={state.inkColor === color.hex}
                   onClick={() => onChange({ ...state, inkColor: color.hex })}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
+                  className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[11px] font-semibold sm:min-h-8 sm:px-2.5 sm:py-1 ${
                     state.inkColor === color.hex
                       ? 'border-ink bg-subtle text-primary'
                       : 'border-border-subtle bg-canvas text-secondary'
@@ -229,7 +229,7 @@ export function PdfSignControls({
             <button
               type="button"
               onClick={clearCanvas}
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-secondary hover:bg-subtle hover:text-primary"
+              className="inline-flex min-h-10 items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold text-secondary hover:bg-subtle hover:text-primary sm:min-h-8 sm:px-2 sm:py-1"
             >
               <Eraser weight="duotone" className="size-3.5" aria-hidden="true" />
               {isId ? 'Hapus' : 'Clear'}
@@ -321,7 +321,7 @@ export function PdfSignControls({
             aria-label={isId ? 'Teks tanggal' : 'Date text'}
             value={state.dateText}
             onChange={(e) => onChange({ ...state, dateText: e.target.value })}
-            className="min-h-10 w-full rounded-xl border-[1.5px] border-ink bg-canvas px-3 py-1.5 text-xs text-primary"
+            className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas px-3 py-1.5 text-base text-primary sm:text-xs"
           />
         ) : null}
       </div>

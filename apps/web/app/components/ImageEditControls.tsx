@@ -130,7 +130,7 @@ export function ImageEditControls({
             onClick={() =>
               onChange({ ...state, rotate: ((state.rotate + 270) % 360) as 0 | 90 | 180 | 270 })
             }
-            className="flex min-h-10 items-center justify-center rounded-xl border border-ink bg-canvas text-primary hover:bg-subtle"
+            className="flex min-h-11 items-center justify-center rounded-xl border border-ink bg-canvas text-primary hover:bg-subtle sm:min-h-10"
           >
             <ArrowCounterClockwise weight="bold" className="size-4" aria-hidden="true" />
           </button>
@@ -140,7 +140,7 @@ export function ImageEditControls({
             onClick={() =>
               onChange({ ...state, rotate: ((state.rotate + 90) % 360) as 0 | 90 | 180 | 270 })
             }
-            className="flex min-h-10 items-center justify-center rounded-xl border border-ink bg-canvas text-primary hover:bg-subtle"
+            className="flex min-h-11 items-center justify-center rounded-xl border border-ink bg-canvas text-primary hover:bg-subtle sm:min-h-10"
           >
             <ArrowClockwise weight="bold" className="size-4" aria-hidden="true" />
           </button>
@@ -149,7 +149,7 @@ export function ImageEditControls({
             aria-pressed={state.flipHorizontal}
             aria-label={isId ? 'Balik horizontal' : 'Flip horizontal'}
             onClick={() => onChange({ ...state, flipHorizontal: !state.flipHorizontal })}
-            className={`flex min-h-10 items-center justify-center rounded-xl border border-ink transition-colors ${
+            className={`flex min-h-11 items-center justify-center rounded-xl border border-ink transition-colors sm:min-h-10 ${
               state.flipHorizontal ? 'bg-cta text-cta-text' : 'bg-canvas text-primary hover:bg-subtle'
             }`}
           >
@@ -160,7 +160,7 @@ export function ImageEditControls({
             aria-pressed={state.flipVertical}
             aria-label={isId ? 'Balik vertikal' : 'Flip vertical'}
             onClick={() => onChange({ ...state, flipVertical: !state.flipVertical })}
-            className={`flex min-h-10 items-center justify-center rounded-xl border border-ink transition-colors ${
+            className={`flex min-h-11 items-center justify-center rounded-xl border border-ink transition-colors sm:min-h-10 ${
               state.flipVertical ? 'bg-cta text-cta-text' : 'bg-canvas text-primary hover:bg-subtle'
             }`}
           >
@@ -199,7 +199,7 @@ export function ImageEditControls({
                   crop: applyAspectPreset(preset.ratio, naturalSize.w, naturalSize.h),
                 })
               }
-              className="rounded-full border border-ink bg-surface px-2.5 py-1 font-mono text-[11px] font-semibold text-primary hover:bg-highlight hover:text-[#111111]"
+              className="inline-flex min-h-10 items-center rounded-full border border-ink bg-surface px-3 py-1.5 font-mono text-[11px] font-semibold text-primary hover:bg-highlight hover:text-[#111111] sm:min-h-8 sm:px-2.5 sm:py-1"
             >
               {preset.label}
             </button>
@@ -277,7 +277,7 @@ export function ImageEditControls({
               type="button"
               aria-pressed={state.outputFormat === fmt}
               onClick={() => onChange({ ...state, outputFormat: fmt })}
-              className={`min-h-8 rounded-lg font-mono text-xs font-bold uppercase transition-colors ${
+              className={`min-h-10 rounded-lg font-mono text-xs font-bold uppercase transition-colors sm:min-h-8 ${
                 state.outputFormat === fmt
                   ? 'bg-cta text-cta-text'
                   : 'text-primary hover:bg-surface'
