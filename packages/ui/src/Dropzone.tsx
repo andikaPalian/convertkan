@@ -19,6 +19,75 @@ export interface DropzoneProps {
   onFilesSelected: (files: File[]) => void;
 }
 
+const MAX_DROP_DEPTH = 10;
+const MAX_DROP_FILES = 500;
+
+interface WebkitFileSystemEntry {
+  isFile: boolean;
+  isDirectory: boolean;
+  file?: (success: (file: File) => void, error?: () => void) => void;
+  createReader?: () => {
+    readEntries: (success: (entries: WebkitFileSystemEntry[]) => void, error?: () => void) => void;
+  };
+}
+
+async function readEntryRecursively(
+  entry: WebkitFileSystemEntry,
+  out: File[],
+  depth: number,
+): Promise<void> {
+  if (depth > MAX_DROP_DEPTH || out.length >= MAX_DROP_FILES) return;
+  if (entry.isFile && typeof entry.file === 'function') {
+    const file = await new Promise<File | null>((resolve) => {
+      entry.file!(
+        (f) => resolve(f),
+        () => resolve(null),
+      );
+    });
+    if (file && out.length < MAX_DROP_FILES) {
+      out.push(file);
+    }
+    return;
+  }
+  if (entry.isDirectory && typeof entry.createReader === 'function') {
+    const reader = entry.createReader();
+    while (out.length < MAX_DROP_FILES) {
+      const batch = await new Promise<WebkitFileSystemEntry[]>((resolve) => {
+        reader.readEntries(
+          (entries) => resolve(entries),
+          () => resolve([]),
+        );
+      });
+      if (batch.length === 0) break;
+      for (const child of batch) {
+        if (out.length >= MAX_DROP_FILES) break;
+        await readEntryRecursively(child, out, depth + 1);
+      }
+    }
+  }
+}
+
+export async function extractDroppedFiles(dataTransfer: DataTransfer): Promise<File[]> {
+  const items = Array.from(dataTransfer.items ?? []);
+  const entries: WebkitFileSystemEntry[] = [];
+  for (const item of items) {
+    if (typeof item.webkitGetAsEntry === 'function') {
+      const entry = item.webkitGetAsEntry() as unknown as WebkitFileSystemEntry | null;
+      if (entry) entries.push(entry);
+    }
+  }
+
+  if (entries.length > 0 && entries.some((entry) => entry.isDirectory)) {
+    const collected: File[] = [];
+    for (const entry of entries) {
+      await readEntryRecursively(entry, collected, 0);
+    }
+    if (collected.length > 0) return collected;
+  }
+
+  return Array.from(dataTransfer.files);
+}
+
 export function Dropzone({
   title,
   dragTitle,
@@ -49,10 +118,9 @@ export function Dropzone({
   const handleDrop = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     setIsDragging(false);
-    const files = Array.from(event.dataTransfer.files);
-    if (files.length > 0) {
-      onFilesSelected(files);
-    }
+    void extractDroppedFiles(event.dataTransfer).then((files) => {
+      if (files.length > 0) onFilesSelected(files);
+    });
   };
 
   const inputs = (

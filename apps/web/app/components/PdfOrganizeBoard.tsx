@@ -20,6 +20,7 @@ import {
 } from '@phosphor-icons/react';
 import { renderPdfPagePreview, type PdfThumbnailItem } from '@convertkan/converters';
 import { Badge, Button } from '@convertkan/ui';
+import { useBodyScrollLock } from '../lib/scroll-lock';
 import type { SupportedLang } from '../lib/i18n';
 
 export type OrganizePageItem = PdfThumbnailItem & {
@@ -204,10 +205,10 @@ export function PdfOrganizeBoard({
   }, [file, previewPage]);
 
   // Lock body scroll and handle keyboard shortcuts while preview modal is open
+  useBodyScrollLock(Boolean(previewPage));
+
   useEffect(() => {
     if (!previewPage) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
 
     const handleModalKeyDown = (e: globalThis.KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -231,7 +232,6 @@ export function PdfOrganizeBoard({
 
     window.addEventListener('keydown', handleModalKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', handleModalKeyDown);
     };
   }, [onChange, previewIndex, previewPage]);
@@ -799,7 +799,7 @@ export function PdfOrganizeBoard({
                     setPreviewPageId(pageItem.id);
                   }}
                   onKeyDown={(e) => handleTileKeyDown(e, pageItem, idx)}
-                  className={`group relative flex min-w-0 cursor-grab select-none flex-col overflow-hidden rounded-xl border p-2 transition-colors active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:p-2.5 ${
+                  className={`group relative flex min-w-0 cursor-grab select-none flex-col overflow-hidden rounded-xl border p-2 transition-colors [-webkit-touch-callout:none] active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:p-2.5 ${
                     isDragging
                       ? 'border-dashed border-ink bg-subtle/30 opacity-35'
                       : 'border-border-subtle/80 bg-surface/65 hover:border-ink hover:bg-surface'

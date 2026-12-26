@@ -303,6 +303,35 @@ export function stripPngMetadata(bytes: Uint8Array): Uint8Array {
   return out;
 }
 
+/**
+ * Maps visual page coordinates (vx, vy, vAngle) on a possibly rotated PDF page
+ * back into unrotated PDF user-space coordinates so watermarks, page numbers,
+ * and signatures stay upright in the expected corner on /Rotate 90/180/270 pages.
+ */
+export function mapVisualToPdfCoords(
+  rawW: number,
+  rawH: number,
+  pageRotation: number,
+  vx: number,
+  vy: number,
+  vAngle = 0,
+): { x: number; y: number; rotate: number; visW: number; visH: number } {
+  const rot = ((Math.round(pageRotation) % 360) + 360) % 360;
+  const swapped = rot === 90 || rot === 270;
+  const visW = swapped ? rawH : rawW;
+  const visH = swapped ? rawW : rawH;
+  if (rot === 90) {
+    return { x: rawW - vy, y: vx, rotate: (vAngle + 90) % 360, visW, visH };
+  }
+  if (rot === 180) {
+    return { x: rawW - vx, y: rawH - vy, rotate: (vAngle + 180) % 360, visW, visH };
+  }
+  if (rot === 270) {
+    return { x: vy, y: rawH - vx, rotate: (vAngle + 270) % 360, visW, visH };
+  }
+  return { x: vx, y: vy, rotate: vAngle, visW, visH };
+}
+
 export async function watermarkPdf(
   file: Blob,
   options: WatermarkOptions,
@@ -321,7 +350,9 @@ export async function watermarkPdf(
     const subFont = await doc.embedFont(StandardFonts.Helvetica);
 
     for (const page of doc.getPages()) {
-      const { width, height } = page.getSize();
+      const { width: rawW, height: rawH } = page.getSize();
+      const pageRot = page.getRotation().angle;
+      const { visW: width, visH: height } = mapVisualToPdfCoords(rawW, rawH, pageRot, 0, 0);
       const primaryText = text || subtext;
       const secondaryText = text && subtext ? subtext : '';
 
@@ -338,24 +369,33 @@ export async function watermarkPdf(
         for (let y = -height * 0.1; y <= height * 1.1; y += stepY) {
           const offsetX = row % 2 === 1 ? stepX / 2 : 0;
           for (let x = -width * 0.2 - offsetX; x <= width * 1.1; x += stepX) {
+            const p = mapVisualToPdfCoords(rawW, rawH, pageRot, x, y, angle);
             page.drawText(primaryText, {
-              x,
-              y,
+              x: p.x,
+              y: p.y,
               size: fontSize,
               font,
               color,
               opacity,
-              rotate: degrees(angle),
+              rotate: degrees(p.rotate),
             });
             if (secondaryText) {
+              const sp = mapVisualToPdfCoords(
+                rawW,
+                rawH,
+                pageRot,
+                x + fontSize * 0.6,
+                y - fontSize * 1.15,
+                angle,
+              );
               page.drawText(secondaryText, {
-                x: x + fontSize * 0.6,
-                y: y - fontSize * 1.15,
+                x: sp.x,
+                y: sp.y,
                 size: subFontSize,
                 font: subFont,
                 color,
                 opacity: Math.max(0.05, opacity * 0.9),
-                rotate: degrees(angle),
+                rotate: degrees(sp.rotate),
               });
             }
           }
@@ -366,27 +406,36 @@ export async function watermarkPdf(
         const textWidth = font.widthOfTextAtSize(primaryText, fontSize);
         const centerX = Math.max(24, (width - textWidth * 0.7) / 2);
         const centerY = height / 2;
+        const p = mapVisualToPdfCoords(rawW, rawH, pageRot, centerX, centerY, angle);
 
         page.drawText(primaryText, {
-          x: centerX,
-          y: centerY,
+          x: p.x,
+          y: p.y,
           size: fontSize,
           font,
           color,
           opacity,
-          rotate: degrees(angle),
+          rotate: degrees(p.rotate),
         });
         if (secondaryText) {
           const subFontSize = Math.max(11, fontSize * 0.62);
           const subWidth = subFont.widthOfTextAtSize(secondaryText, subFontSize);
+          const sp = mapVisualToPdfCoords(
+            rawW,
+            rawH,
+            pageRot,
+            Math.max(24, (width - subWidth * 0.7) / 2),
+            centerY - fontSize * 1.1,
+            angle,
+          );
           page.drawText(secondaryText, {
-            x: Math.max(24, (width - subWidth * 0.7) / 2),
-            y: centerY - fontSize * 1.1,
+            x: sp.x,
+            y: sp.y,
             size: subFontSize,
             font: subFont,
             color,
             opacity: Math.max(0.05, opacity * 0.9),
-            rotate: degrees(angle),
+            rotate: degrees(sp.rotate),
           });
         }
       }
@@ -414,7 +463,9 @@ export async function addPageNumbersToPdf(
 
   for (let i = 0; i < total; i += 1) {
     const page = pages[i]!;
-    const { width, height } = page.getSize();
+    const { width: rawW, height: rawH } = page.getSize();
+    const pageRot = page.getRotation().angle;
+    const { visW: width, visH: height } = mapVisualToPdfCoords(rawW, rawH, pageRot, 0, 0);
     const num = startAt + i;
     const label = options.format === 'n-of-total' ? `${num} / ${startAt + total - 1}` : String(num);
     const textWidth = font.widthOfTextAtSize(label, fontSize);
@@ -430,12 +481,14 @@ export async function addPageNumbersToPdf(
       y = height - margin - fontSize;
     }
 
+    const mapped = mapVisualToPdfCoords(rawW, rawH, pageRot, x, y, 0);
     page.drawText(label, {
-      x,
-      y,
+      x: mapped.x,
+      y: mapped.y,
       size: fontSize,
       font,
       color: rgb(0.25, 0.25, 0.25),
+      rotate: degrees(mapped.rotate),
     });
   }
 
@@ -863,7 +916,9 @@ export async function signPdfVisual(
 
   for (const idx of targetIndices) {
     const page = pages[idx]!;
-    const { width, height } = page.getSize();
+    const { width: rawW, height: rawH } = page.getSize();
+    const pageRot = page.getRotation().angle;
+    const { visW: width, visH: height } = mapVisualToPdfCoords(rawW, rawH, pageRot, 0, 0);
     const sigWidth = width * widthRatio;
     const scale = sigWidth / Math.max(1, signatureImg.width);
     const sigHeight = Math.min(height * 0.28, signatureImg.height * scale);
@@ -882,20 +937,24 @@ export async function signPdfVisual(
       y = (height - sigHeight) / 2;
     }
 
+    const mapped = mapVisualToPdfCoords(rawW, rawH, pageRot, x, y, 0);
     page.drawImage(signatureImg, {
-      x,
-      y,
+      x: mapped.x,
+      y: mapped.y,
       width: finalWidth,
       height: sigHeight,
+      rotate: degrees(mapped.rotate),
     });
 
     if (dateLabel && dateFont) {
+      const dm = mapVisualToPdfCoords(rawW, rawH, pageRot, x, Math.max(12, y - 14), 0);
       page.drawText(dateLabel, {
-        x,
-        y: Math.max(12, y - 14),
+        x: dm.x,
+        y: dm.y,
         size: 9.5,
         font: dateFont,
         color: rgb(0.2, 0.2, 0.22),
+        rotate: degrees(dm.rotate),
       });
     }
   }

@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence } from 'motion/react';
 import * as m from 'motion/react-m';
 import { CaretDown, Check, X } from '@phosphor-icons/react';
+import { useBodyScrollLock } from '../lib/scroll-lock';
 
 const EASE_OUT: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
@@ -161,6 +162,8 @@ export function CustomSelect<T extends string = string>({
     setOpen(true);
   };
 
+  useBodyScrollLock(open && isMobileSheet);
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -171,10 +174,7 @@ export function CustomSelect<T extends string = string>({
     };
     document.addEventListener('keydown', onKeyDown);
     if (isMobileSheet) {
-      const prevOverflow = document.body.style.overflow;
-      document.body.style.overflow = 'hidden';
       return () => {
-        document.body.style.overflow = prevOverflow;
         document.removeEventListener('keydown', onKeyDown);
       };
     }

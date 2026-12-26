@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Andika Palian
 
 import { describe, expect, it } from 'vitest';
-import { PDFDocument, PDFName } from 'pdf-lib';
+import { PDFDocument, PDFName, degrees } from 'pdf-lib';
 import { zipSync, unzipSync } from 'fflate';
 import {
   buildFfmpegArgs,
@@ -13,7 +13,12 @@ import {
   watermarkPdf,
 } from '../src';
 import { isHeicBytes } from '../src/image-heic';
-import { stripJpegMetadata, stripPngMetadata } from '../src/pdf-engine';
+import {
+  addPageNumbersToPdf,
+  mapVisualToPdfCoords,
+  stripJpegMetadata,
+  stripPngMetadata,
+} from '../src/pdf-engine';
 import { sanitizeArchivePath } from '../src/safe-unzip';
 
 describe('Batch 1 security hardening regressions', () => {
@@ -157,5 +162,53 @@ describe('Batch 1 security hardening regressions', () => {
     const bvIdx = webmArgs.indexOf('-b:v');
     expect(bvIdx).toBeGreaterThan(-1);
     expect(webmArgs[bvIdx + 1]).not.toBe('0');
+  });
+
+  it('maps visual coordinates correctly for rotated PDF pages', async () => {
+    expect(mapVisualToPdfCoords(600, 800, 0, 10, 20, 0)).toEqual({
+      x: 10,
+      y: 20,
+      rotate: 0,
+      visW: 600,
+      visH: 800,
+    });
+    expect(mapVisualToPdfCoords(600, 800, 90, 10, 20, 0)).toEqual({
+      x: 580,
+      y: 10,
+      rotate: 90,
+      visW: 800,
+      visH: 600,
+    });
+    expect(mapVisualToPdfCoords(600, 800, 180, 10, 20, 0)).toEqual({
+      x: 590,
+      y: 780,
+      rotate: 180,
+      visW: 600,
+      visH: 800,
+    });
+    expect(mapVisualToPdfCoords(600, 800, 270, 10, 20, 0)).toEqual({
+      x: 20,
+      y: 790,
+      rotate: 270,
+      visW: 800,
+      visH: 600,
+    });
+
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([400, 600]);
+    page.setRotation(degrees(90));
+    const bytes = await doc.save();
+    const pdfCopy = new Uint8Array(bytes.byteLength);
+    pdfCopy.set(bytes);
+    const numbered = await addPageNumbersToPdf(
+      new Blob([pdfCopy.buffer], { type: 'application/pdf' }),
+      { position: 'bottom-right', format: 'n-of-total' },
+    );
+    expect(numbered.size).toBeGreaterThan(0);
+    const watermarked = await watermarkPdf(
+      new Blob([pdfCopy.buffer], { type: 'application/pdf' }),
+      { text: 'ROTATED', pattern: 'tiled' },
+    );
+    expect(watermarked.size).toBeGreaterThan(0);
   });
 });

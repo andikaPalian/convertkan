@@ -167,6 +167,13 @@ function triggerDownload(url: string, name: string) {
   a.click();
 }
 
+function withOutputSuffix(name: string, suffix: string, ext: string): string {
+  const cleanExt = ext.replace(/^\./, '');
+  const trimmed = name.trim() || 'file';
+  const base = trimmed.replace(/\.[a-z0-9]{1,8}$/i, '') || trimmed;
+  return `${base}${suffix}.${cleanExt}`;
+}
+
 function resolveToolKind(pathname: string, presetOutput?: string): ToolKind {
   if (pathname.includes('/pdf/merge')) return 'pdf-merge';
   if (pathname.includes('/pdf/split')) return 'pdf-split';
@@ -703,19 +710,8 @@ export default function ToolPage() {
                   : selected[0]!.name.toLowerCase().endsWith('.json')
                     ? 'json'
                     : 'csv';
-          setInspectingSheet(true);
-          try {
-            const info = await runLocal((api) => api.inspectSpreadsheet(selected[0]!, inFmt));
-            setSheetInspect(info);
-            setSheetIndex(0);
-            if (inFmt === sheetOutputFormat) {
-              setSheetOutputFormat(inFmt === 'xlsx' ? 'csv' : 'xlsx');
-            }
-          } catch (inspectErr) {
-            setSheetInspect(undefined);
-            setError(inspectErr instanceof Error ? inspectErr.message : String(inspectErr));
-          } finally {
-            setInspectingSheet(false);
+          if (inFmt === sheetOutputFormat) {
+            setSheetOutputFormat(inFmt === 'xlsx' ? 'csv' : 'xlsx');
           }
         }
       } catch (error) {
@@ -726,6 +722,48 @@ export default function ToolPage() {
     },
     [addFiles, sheetOutputFormat, structuredTo, toolKind],
   );
+
+  const firstSpreadsheetItem = toolKind === 'spreadsheet' ? files[0] : undefined;
+  useEffect(() => {
+    if (!firstSpreadsheetItem) {
+      if (toolKind === 'spreadsheet') {
+        setSheetInspect(undefined);
+        setSheetIndex(0);
+      }
+      return;
+    }
+    let cancelled = false;
+    const det = firstSpreadsheetItem.detected.id;
+    const lowerName = firstSpreadsheetItem.file.name.toLowerCase();
+    const inFmt: SpreadsheetFormat =
+      det === 'xlsx' || det === 'ods' || det === 'csv' || det === 'json'
+        ? det
+        : lowerName.endsWith('.xlsx')
+          ? 'xlsx'
+          : lowerName.endsWith('.ods')
+            ? 'ods'
+            : lowerName.endsWith('.json')
+              ? 'json'
+              : 'csv';
+    setInspectingSheet(true);
+    void runLocal((api) => api.inspectSpreadsheet(firstSpreadsheetItem.file, inFmt))
+      .then((info) => {
+        if (cancelled) return;
+        setSheetInspect(info);
+        setSheetIndex(0);
+      })
+      .catch((inspectErr) => {
+        if (cancelled) return;
+        setSheetInspect(undefined);
+        setError(inspectErr instanceof Error ? inspectErr.message : String(inspectErr));
+      })
+      .finally(() => {
+        if (!cancelled) setInspectingSheet(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [firstSpreadsheetItem, toolKind]);
 
   const moveFile = (index: number, delta: -1 | 1) => {
     const target = index + delta;
@@ -774,6 +812,13 @@ export default function ToolPage() {
     const currentRunId = runIdRef.current + 1;
     runIdRef.current = currentRunId;
     const isStaleRun = () => runIdRef.current !== currentRunId;
+    const runUrls: string[] = [];
+    let outputsCommitted = false;
+    const trackUrl = (blob: Blob) => {
+      const url = URL.createObjectURL(blob);
+      runUrls.push(url);
+      return url;
+    };
     const finishOutputs = (next: OutputItem[], presetId?: string) => {
       if (isStaleRun()) {
         for (const item of next) {
@@ -782,9 +827,13 @@ export default function ToolPage() {
         }
         return;
       }
+      outputsCommitted = true;
       replaceOutputs(next);
       logJobHistory(next, presetId);
     };
+
+    const effectiveTargetKb = Math.max(10, Math.min(50000, targetKb || 200));
+    const effectivePageNumberStart = Math.max(1, pageNumberStart || 1);
 
     setError(null);
     setBusy(true);
@@ -998,7 +1047,7 @@ export default function ToolPage() {
             outputFormat: imgFormat,
             codec: imgCodec,
             quality: useTargetSize ? undefined : manualQuality / 100,
-            targetBytes: useTargetSize ? targetKb * 1024 : undefined,
+            targetBytes: useTargetSize ? effectiveTargetKb * 1024 : undefined,
             maxWidth: maxWidth ? Number(maxWidth) : undefined,
             aspectRatio: aspectRatio || undefined,
           });
@@ -1055,9 +1104,9 @@ export default function ToolPage() {
         );
         finishOutputs([
           {
-            name: files[0]!.file.name.replace(/\.pdf$/i, '-organized.pdf'),
+            name: withOutputSuffix(files[0]!.file.name, '-organized', 'pdf'),
             blob,
-            url: URL.createObjectURL(blob),
+            url: trackUrl(blob),
             originalBytes: files[0]!.file.size,
           },
         ]);
@@ -1069,13 +1118,13 @@ export default function ToolPage() {
         const blob = await addPageNumbersToPdf(files[0]!.file, {
           position: pageNumberPos,
           format: pageNumberFormat,
-          startAt: pageNumberStart,
+          startAt: effectivePageNumberStart,
         });
         finishOutputs([
           {
-            name: files[0]!.file.name.replace(/\.pdf$/i, '-numbered.pdf'),
+            name: withOutputSuffix(files[0]!.file.name, '-numbered', 'pdf'),
             blob,
-            url: URL.createObjectURL(blob),
+            url: trackUrl(blob),
             originalBytes: files[0]!.file.size,
           },
         ]);
@@ -1096,9 +1145,9 @@ export default function ToolPage() {
         setShowPassword(false);
         finishOutputs([
           {
-            name: files[0]!.file.name.replace(/\.pdf$/i, '-protected.pdf'),
+            name: withOutputSuffix(files[0]!.file.name, '-protected', 'pdf'),
             blob,
-            url: URL.createObjectURL(blob),
+            url: trackUrl(blob),
             originalBytes: files[0]!.file.size,
           },
         ]);
@@ -1116,9 +1165,9 @@ export default function ToolPage() {
         setShowPassword(false);
         finishOutputs([
           {
-            name: files[0]!.file.name.replace(/\.pdf$/i, '-unlocked.pdf'),
+            name: withOutputSuffix(files[0]!.file.name, '-unlocked', 'pdf'),
             blob,
-            url: URL.createObjectURL(blob),
+            url: trackUrl(blob),
             originalBytes: files[0]!.file.size,
           },
         ]);
@@ -1132,9 +1181,9 @@ export default function ToolPage() {
         const blob = new Blob([res.text], { type: 'text/plain;charset=utf-8' });
         finishOutputs([
           {
-            name: files[0]!.file.name.replace(/\.pdf$/i, '.txt'),
+            name: withOutputSuffix(files[0]!.file.name, '', 'txt'),
             blob,
-            url: URL.createObjectURL(blob),
+            url: trackUrl(blob),
           },
         ]);
         setProgress(100);
@@ -1147,9 +1196,9 @@ export default function ToolPage() {
           const f = files[i]!.file;
           const blob = await rotatePdf(f, rotateAngle);
           next.push({
-            name: f.name.replace(/\.pdf$/i, '-rotated.pdf'),
+            name: withOutputSuffix(f.name, '-rotated', 'pdf'),
             blob,
-            url: URL.createObjectURL(blob),
+            url: trackUrl(blob),
             originalBytes: f.size,
           });
           setProgress(Math.round(((i + 1) / files.length) * 100));
@@ -1174,9 +1223,9 @@ export default function ToolPage() {
               stripMetadata: watermarkState.stripMetadata,
             });
             next.push({
-              name: f.name.replace(/\.pdf$/i, '-watermarked.pdf'),
+              name: withOutputSuffix(f.name, '-watermarked', 'pdf'),
               blob,
-              url: URL.createObjectURL(blob),
+              url: trackUrl(blob),
               originalBytes: f.size,
             });
           } else {
@@ -1215,7 +1264,7 @@ export default function ToolPage() {
             f,
             {
               mode: pdfCompressMode,
-              targetBytes: useTargetSize ? targetKb * 1024 : undefined,
+              targetBytes: useTargetSize ? effectiveTargetKb * 1024 : undefined,
             },
             (p) => setProgress(Math.round(((i + p / 100) / files.length) * 100)),
           );
@@ -1495,6 +1544,11 @@ export default function ToolPage() {
             : 'Unexpected error during processing.',
       );
     } finally {
+      if (!outputsCommitted) {
+        for (const u of runUrls) {
+          URL.revokeObjectURL(u);
+        }
+      }
       if (!isStaleRun()) {
         setBusy(false);
       }
@@ -1582,6 +1636,17 @@ export default function ToolPage() {
   const hasInputReady = isTextTool ? textInput.trim().length > 0 : files.length > 0;
   const activeStep: 1 | 2 | 3 = hasOutputReady ? 3 : hasInputReady ? 2 : 1;
   const hasRamWarning = !isTextTool && files.some((item) => item.memory.level !== 'safe');
+  const isSingleFileTool =
+    toolKind === 'pdf-split' ||
+    toolKind === 'pdf-organize' ||
+    toolKind === 'pdf-sign' ||
+    toolKind === 'pdf-protect' ||
+    toolKind === 'pdf-unlock' ||
+    toolKind === 'pdf-to-txt' ||
+    toolKind === 'pdf-to-md' ||
+    toolKind === 'pdf-to-docx' ||
+    toolKind === 'docx-to-pdf' ||
+    toolKind === 'pdf-to-image';
   const activeMediaMeta =
     files[0] && mediaMetadata?.file === files[0].file ? mediaMetadata.data : undefined;
   const firstMediaFormat = activeMediaMeta?.format ?? files[0]?.detected.id;
@@ -1803,6 +1868,14 @@ export default function ToolPage() {
         <div className={`min-w-0 space-y-4 ${isOrganizePdf ? 'lg:col-span-12' : 'lg:col-span-7'}`}>
           {hasRamWarning ? (
             <AlertBanner tone="warn">{t('dropzone.memoryWarn')}</AlertBanner>
+          ) : null}
+
+          {isSingleFileTool && files.length > 1 ? (
+            <AlertBanner tone="info">
+              {lang === 'id'
+                ? `Alat ini memproses file pertama (${files[0]!.file.name}). ${files.length - 1} file lain di antrean akan diabaikan.`
+                : `This tool processes the first file (${files[0]!.file.name}). ${files.length - 1} other queued file(s) will be ignored.`}
+            </AlertBanner>
           ) : null}
 
           {error ? <AlertBanner tone="error">{error}</AlertBanner> : null}
@@ -2672,8 +2745,17 @@ export default function ToolPage() {
                               type="number"
                               min={10}
                               max={25000}
-                              value={targetKb}
-                              onChange={(e) => setTargetKb(Number(e.target.value) || 200)}
+                              value={targetKb === 0 ? '' : targetKb}
+                              onChange={(e) =>
+                                setTargetKb(
+                                  e.target.value === ''
+                                    ? 0
+                                    : Math.max(0, Number(e.target.value) || 0),
+                                )
+                              }
+                              onBlur={() =>
+                                setTargetKb((prev) => Math.max(10, Math.min(25000, prev || 200)))
+                              }
                               className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas py-2 pr-12 pl-3.5 font-mono text-base font-semibold text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:text-sm"
                             />
                             <span className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 font-mono text-xs font-semibold text-secondary">
@@ -2955,8 +3037,13 @@ export default function ToolPage() {
                   <input
                     type="number"
                     min={1}
-                    value={pageNumberStart}
-                    onChange={(e) => setPageNumberStart(Math.max(1, Number(e.target.value) || 1))}
+                    value={pageNumberStart === 0 ? '' : pageNumberStart}
+                    onChange={(e) =>
+                      setPageNumberStart(
+                        e.target.value === '' ? 0 : Math.max(0, Number(e.target.value) || 0),
+                      )
+                    }
+                    onBlur={() => setPageNumberStart((prev) => Math.max(1, prev || 1))}
                     className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas px-3.5 py-2 font-mono text-sm text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                   />
                 </label>
@@ -3099,8 +3186,17 @@ export default function ToolPage() {
                               type="number"
                               min={50}
                               max={50000}
-                              value={targetKb}
-                              onChange={(e) => setTargetKb(Number(e.target.value) || 200)}
+                              value={targetKb === 0 ? '' : targetKb}
+                              onChange={(e) =>
+                                setTargetKb(
+                                  e.target.value === ''
+                                    ? 0
+                                    : Math.max(0, Number(e.target.value) || 0),
+                                )
+                              }
+                              onBlur={() =>
+                                setTargetKb((prev) => Math.max(50, Math.min(50000, prev || 200)))
+                              }
                               className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas py-2 pr-12 pl-3.5 font-mono text-base font-semibold text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:text-sm"
                             />
                             <span className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 font-mono text-xs font-semibold text-secondary">

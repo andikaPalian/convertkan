@@ -74,7 +74,7 @@ import {
 } from '../lib/tool-catalog';
 import { APP_ENV } from '../lib/env';
 import { PRESETS } from '@convertkan/presets';
-import { AlertBanner, Badge, Button } from '@convertkan/ui';
+import { AlertBanner, Badge, Button, extractDroppedFiles } from '@convertkan/ui';
 import { isSupportedLang, type SupportedLang } from '../lib/i18n';
 
 export function meta({ params }: { params: { lang?: string } }) {
@@ -479,10 +479,11 @@ export default function HomePage() {
   const handleDrop = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     setIsDragging(false);
-    const dropped = Array.from(event.dataTransfer.files);
-    if (dropped.length > 0) {
-      void handleFilesSelected(dropped);
-    }
+    void extractDroppedFiles(event.dataTransfer).then((dropped) => {
+      if (dropped.length > 0) {
+        void handleFilesSelected(dropped);
+      }
+    });
   };
 
   const handleDownloadZip = async () => {
@@ -619,7 +620,7 @@ export default function HomePage() {
         icon: <FilePdf weight="duotone" className="size-5" aria-hidden="true" />,
         title: t('categories.pdf.title'),
         description: t('categories.pdf.desc'),
-        countLabel: isId ? '13 alat' : '13 tools',
+        countLabel: isId ? '18 alat' : '18 tools',
         initialVisibleCount: 6,
         links: [
           {
@@ -700,6 +701,36 @@ export default function HomePage() {
             href: `/${lang}/convert/pdf-to-txt`,
             icon: <FileText weight="duotone" className="size-4" aria-hidden="true" />,
           },
+          {
+            label: isId ? 'Tanda Tangan PDF' : 'Sign PDF',
+            hint: isId ? 'Gambar atau unggah tanda tangan' : 'Draw or place a signature',
+            href: `/${lang}/pdf/sign`,
+            icon: <Stamp weight="duotone" className="size-4" aria-hidden="true" />,
+          },
+          {
+            label: isId ? 'PDF ke Markdown' : 'PDF to Markdown',
+            hint: isId ? 'Ubah isi PDF ke format MD' : 'Extract structured Markdown',
+            href: `/${lang}/convert/pdf-to-markdown`,
+            icon: <FileText weight="duotone" className="size-4" aria-hidden="true" />,
+          },
+          {
+            label: isId ? 'Markdown / HTML ke PDF' : 'Markdown / HTML to PDF',
+            hint: isId ? 'Cetak catatan jadi dokumen PDF' : 'Render Markdown or HTML cleanly',
+            href: `/${lang}/convert/markdown-to-pdf`,
+            icon: <FilePdf weight="duotone" className="size-4" aria-hidden="true" />,
+          },
+          {
+            label: isId ? 'DOCX ke PDF' : 'DOCX to PDF',
+            hint: isId ? 'Ubah dokumen Word ke PDF lokal' : 'Convert Word docs to PDF locally',
+            href: `/${lang}/convert/docx-to-pdf`,
+            icon: <FileDoc weight="duotone" className="size-4" aria-hidden="true" />,
+          },
+          {
+            label: isId ? 'PDF ke DOCX' : 'PDF to DOCX',
+            hint: isId ? 'Ekstrak PDF menjadi dokumen Word' : 'Convert PDF text to editable DOCX',
+            href: `/${lang}/convert/pdf-to-docx`,
+            icon: <FileDoc weight="duotone" className="size-4" aria-hidden="true" />,
+          },
         ],
       },
       {
@@ -708,7 +739,7 @@ export default function HomePage() {
         icon: <ImagesSquare weight="duotone" className="size-5" aria-hidden="true" />,
         title: t('categories.image.title'),
         description: t('categories.image.desc'),
-        countLabel: isId ? '6 alat' : '6 tools',
+        countLabel: isId ? '8 alat' : '8 tools',
         links: [
           {
             label: isId ? 'Kompres Target KB' : 'Compress to Target KB',
@@ -745,6 +776,18 @@ export default function HomePage() {
             hint: isId ? 'Siap unggah portal CPNS' : 'Ready for portal upload',
             href: `/${lang}/presets/id-sscasn-photo`,
             icon: <ShieldCheck weight="duotone" className="size-4" aria-hidden="true" />,
+          },
+          {
+            label: isId ? 'Potong, Putar & Balik' : 'Crop, Rotate & Flip',
+            hint: isId ? 'Edit gambar cepat & lokal' : 'Fast local image editor',
+            href: `/${lang}/tools/edit-image`,
+            icon: <ImageSquare weight="duotone" className="size-4" aria-hidden="true" />,
+          },
+          {
+            label: isId ? 'Gambar ke GIF' : 'Images to GIF',
+            hint: isId ? 'Gabung foto jadi GIF animasi' : 'Combine images into an animated GIF',
+            href: `/${lang}/convert/image-to-gif`,
+            icon: <Gif weight="duotone" className="size-4" aria-hidden="true" />,
           },
         ],
       },
@@ -800,7 +843,7 @@ export default function HomePage() {
         icon: <FilmSlate weight="duotone" className="size-5" aria-hidden="true" />,
         title: t('categories.media.title'),
         description: t('categories.media.desc'),
-        countLabel: isId ? '6 alat' : '6 tools',
+        countLabel: isId ? '8 alat' : '8 tools',
         links: [
           {
             label: isId ? 'Kompres Video' : 'Compress Video',
@@ -837,6 +880,18 @@ export default function HomePage() {
             hint: isId ? 'Pas batas unggah gratis' : 'Fit free upload limit',
             href: `/${lang}/presets/discord-upload-20mb`,
             icon: <ChatCircleDots weight="duotone" className="size-4" aria-hidden="true" />,
+          },
+          {
+            label: 'MOV → MP4',
+            hint: isId ? 'Ubah video iPhone ke MP4' : 'Convert iPhone MOV clips to MP4',
+            href: `/${lang}/convert/mov-to-mp4`,
+            icon: <VideoCamera weight="duotone" className="size-4" aria-hidden="true" />,
+          },
+          {
+            label: 'MP4 → MP3',
+            hint: isId ? 'Ambil audio MP3 dari video' : 'Extract MP3 audio from video',
+            href: `/${lang}/convert/mp4-to-mp3`,
+            icon: <Waveform weight="duotone" className="size-4" aria-hidden="true" />,
           },
         ],
       },

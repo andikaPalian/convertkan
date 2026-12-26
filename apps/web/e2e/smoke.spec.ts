@@ -108,7 +108,7 @@ test('home tool search filters live, handles empty results, and expands FAQ', as
   await expect(faqButton).toHaveAttribute('aria-expanded', 'true');
   await expect(page.locator('#faq-panel-0')).toBeVisible();
 
-  const expandPdf = page.getByRole('button', { name: /Show 7 more PDF tools/i });
+  const expandPdf = page.getByRole('button', { name: /Show \d+ more PDF tools/i });
   await expect(expandPdf).toHaveAttribute('aria-expanded', 'false');
   await expect(page.locator('#categories').getByRole('link', { name: /Protect PDF/i })).toBeHidden();
   await expandPdf.click();

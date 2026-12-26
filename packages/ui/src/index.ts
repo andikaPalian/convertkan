@@ -8,7 +8,7 @@ export {
   type AppWindowFrameProps,
   type AppWindowTab,
 } from './AppWindowFrame';
-export { Dropzone, type DropzoneProps } from './Dropzone';
+export { Dropzone, extractDroppedFiles, type DropzoneProps } from './Dropzone';
 export {
   CategoryCard,
   type CategoryCardProps,

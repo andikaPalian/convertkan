@@ -20,6 +20,7 @@ import {
 } from '@phosphor-icons/react';
 import { HOME_TOOLS, filterHomeTools, type HomeToolItem } from '../lib/tool-catalog';
 import { usePwaInstall } from '../lib/pwa-install';
+import { useBodyScrollLock } from '../lib/scroll-lock';
 import { SLIDING_PILL_TRANSITION, useSlidingIndicator } from '../lib/use-sliding-indicator';
 import { TOOL_CATEGORY_TINT, ToolIcon } from './ToolIcon';
 import type { SupportedLang } from '../lib/i18n';
@@ -342,14 +343,7 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
   }, [searchQuery]);
 
   // Lock body scroll when modal or mobile drawer is open
-  useEffect(() => {
-    if (!searchOpen && !mobileOpen) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prev;
-    };
-  }, [mobileOpen, searchOpen]);
+  useBodyScrollLock(searchOpen || mobileOpen);
 
   // Reset sheet body scroll when switching tabs or typing search
   useEffect(() => {
