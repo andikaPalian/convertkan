@@ -11,7 +11,10 @@ import {
   type StructuredPdfPage,
 } from './doc-pdf-engine';
 import { convertAndCompressImage, type RasterOutputFormat } from './image-engine';
-import { compressPdfWithGhostscript } from './pdf-ghostscript';
+import {
+  compressPdfGhostscriptOffThread,
+  optimizePdfBalancedOffThread,
+} from './wasm-worker-host';
 import {
   WATERMARK_RGB,
   clampWatermarkOpacity,
@@ -495,11 +498,13 @@ export async function addPageNumbersToPdf(
   return toPdfBlob(await doc.save({ useObjectStreams: true }));
 }
 
-export async function imagesToPdf(files: File[]): Promise<Blob> {
+export async function imagesToPdf(files: File[], signal?: AbortSignal): Promise<Blob> {
   if (files.length === 0) throw new Error('Select at least one image.');
+  signal?.throwIfAborted();
   const doc = await PDFDocument.create();
 
   for (const file of files) {
+    signal?.throwIfAborted();
     const detected = await detectFormat(file);
     let imageBytes: Uint8Array;
     const isPng = detected.id === 'png';
@@ -512,6 +517,7 @@ export async function imagesToPdf(files: File[]): Promise<Blob> {
         const converted = await convertAndCompressImage(file, {
           outputFormat: 'jpg',
           quality: 0.92,
+          signal,
         });
         imageBytes = new Uint8Array(await converted.blob.arrayBuffer());
       } else {
@@ -521,6 +527,7 @@ export async function imagesToPdf(files: File[]): Promise<Blob> {
       const converted = await convertAndCompressImage(file, {
         outputFormat: 'jpg',
         quality: 0.9,
+        signal,
       });
       imageBytes = new Uint8Array(await converted.blob.arrayBuffer());
     }
@@ -645,7 +652,9 @@ export async function renderPdfPagePreview(
 export async function extractPdfText(
   file: Blob,
   onProgress?: (progress: number) => void,
+  signal?: AbortSignal,
 ): Promise<{ text: string; pages: number }> {
+  signal?.throwIfAborted();
   const pdfjsLib = await loadPdfJs();
   const data = new Uint8Array(await file.arrayBuffer());
   const loadingTask = pdfjsLib.getDocument({ data });
@@ -654,6 +663,7 @@ export async function extractPdfText(
 
   try {
     for (let i = 1; i <= pdf.numPages; i += 1) {
+      signal?.throwIfAborted();
       const page = await pdf.getPage(i);
       const content = await page.getTextContent();
       const lines = content.items
@@ -672,9 +682,15 @@ export async function extractPdfText(
 
 export async function pdfToImages(
   file: Blob & { name?: string },
-  options: { format: Exclude<RasterOutputFormat, 'avif'>; scale?: number; quality?: number },
+  options: {
+    format: Exclude<RasterOutputFormat, 'avif'>;
+    scale?: number;
+    quality?: number;
+    signal?: AbortSignal;
+  },
   onProgress?: (progress: number) => void,
 ): Promise<Array<{ name: string; blob: Blob }>> {
+  options.signal?.throwIfAborted();
   const pdfjsLib = await loadPdfJs();
   const baseName = (file.name || 'document.pdf').replace(/\.pdf$/i, '');
   const data = new Uint8Array(await file.arrayBuffer());
@@ -691,6 +707,7 @@ export async function pdfToImages(
   const results: Array<{ name: string; blob: Blob }> = [];
   try {
     for (let i = 1; i <= pdf.numPages; i += 1) {
+      options.signal?.throwIfAborted();
       const page = await pdf.getPage(i);
       const viewport = page.getViewport({ scale });
       const canvas = document.createElement('canvas');
@@ -727,40 +744,27 @@ export async function pdfToImages(
 
 export async function compressPdf(
   file: Blob & { name?: string },
-  options: { mode: 'vector' | 'balanced' | 'strong'; targetBytes?: number },
+  options: { mode: 'vector' | 'balanced' | 'strong'; targetBytes?: number; signal?: AbortSignal },
   onProgress?: (progress: number) => void,
 ): Promise<{ blob: Blob; metTarget: boolean; pages: number }> {
-  const originalBytes = new Uint8Array(await file.arrayBuffer());
-  const srcDoc = await PDFDocument.load(originalBytes);
-  const pages = srcDoc.getPageCount();
+  options.signal?.throwIfAborted();
 
   if (options.mode === 'vector') {
-    const gsResult = await compressPdfWithGhostscript(
+    const gsResult = await compressPdfGhostscriptOffThread(
       file,
       { preset: 'ebook', targetBytes: options.targetBytes },
       onProgress,
+      options.signal,
     );
-    let finalBlob = gsResult.blob;
-    try {
-      const gsDoc = await PDFDocument.load(await gsResult.blob.arrayBuffer());
-      stripPdfMetadata(gsDoc);
-      const strippedBlob = toPdfBlob(await gsDoc.save({ useObjectStreams: true }));
-      if (!options.targetBytes || strippedBlob.size <= options.targetBytes || strippedBlob.size <= gsResult.blob.size) {
-        finalBlob = strippedBlob;
-      }
-    } catch {
-      // Keep Ghostscript output if re-saving fails on a rare PDF structure.
-    }
     return {
-      blob: finalBlob,
-      metTarget: !options.targetBytes || finalBlob.size <= options.targetBytes,
-      pages,
+      blob: gsResult.blob,
+      metTarget: gsResult.metTarget,
+      pages: gsResult.pages,
     };
   }
 
-  stripPdfMetadata(srcDoc);
-  const optimizedBytes = await srcDoc.save({ useObjectStreams: true });
-  const optimizedBlob = toPdfBlob(optimizedBytes);
+  const { blob: optimizedBlob, pages, originalBytes: originalSize } =
+    await optimizePdfBalancedOffThread(file, options.signal);
   onProgress?.(20);
 
   if (
@@ -769,7 +773,7 @@ export async function compressPdf(
   ) {
     onProgress?.(100);
     return {
-      blob: optimizedBlob.size < originalBytes.byteLength ? optimizedBlob : toPdfBlob(originalBytes),
+      blob: optimizedBlob.size < originalSize ? optimizedBlob : file,
       metTarget: !options.targetBytes || optimizedBlob.size <= options.targetBytes,
       pages,
     };
@@ -781,6 +785,7 @@ export async function compressPdf(
     );
   }
 
+  const originalBytes = new Uint8Array(await file.arrayBuffer());
   const pdfjsLib = await loadPdfJs();
   const loadingTask = pdfjsLib.getDocument({ data: originalBytes });
   const pdf = await loadingTask.promise;
@@ -790,6 +795,7 @@ export async function compressPdf(
     const rendered: Array<{ canvas: HTMLCanvasElement; width: number; height: number }> = [];
     try {
       for (let i = 1; i <= pdf.numPages; i += 1) {
+        options.signal?.throwIfAborted();
         const page = await pdf.getPage(i);
         let viewport = page.getViewport({ scale });
         const maxDim = Math.max(viewport.width, viewport.height);
@@ -825,14 +831,17 @@ export async function compressPdf(
 
   try {
     for (let step = 0; step < 3; step += 1) {
+      options.signal?.throwIfAborted();
       const renderedPages = await renderPagesAtScale(scale);
       onProgress?.(35 + step * 20);
 
       let search: Awaited<ReturnType<typeof compressToTargetSize>>;
       try {
         const buildPdfAtQuality = async (quality: number): Promise<Blob> => {
+          options.signal?.throwIfAborted();
           const out = await PDFDocument.create();
           for (const rp of renderedPages) {
+            options.signal?.throwIfAborted();
             const jpgBlob = await canvasToBlobAsync(rp.canvas, 'image/jpeg', quality);
             const img = await out.embedJpg(new Uint8Array(await jpgBlob.arrayBuffer()));
             const page = out.addPage([rp.width, rp.height]);
@@ -965,7 +974,9 @@ export async function signPdfVisual(
 export async function extractPdfStructuredPages(
   file: Blob,
   onProgress?: (progress: number) => void,
+  signal?: AbortSignal,
 ): Promise<StructuredPdfPage[]> {
+  signal?.throwIfAborted();
   const pdfjsLib = await loadPdfJs();
   const data = new Uint8Array(await file.arrayBuffer());
   const loadingTask = pdfjsLib.getDocument({ data });
@@ -974,6 +985,7 @@ export async function extractPdfStructuredPages(
 
   try {
     for (let i = 1; i <= pdf.numPages; i += 1) {
+      signal?.throwIfAborted();
       const page = await pdf.getPage(i);
       const content = await page.getTextContent();
       const rows = new Map<number, Array<{ x: number; text: string; size: number }>>();
@@ -1011,8 +1023,9 @@ export async function extractPdfStructuredPages(
 export async function pdfToMarkdown(
   file: Blob,
   onProgress?: (progress: number) => void,
+  signal?: AbortSignal,
 ): Promise<{ markdown: string; pages: number; blob: Blob }> {
-  const pages = await extractPdfStructuredPages(file, onProgress);
+  const pages = await extractPdfStructuredPages(file, onProgress, signal);
   const markdown = textPagesToMarkdown(pages);
   return {
     markdown,
@@ -1024,8 +1037,9 @@ export async function pdfToMarkdown(
 export async function pdfToDocx(
   file: Blob,
   onProgress?: (progress: number) => void,
+  signal?: AbortSignal,
 ): Promise<{ blob: Blob; pages: number; wordCount: number; markdownPreview: string }> {
-  const md = await pdfToMarkdown(file, onProgress);
+  const md = await pdfToMarkdown(file, onProgress, signal);
   const blocks = markdownToBlocks(md.markdown);
   const blob = buildDocxFromBlocks(blocks);
   const wordCount = md.markdown.trim() ? md.markdown.trim().split(/\s+/).length : 0;

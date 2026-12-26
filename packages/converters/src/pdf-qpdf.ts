@@ -15,10 +15,16 @@ export interface QpdfLoadOptions {
 
 let qpdfPromise: Promise<QpdfInstance> | null = null;
 
+function normalizeAssetUrl(url: string): string {
+  return typeof self !== 'undefined' && self.location
+    ? new URL(url, self.location.href).href
+    : url;
+}
+
 async function resolveQpdfWasmUrl(override?: string): Promise<string> {
   if (override) return override;
   const mod = await import('@neslinesli93/qpdf-wasm/dist/qpdf.wasm?url');
-  return mod.default;
+  return normalizeAssetUrl(mod.default);
 }
 
 export async function loadQpdf(options?: QpdfLoadOptions): Promise<QpdfInstance> {

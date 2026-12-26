@@ -49,6 +49,12 @@ const AVIF_DEFAULT_OPTIONS: AvifEncodeOptions = {
   bitDepth: 8,
 };
 
+function resolveWorkerAssetUrl(url: string): string {
+  return typeof self !== 'undefined' && self.location
+    ? new URL(url, self.location.href).href
+    : url;
+}
+
 function toArrayBuffer(binary: ArrayBuffer | Uint8Array): ArrayBuffer {
   if (binary instanceof Uint8Array) {
     const copy = new Uint8Array(binary.byteLength);
@@ -107,7 +113,7 @@ async function loadMozJpeg(options?: CodecInitOptions): Promise<MozJpegModule> {
         import('@jsquash/jpeg/codec/enc/mozjpeg_enc.js'),
         import('@jsquash/jpeg/codec/enc/mozjpeg_enc.wasm?url'),
       ]);
-      return factory({ noInitialRun: true, locateFile: () => wasmUrl });
+      return factory({ noInitialRun: true, locateFile: () => resolveWorkerAssetUrl(wasmUrl) });
     })();
     mozJpegPromise = promise;
     promise.catch(() => {
@@ -130,7 +136,7 @@ async function loadOxiPng(options?: CodecInitOptions): Promise<OxiPngModule> {
         import('@jsquash/oxipng/codec/pkg/squoosh_oxipng.js'),
         import('@jsquash/oxipng/codec/pkg/squoosh_oxipng_bg.wasm?url'),
       ]);
-      await mod.default(wasmUrl);
+      await mod.default(resolveWorkerAssetUrl(wasmUrl));
       return mod;
     })();
     oxiPngPromise = promise;
@@ -152,7 +158,7 @@ async function loadAvifEnc(options?: CodecInitOptions): Promise<AvifEncModule> {
         import('@jsquash/avif/codec/enc/avif_enc.js'),
         import('@jsquash/avif/codec/enc/avif_enc.wasm?url'),
       ]);
-      return factory({ noInitialRun: true, locateFile: () => wasmUrl });
+      return factory({ noInitialRun: true, locateFile: () => resolveWorkerAssetUrl(wasmUrl) });
     })();
     avifEncPromise = promise;
     promise.catch(() => {
@@ -173,7 +179,7 @@ async function loadAvifDec(options?: CodecInitOptions): Promise<AvifDecModule> {
         import('@jsquash/avif/codec/dec/avif_dec.js'),
         import('@jsquash/avif/codec/dec/avif_dec.wasm?url'),
       ]);
-      return factory({ noInitialRun: true, locateFile: () => wasmUrl });
+      return factory({ noInitialRun: true, locateFile: () => resolveWorkerAssetUrl(wasmUrl) });
     })();
     avifDecPromise = promise;
     promise.catch(() => {

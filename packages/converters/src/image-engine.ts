@@ -2,12 +2,20 @@
 // Copyright (C) 2026 Andika Palian
 
 import { compressToTargetSize } from '@convertkan/core';
-import { decodeAvifToRgba, encodeAvif, encodeMozJpeg, optimizePngOxiPng } from './image-codecs';
+import {
+  decodeAvifOffThread,
+  decodeHeicOffThread,
+  encodeAvifOffThread,
+  encodeGifFramesOffThread,
+  encodeMozJpegOffThread,
+  optimizePngOxiPngOffThread,
+} from './wasm-worker-host';
 import { clampWatermarkOpacity, watermarkCssColor, type WatermarkOptions } from './watermark';
 
 export interface ImageWatermarkOptions extends WatermarkOptions {
   outputFormat?: Exclude<RasterOutputFormat, 'avif'>;
   quality?: number;
+  signal?: AbortSignal;
 }
 
 export type RasterOutputFormat = 'jpg' | 'png' | 'webp' | 'avif';
@@ -22,6 +30,7 @@ export interface ImageProcessOptions {
   maxHeight?: number;
   aspectRatio?: string;
   backgroundColor?: string;
+  signal?: AbortSignal;
 }
 
 export interface ImageProcessResult {
@@ -130,13 +139,14 @@ function canvasToBlob(
   });
 }
 
-async function decodeViaWasmFallback(file: File): Promise<DecodedSource | null> {
+async function decodeViaWasmFallback(file: File, signal?: AbortSignal): Promise<DecodedSource | null> {
+  signal?.throwIfAborted();
   const header = new Uint8Array(await file.slice(0, 64).arrayBuffer());
-  const { decodeHeicToRgba, isHeicBytes } = await import('./image-heic');
+  const { isHeicBytes } = await import('./image-heic');
 
   if (isHeicBytes(header, file)) {
     const fullBytes = new Uint8Array(await file.arrayBuffer());
-    const rgba = await decodeHeicToRgba(fullBytes);
+    const rgba = await decodeHeicOffThread(fullBytes, signal);
     const source = rgbaToCanvasSource(rgba);
     const previewCanvas = document.createElement('canvas');
     const maxPreviewDim = 1600;
@@ -159,14 +169,15 @@ async function decodeViaWasmFallback(file: File): Promise<DecodedSource | null> 
 
   if (isAvifBytes(header, file)) {
     const fullBytes = new Uint8Array(await file.arrayBuffer());
-    const rgba = await decodeAvifToRgba(fullBytes);
+    const rgba = await decodeAvifOffThread(fullBytes, signal);
     return rgbaToCanvasSource(rgba);
   }
 
   return null;
 }
 
-async function decodeImageSource(file: File): Promise<DecodedSource> {
+async function decodeImageSource(file: File, signal?: AbortSignal): Promise<DecodedSource> {
+  signal?.throwIfAborted();
   const isSvg = file.type === 'image/svg+xml';
   if (!isSvg && typeof createImageBitmap === 'function') {
     try {
@@ -200,7 +211,7 @@ async function decodeImageSource(file: File): Promise<DecodedSource> {
     };
   } catch {
     URL.revokeObjectURL(url);
-    const wasmDecoded = await decodeViaWasmFallback(file);
+    const wasmDecoded = await decodeViaWasmFallback(file, signal);
     if (wasmDecoded) return wasmDecoded;
     throw new Error('Could not decode this image format locally in this browser.');
   }
@@ -253,30 +264,35 @@ async function encodeCanvas(
   outputFormat: RasterOutputFormat,
   codec: ImageCodecMode,
   quality?: number,
+  signal?: AbortSignal,
 ): Promise<Blob> {
+  signal?.throwIfAborted();
   const mime = MIME_BY_FORMAT[outputFormat];
   const q = quality ?? 0.85;
 
   if (outputFormat === 'avif') {
     const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    return encodeAvif(imageData, Math.round(q * 100));
+    return encodeAvifOffThread(imageData, Math.round(q * 100), signal);
   }
 
   if (outputFormat === 'jpg' && codec === 'pro') {
     try {
       const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      return await encodeMozJpeg(imageData, Math.round(q * 100));
-    } catch {
+      return await encodeMozJpegOffThread(imageData, Math.round(q * 100), signal);
+    } catch (err) {
+      if ((err as Error)?.name === 'AbortError') throw err;
       return canvasToBlob(canvas, mime, q);
     }
   }
 
   if (outputFormat === 'png' && codec === 'pro') {
     const rawPng = await canvasToBlob(canvas, mime);
+    signal?.throwIfAborted();
     try {
       const bytes = new Uint8Array(await rawPng.arrayBuffer());
-      return await optimizePngOxiPng(bytes, 2);
-    } catch {
+      return await optimizePngOxiPngOffThread(bytes, 2, signal);
+    } catch (err) {
+      if ((err as Error)?.name === 'AbortError') throw err;
       return rawPng;
     }
   }
@@ -288,7 +304,8 @@ export async function convertAndCompressImage(
   file: File,
   options: ImageProcessOptions,
 ): Promise<ImageProcessResult> {
-  const source = await decodeImageSource(file);
+  options.signal?.throwIfAborted();
+  const source = await decodeImageSource(file, options.signal);
   const codec: ImageCodecMode = options.codec ?? 'pro';
   const bg = options.backgroundColor ?? '#FFFFFF';
   const canvas = document.createElement('canvas');
@@ -316,7 +333,7 @@ export async function convertAndCompressImage(
     if (!options.targetBytes) {
       const dims = renderAtScale(1);
       const quality = options.quality ?? 0.85;
-      const blob = await encodeCanvas(canvas, ctx, options.outputFormat, codec, quality);
+      const blob = await encodeCanvas(canvas, ctx, options.outputFormat, codec, quality, options.signal);
       return {
         blob,
         width: dims.width,
@@ -335,8 +352,9 @@ export async function convertAndCompressImage(
       let bestBlob: Blob | null = null;
       let bestDims = { width: source.width, height: source.height };
       for (let attempt = 0; attempt < 6; attempt += 1) {
+        options.signal?.throwIfAborted();
         const dims = renderAtScale(scale);
-        const blob = await encodeCanvas(canvas, ctx, options.outputFormat, codec);
+        const blob = await encodeCanvas(canvas, ctx, options.outputFormat, codec, undefined, options.signal);
         bestBlob = blob;
         bestDims = dims;
         if (blob.size <= options.targetBytes) {
@@ -370,9 +388,13 @@ export async function convertAndCompressImage(
     let bestResult: ImageProcessResult | null = null;
 
     for (let step = 0; step < 5; step += 1) {
+      options.signal?.throwIfAborted();
       const dims = renderAtScale(scale);
       const search = await compressToTargetSize(
-        (q) => encodeCanvas(canvas, ctx, options.outputFormat, codec, q),
+        (q) => {
+          options.signal?.throwIfAborted();
+          return encodeCanvas(canvas, ctx, options.outputFormat, codec, q, options.signal);
+        },
         {
           targetBytes: options.targetBytes,
           minQuality: 0.1,
@@ -409,7 +431,8 @@ export async function watermarkImage(
   file: File,
   options: ImageWatermarkOptions,
 ): Promise<ImageProcessResult> {
-  const source = await decodeImageSource(file);
+  options.signal?.throwIfAborted();
+  const source = await decodeImageSource(file, options.signal);
   const canvas = document.createElement('canvas');
   try {
     const width = Math.max(16, source.width);
@@ -539,13 +562,15 @@ export interface ImageEditTransformOptions {
   crop?: ImageCropRect;
   outputFormat: Exclude<RasterOutputFormat, 'avif'>;
   quality?: number;
+  signal?: AbortSignal;
 }
 
 export async function editImageTransform(
   file: File,
   options: ImageEditTransformOptions,
 ): Promise<ImageProcessResult> {
-  const source = await decodeImageSource(file);
+  options.signal?.throwIfAborted();
+  const source = await decodeImageSource(file, options.signal);
   const crop = options.crop ?? { xPct: 0, yPct: 0, widthPct: 100, heightPct: 100 };
   const sx = Math.max(0, Math.min(source.width - 1, Math.round((crop.xPct / 100) * source.width)));
   const sy = Math.max(0, Math.min(source.height - 1, Math.round((crop.yPct / 100) * source.height)));
@@ -617,6 +642,7 @@ export interface ImagesToGifOptions {
   maxWidth?: number;
   loop?: boolean;
   backgroundColor?: string;
+  signal?: AbortSignal;
 }
 
 export async function imagesToGif(
@@ -627,13 +653,14 @@ export async function imagesToGif(
   if (files.length === 0) {
     throw new Error('Select at least one image to create a GIF.');
   }
+  options.signal?.throwIfAborted();
 
   const fps = Math.max(1, Math.min(20, options.fps ?? 4));
   const delayMs = Math.round(1000 / fps);
   const maxWidth = Math.max(120, Math.min(1024, options.maxWidth ?? 480));
   const bg = options.backgroundColor ?? '#FFFFFF';
 
-  const firstSource = await decodeImageSource(files[0]!);
+  const firstSource = await decodeImageSource(files[0]!, options.signal);
   const scale = firstSource.width > maxWidth ? maxWidth / firstSource.width : 1;
   const width = Math.max(1, Math.round(firstSource.width * scale));
   const height = Math.max(1, Math.round(firstSource.height * scale));
@@ -647,20 +674,12 @@ export async function imagesToGif(
     throw new Error('Canvas 2D context is unavailable in this browser.');
   }
 
-  const gifencMod = await import('gifenc');
-  const gifencDefault = gifencMod.default;
-  const gifenc =
-    typeof gifencMod.GIFEncoder === 'function'
-      ? gifencMod
-      : gifencDefault && typeof gifencDefault === 'object' && 'GIFEncoder' in gifencDefault
-        ? gifencDefault
-        : gifencMod;
-  const { GIFEncoder, quantize, applyPalette } = gifenc;
-  const gif = GIFEncoder();
+  const frames: Uint8ClampedArray[] = [];
 
   try {
     for (let i = 0; i < files.length; i += 1) {
-      const source = await decodeImageSource(files[i]!);
+      options.signal?.throwIfAborted();
+      const source = await decodeImageSource(files[i]!, options.signal);
       try {
         ctx.fillStyle = bg;
         ctx.fillRect(0, 0, width, height);
@@ -681,25 +700,26 @@ export async function imagesToGif(
         tmp.height = 0;
 
         const rgba = ctx.getImageData(0, 0, width, height).data;
-        const palette = quantize(rgba, 256);
-        const index = applyPalette(rgba, palette);
-        gif.writeFrame(index, width, height, {
-          palette,
-          delay: delayMs,
-          repeat: options.loop === false ? -1 : 0,
-        });
+        const copy = new Uint8ClampedArray(rgba.byteLength);
+        copy.set(rgba);
+        frames.push(copy);
       } finally {
         source.cleanup();
       }
-      onProgress?.(Math.round(((i + 1) / files.length) * 100));
+      onProgress?.(Math.round(((i + 1) / files.length) * 50));
     }
 
-    gif.finish();
-    const bytes = gif.bytes();
-    const copy = new Uint8Array(bytes.byteLength);
-    copy.set(bytes);
+    const blob = await encodeGifFramesOffThread(
+      frames,
+      width,
+      height,
+      delayMs,
+      options.loop === false ? -1 : 0,
+      (p) => onProgress?.(50 + Math.round(p * 0.5)),
+      options.signal,
+    );
     return {
-      blob: new Blob([copy.buffer], { type: 'image/gif' }),
+      blob,
       width,
       height,
       frameCount: files.length,

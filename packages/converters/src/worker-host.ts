@@ -20,15 +20,37 @@ export function createManagedWorker<T>(workerFactory: () => Worker): ManagedWork
   };
 }
 
-export async function runLocal<T>(run: (api: Remote<LocalJobs>) => Promise<T>): Promise<T> {
+export async function runLocal<T>(
+  run: (api: Remote<LocalJobs>) => Promise<T>,
+  signal?: AbortSignal,
+): Promise<T> {
+  if (signal?.aborted) {
+    throw new DOMException('Canceled', 'AbortError');
+  }
   const worker = new Worker(new URL('./local.worker.ts', import.meta.url), { type: 'module' });
   const managed = createManagedWorker<LocalJobs>(() => worker);
+  let onAbort: (() => void) | undefined;
   try {
     const failure = new Promise<never>((_, reject) => {
       worker.onerror = () => reject(new Error('Local worker unavailable. Reload and try again.'));
     });
-    return await Promise.race([run(managed.api), failure]);
+    const races: Array<Promise<T>> = [run(managed.api), failure];
+    if (signal) {
+      races.push(
+        new Promise<never>((_, reject) => {
+          onAbort = () => {
+            managed.terminate();
+            reject(new DOMException('Canceled', 'AbortError'));
+          };
+          signal.addEventListener('abort', onAbort, { once: true });
+        }),
+      );
+    }
+    return await Promise.race(races);
   } finally {
+    if (signal && onAbort) {
+      signal.removeEventListener('abort', onAbort);
+    }
     managed.terminate();
   }
 }

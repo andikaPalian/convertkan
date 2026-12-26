@@ -31,7 +31,7 @@ import { prepareFiles, useWorkspaceStore } from '../lib/store';
 import { canShareFiles, shareFilesOrFallback, useWakeLock } from '../lib/mobile-capabilities';
 import {
   MediaError,
-  addPageNumbersToPdf,
+  addPageNumbersOffThread,
   compressPdf,
   convertAndCompressImage,
   convertMedia,
@@ -48,17 +48,17 @@ import {
   runLocal,
   runOcr,
   extractPdfText,
-  mergePdfs,
-  organizePdfPages,
+  mergePdfsOffThread,
+  organizePdfPagesOffThread,
   createDefaultRegistry,
-  protectPdf,
+  protectPdfOffThread,
   renderPdfThumbnails,
-  rotatePdf,
-  signPdfVisual,
-  splitPdf,
-  unlockPdf,
+  rotatePdfOffThread,
+  signPdfVisualOffThread,
+  splitPdfOffThread,
+  unlockPdfOffThread,
   watermarkImage,
-  watermarkPdf,
+  watermarkPdfOffThread,
   type DocxOutputFormat,
   type FfmpegStage,
   type ImageCodecMode,
@@ -839,10 +839,15 @@ export default function ToolPage() {
     setBusy(true);
     setProgress(5);
     const activePreset = selectedPresetId ? getPresetById(selectedPresetId) : undefined;
+    const controller = new AbortController();
+    abortRef.current = controller;
 
     try {
       if (toolKind === 'json-csv') {
-        const result = await runLocal((api) => dataDirection === 'forward' ? api.jsonToCsv(textInput) : api.csvToJson(textInput));
+        const result = await runLocal(
+          (api) => (dataDirection === 'forward' ? api.jsonToCsv(textInput) : api.csvToJson(textInput)),
+          controller.signal,
+        );
         setTextOutput(result);
         setProgress(100);
         void recordHistory({
@@ -858,7 +863,10 @@ export default function ToolPage() {
         return;
       }
       if (toolKind === 'srt-vtt') {
-        const result = await runLocal((api) => dataDirection === 'forward' ? api.srtToVtt(textInput) : api.vttToSrt(textInput));
+        const result = await runLocal(
+          (api) => (dataDirection === 'forward' ? api.srtToVtt(textInput) : api.vttToSrt(textInput)),
+          controller.signal,
+        );
         setTextOutput(result);
         setProgress(100);
         void recordHistory({
@@ -875,8 +883,9 @@ export default function ToolPage() {
       }
 
       if (toolKind === 'structured-data') {
-        const result = await runLocal((api) =>
-          api.convertStructuredData(textInput, structuredFrom, structuredTo),
+        const result = await runLocal(
+          (api) => api.convertStructuredData(textInput, structuredFrom, structuredTo),
+          controller.signal,
         );
         setTextOutput(result);
         setCopiedStructured(false);
@@ -895,14 +904,15 @@ export default function ToolPage() {
       }
 
       if (toolKind === 'md-to-pdf') {
-        const blob = await runLocal((api) =>
-          api.markdownOrHtmlToPdf(textInput, mdInputMode, { pageSize: pdfPageSize }),
+        const blob = await runLocal(
+          (api) => api.markdownOrHtmlToPdf(textInput, mdInputMode, { pageSize: pdfPageSize }),
+          controller.signal,
         );
         finishOutputs([
           {
             name: 'document.pdf',
             blob,
-            url: URL.createObjectURL(blob),
+            url: trackUrl(blob),
             metTarget: true,
           },
         ]);
@@ -922,18 +932,22 @@ export default function ToolPage() {
               : 'Draw or upload a signature first.',
           );
         }
-        const blob = await signPdfVisual(files[0]!.file, {
-          signaturePngBytes: pdfSignState.signaturePngBytes,
-          pageTarget: pdfSignState.pageTarget,
-          position: pdfSignState.position,
-          widthRatio: pdfSignState.widthPct / 100,
-          dateText: pdfSignState.includeDate ? pdfSignState.dateText : undefined,
-        });
+        const blob = await signPdfVisualOffThread(
+          files[0]!.file,
+          {
+            signaturePngBytes: pdfSignState.signaturePngBytes,
+            pageTarget: pdfSignState.pageTarget,
+            position: pdfSignState.position,
+            widthRatio: pdfSignState.widthPct / 100,
+            dateText: pdfSignState.includeDate ? pdfSignState.dateText : undefined,
+          },
+          controller.signal,
+        );
         finishOutputs([
           {
             name: files[0]!.file.name.replace(/\.pdf$/i, '-signed.pdf'),
             blob,
-            url: URL.createObjectURL(blob),
+            url: trackUrl(blob),
             originalBytes: files[0]!.file.size,
             metTarget: true,
           },
@@ -943,13 +957,13 @@ export default function ToolPage() {
       }
 
       if (toolKind === 'pdf-to-md') {
-        const res = await pdfToMarkdown(files[0]!.file, (p) => setProgress(p));
+        const res = await pdfToMarkdown(files[0]!.file, (p) => setProgress(p), controller.signal);
         setExtractedText(res.markdown);
         finishOutputs([
           {
             name: files[0]!.file.name.replace(/\.pdf$/i, '.md'),
             blob: res.blob,
-            url: URL.createObjectURL(res.blob),
+            url: trackUrl(res.blob),
             originalBytes: files[0]!.file.size,
             metTarget: true,
           },
@@ -959,13 +973,13 @@ export default function ToolPage() {
       }
 
       if (toolKind === 'pdf-to-docx') {
-        const res = await pdfToDocx(files[0]!.file, (p) => setProgress(p));
+        const res = await pdfToDocx(files[0]!.file, (p) => setProgress(p), controller.signal);
         setExtractedText(res.markdownPreview);
         finishOutputs([
           {
             name: files[0]!.file.name.replace(/\.pdf$/i, '.docx'),
             blob: res.blob,
-            url: URL.createObjectURL(res.blob),
+            url: trackUrl(res.blob),
             originalBytes: files[0]!.file.size,
             metTarget: true,
           },
@@ -975,14 +989,15 @@ export default function ToolPage() {
       }
 
       if (toolKind === 'docx-to-pdf') {
-        const blob = await runLocal((api) =>
-          api.docxToPdf(files[0]!.file, { pageSize: pdfPageSize }),
+        const blob = await runLocal(
+          (api) => api.docxToPdf(files[0]!.file, { pageSize: pdfPageSize }),
+          controller.signal,
         );
         finishOutputs([
           {
             name: files[0]!.file.name.replace(/\.docx$/i, '.pdf'),
             blob,
-            url: URL.createObjectURL(blob),
+            url: trackUrl(blob),
             originalBytes: files[0]!.file.size,
             metTarget: true,
           },
@@ -994,6 +1009,7 @@ export default function ToolPage() {
       if (toolKind === 'image-edit') {
         const next: OutputItem[] = [];
         for (let i = 0; i < files.length; i += 1) {
+          controller.signal.throwIfAborted();
           const item = files[i]!;
           const res = await editImageTransform(item.file, {
             rotate: imageEditState.rotate,
@@ -1002,15 +1018,16 @@ export default function ToolPage() {
             crop: i === 0 ? imageEditState.crop : undefined,
             outputFormat: imageEditState.outputFormat,
             quality: imageEditState.quality / 100,
+            signal: controller.signal,
           });
           const base = item.file.name.replace(/\.[^.]+$/, '');
           next.push({
             name: `${base}-edited.${imageEditState.outputFormat}`,
             blob: res.blob,
-            url: URL.createObjectURL(res.blob),
+            url: trackUrl(res.blob),
             beforeUrl: res.beforePreviewBlob
-              ? URL.createObjectURL(res.beforePreviewBlob)
-              : URL.createObjectURL(item.file),
+              ? trackUrl(res.beforePreviewBlob)
+              : trackUrl(item.file),
             originalBytes: res.originalBytes,
             metTarget: true,
           });
@@ -1023,14 +1040,14 @@ export default function ToolPage() {
       if (toolKind === 'image-to-gif') {
         const res = await imagesToGif(
           files.map((item) => item.file),
-          { fps: imgGifFps, maxWidth: imgGifMaxWidth, loop: imgGifLoop },
+          { fps: imgGifFps, maxWidth: imgGifMaxWidth, loop: imgGifLoop, signal: controller.signal },
           (p) => setProgress(p),
         );
         finishOutputs([
           {
             name: 'animated.gif',
             blob: res.blob,
-            url: URL.createObjectURL(res.blob),
+            url: trackUrl(res.blob),
             originalBytes: files.reduce((sum, item) => sum + item.file.size, 0),
             metTarget: true,
           },
@@ -1042,6 +1059,7 @@ export default function ToolPage() {
       if (toolKind === 'image') {
         const next: OutputItem[] = [];
         for (let i = 0; i < files.length; i += 1) {
+          controller.signal.throwIfAborted();
           const item = files[i]!;
           const result = await convertAndCompressImage(item.file, {
             outputFormat: imgFormat,
@@ -1050,6 +1068,7 @@ export default function ToolPage() {
             targetBytes: useTargetSize ? effectiveTargetKb * 1024 : undefined,
             maxWidth: maxWidth ? Number(maxWidth) : undefined,
             aspectRatio: aspectRatio || undefined,
+            signal: controller.signal,
           });
           const base = item.file.name.replace(/\.[^.]+$/, '');
           const validation = activePreset
@@ -1066,10 +1085,10 @@ export default function ToolPage() {
           next.push({
             name: `${base}.${imgFormat}`,
             blob: result.blob,
-            url: URL.createObjectURL(result.blob),
+            url: trackUrl(result.blob),
             beforeUrl: result.beforePreviewBlob
-              ? URL.createObjectURL(result.beforePreviewBlob)
-              : URL.createObjectURL(item.file),
+              ? trackUrl(result.beforePreviewBlob)
+              : trackUrl(item.file),
             originalBytes: result.originalBytes,
             metTarget: result.metTarget,
             validationIssues: validation?.issues,
@@ -1081,26 +1100,27 @@ export default function ToolPage() {
       }
 
       if (toolKind === 'pdf-merge') {
-        const blob = await mergePdfs(files.map((f) => f.file));
-        finishOutputs([{ name: 'merged.pdf', blob, url: URL.createObjectURL(blob) }]);
+        const blob = await mergePdfsOffThread(files.map((f) => f.file), controller.signal);
+        finishOutputs([{ name: 'merged.pdf', blob, url: trackUrl(blob) }]);
         setProgress(100);
         return;
       }
 
       if (toolKind === 'pdf-split') {
-        const parts = await splitPdf(files[0]!.file, splitMode, pageRange);
-        finishOutputs(parts.map((p) => ({ name: p.name, blob: p.blob, url: URL.createObjectURL(p.blob) })));
+        const parts = await splitPdfOffThread(files[0]!.file, splitMode, pageRange, controller.signal);
+        finishOutputs(parts.map((p) => ({ name: p.name, blob: p.blob, url: trackUrl(p.blob) })));
         setProgress(100);
         return;
       }
 
       if (toolKind === 'pdf-organize') {
-        const blob = await organizePdfPages(
+        const blob = await organizePdfPagesOffThread(
           files[0]!.file,
           thumbnails.map((tItem) => ({
             pageIndex: tItem.pageIndex,
             rotationDelta: tItem.rotationDelta,
           })),
+          controller.signal,
         );
         finishOutputs([
           {
@@ -1115,11 +1135,15 @@ export default function ToolPage() {
       }
 
       if (toolKind === 'pdf-page-numbers') {
-        const blob = await addPageNumbersToPdf(files[0]!.file, {
-          position: pageNumberPos,
-          format: pageNumberFormat,
-          startAt: effectivePageNumberStart,
-        });
+        const blob = await addPageNumbersOffThread(
+          files[0]!.file,
+          {
+            position: pageNumberPos,
+            format: pageNumberFormat,
+            startAt: effectivePageNumberStart,
+          },
+          controller.signal,
+        );
         finishOutputs([
           {
             name: withOutputSuffix(files[0]!.file.name, '-numbered', 'pdf'),
@@ -1139,7 +1163,11 @@ export default function ToolPage() {
         if (pdfPassword !== pdfPasswordConfirm) {
           throw new Error(lang === 'id' ? 'Konfirmasi password tidak cocok.' : 'Password confirmation does not match.');
         }
-        const blob = await protectPdf(files[0]!.file, { userPassword: pdfPassword });
+        const blob = await protectPdfOffThread(
+          files[0]!.file,
+          { userPassword: pdfPassword },
+          controller.signal,
+        );
         setPdfPassword('');
         setPdfPasswordConfirm('');
         setShowPassword(false);
@@ -1159,7 +1187,7 @@ export default function ToolPage() {
         if (!pdfPassword) {
           throw new Error(lang === 'id' ? 'Masukkan password PDF.' : 'Enter the PDF password.');
         }
-        const blob = await unlockPdf(files[0]!.file, pdfPassword);
+        const blob = await unlockPdfOffThread(files[0]!.file, pdfPassword, controller.signal);
         setPdfPassword('');
         setPdfPasswordConfirm('');
         setShowPassword(false);
@@ -1176,7 +1204,7 @@ export default function ToolPage() {
       }
 
       if (toolKind === 'pdf-to-txt') {
-        const res = await extractPdfText(files[0]!.file, setProgress);
+        const res = await extractPdfText(files[0]!.file, setProgress, controller.signal);
         setExtractedText(res.text);
         const blob = new Blob([res.text], { type: 'text/plain;charset=utf-8' });
         finishOutputs([
@@ -1193,8 +1221,9 @@ export default function ToolPage() {
       if (toolKind === 'pdf-rotate') {
         const next: OutputItem[] = [];
         for (let i = 0; i < files.length; i += 1) {
+          controller.signal.throwIfAborted();
           const f = files[i]!.file;
-          const blob = await rotatePdf(f, rotateAngle);
+          const blob = await rotatePdfOffThread(f, rotateAngle, controller.signal);
           next.push({
             name: withOutputSuffix(f.name, '-rotated', 'pdf'),
             blob,
@@ -1211,17 +1240,22 @@ export default function ToolPage() {
         const next: OutputItem[] = [];
         const subtext = watermarkState.includeDate ? watermarkState.dateLabel.trim() : undefined;
         for (let i = 0; i < files.length; i += 1) {
+          controller.signal.throwIfAborted();
           const item = files[i]!;
           const f = item.file;
           if (item.detected.id === 'pdf') {
-            const blob = await watermarkPdf(f, {
-              text: watermarkState.text,
-              subtext,
-              opacity: watermarkState.opacity,
-              pattern: watermarkState.pattern,
-              color: watermarkState.color,
-              stripMetadata: watermarkState.stripMetadata,
-            });
+            const blob = await watermarkPdfOffThread(
+              f,
+              {
+                text: watermarkState.text,
+                subtext,
+                opacity: watermarkState.opacity,
+                pattern: watermarkState.pattern,
+                color: watermarkState.color,
+                stripMetadata: watermarkState.stripMetadata,
+              },
+              controller.signal,
+            );
             next.push({
               name: withOutputSuffix(f.name, '-watermarked', 'pdf'),
               blob,
@@ -1237,15 +1271,16 @@ export default function ToolPage() {
               color: watermarkState.color,
               outputFormat: watermarkState.outputFormat,
               stripMetadata: watermarkState.stripMetadata,
+              signal: controller.signal,
             });
             const base = f.name.replace(/\.[^.]+$/, '');
             next.push({
               name: `${base}-watermarked.${watermarkState.outputFormat}`,
               blob: res.blob,
-              url: URL.createObjectURL(res.blob),
+              url: trackUrl(res.blob),
               beforeUrl: res.beforePreviewBlob
-                ? URL.createObjectURL(res.beforePreviewBlob)
-                : URL.createObjectURL(f),
+                ? trackUrl(res.beforePreviewBlob)
+                : trackUrl(f),
               originalBytes: res.originalBytes,
               metTarget: true,
             });
@@ -1259,19 +1294,21 @@ export default function ToolPage() {
       if (toolKind === 'pdf-compress') {
         const next: OutputItem[] = [];
         for (let i = 0; i < files.length; i += 1) {
+          controller.signal.throwIfAborted();
           const f = files[i]!.file;
           const res = await compressPdf(
             f,
             {
               mode: pdfCompressMode,
               targetBytes: useTargetSize ? effectiveTargetKb * 1024 : undefined,
+              signal: controller.signal,
             },
             (p) => setProgress(Math.round(((i + p / 100) / files.length) * 100)),
           );
           next.push({
             name: f.name.replace(/\.pdf$/i, '-compressed.pdf'),
             blob: res.blob,
-            url: URL.createObjectURL(res.blob),
+            url: trackUrl(res.blob),
             originalBytes: f.size,
             metTarget: res.metTarget,
           });
@@ -1283,30 +1320,37 @@ export default function ToolPage() {
 
       if (toolKind === 'pdf-to-image') {
         const converter = await registry.load('pdf.to-image');
-        const pages = await converter.run([files[0]!.file], { outputFormat: pdfImageFormat }, setProgress);
+        const pages = await converter.run(
+          [files[0]!.file],
+          { outputFormat: pdfImageFormat, signal: controller.signal },
+          setProgress,
+        );
         finishOutputs(pages.map((blob, index) => ({
           name: blob instanceof File ? blob.name : `page-${index + 1}.${pdfImageFormat}`,
           blob,
-          url: URL.createObjectURL(blob),
+          url: trackUrl(blob),
         })));
         return;
       }
 
       if (toolKind === 'image-to-pdf') {
         const converter = await registry.load('image.to-pdf');
-        const [blob] = await converter.run(files.map((f) => f.file), {}, setProgress);
+        const [blob] = await converter.run(
+          files.map((f) => f.file),
+          { signal: controller.signal },
+          setProgress,
+        );
         if (!blob) throw new Error('PDF output is missing.');
-        finishOutputs([{ name: 'images.pdf', blob, url: URL.createObjectURL(blob) }]);
+        finishOutputs([{ name: 'images.pdf', blob, url: trackUrl(blob) }]);
         setProgress(100);
         return;
       }
 
       if (isMediaToolKind(toolKind)) {
-        const controller = new AbortController();
-        abortRef.current = controller;
         const next: OutputItem[] = [];
         try {
           for (let i = 0; i < files.length; i += 1) {
+            controller.signal.throwIfAborted();
             const item = files[i]!;
             const f = item.file;
             const outFormat = mediaSettings.outputFormat;
@@ -1399,7 +1443,7 @@ export default function ToolPage() {
             next.push({
               name: `${base}.${outFormat}`,
               blob: res.blob,
-              url: URL.createObjectURL(res.blob),
+              url: trackUrl(res.blob),
               originalBytes: res.originalBytes,
               metTarget: res.metTarget,
               validationIssues: validation?.issues,
@@ -1410,16 +1454,14 @@ export default function ToolPage() {
           return;
         } finally {
           setFfmpegStage(null);
-          if (abortRef.current === controller) abortRef.current = null;
         }
       }
 
       if (toolKind === 'ocr') {
-        const controller = new AbortController();
-        abortRef.current = controller;
         const next: OutputItem[] = [];
         try {
           for (let i = 0; i < files.length; i += 1) {
+            controller.signal.throwIfAborted();
             const item = files[i]!;
             const res = await runOcr(
               item.file,
@@ -1449,7 +1491,7 @@ export default function ToolPage() {
             next.push({
               name: `${base}-ocr.${ext}`,
               blob: res.blob,
-              url: URL.createObjectURL(res.blob),
+              url: trackUrl(res.blob),
               originalBytes: item.file.size,
               metTarget: true,
             });
@@ -1459,16 +1501,17 @@ export default function ToolPage() {
           return;
         } finally {
           setOcrStage(null);
-          if (abortRef.current === controller) abortRef.current = null;
         }
       }
 
       if (toolKind === 'docx') {
         const next: OutputItem[] = [];
         for (let i = 0; i < files.length; i += 1) {
+          controller.signal.throwIfAborted();
           const item = files[i]!;
-          const res = await runLocal((api) =>
-            api.convertDocx(item.file, { outputFormat: docxOutputFormat }),
+          const res = await runLocal(
+            (api) => api.convertDocx(item.file, { outputFormat: docxOutputFormat }),
+            controller.signal,
           );
           if (i === 0) {
             setDocxPreviewText(res.text);
@@ -1483,7 +1526,7 @@ export default function ToolPage() {
           next.push({
             name: `${base}.${docxOutputFormat}`,
             blob: res.blob,
-            url: URL.createObjectURL(res.blob),
+            url: trackUrl(res.blob),
             originalBytes: item.file.size,
             metTarget: true,
           });
@@ -1496,22 +1539,25 @@ export default function ToolPage() {
       if (toolKind === 'spreadsheet') {
         const next: OutputItem[] = [];
         for (let i = 0; i < files.length; i += 1) {
+          controller.signal.throwIfAborted();
           const item = files[i]!;
           const det = item.detected.id;
           const inFmt: SpreadsheetFormat | undefined =
             det === 'xlsx' || det === 'ods' || det === 'csv' || det === 'json' ? det : undefined;
-          const res = await runLocal((api) =>
-            api.convertSpreadsheet(item.file, {
-              inputFormat: inFmt,
-              outputFormat: sheetOutputFormat,
-              sheetIndex,
-            }),
+          const res = await runLocal(
+            (api) =>
+              api.convertSpreadsheet(item.file, {
+                inputFormat: inFmt,
+                outputFormat: sheetOutputFormat,
+                sheetIndex,
+              }),
+            controller.signal,
           );
           const base = item.file.name.replace(/\.[^.]+$/, '');
           next.push({
             name: `${base}.${sheetOutputFormat}`,
             blob: res.blob,
-            url: URL.createObjectURL(res.blob),
+            url: trackUrl(res.blob),
             originalBytes: item.file.size,
             metTarget: true,
           });
@@ -1524,13 +1570,19 @@ export default function ToolPage() {
       if (toolKind === 'zip') {
         const isSingleZip = files.length === 1 && files[0]!.detected.id === 'zip';
         if (isSingleZip) {
-          const extracted = await runLocal((api) => api.extractZipBlob(files[0]!.file));
+          const extracted = await runLocal(
+            (api) => api.extractZipBlob(files[0]!.file),
+            controller.signal,
+          );
           finishOutputs(
-            extracted.map((e) => ({ name: e.name, blob: e.blob, url: URL.createObjectURL(e.blob) })),
+            extracted.map((e) => ({ name: e.name, blob: e.blob, url: trackUrl(e.blob) })),
           );
         } else {
-          const blob = await runLocal((api) => api.zip(files.map((f) => f.file)));
-          finishOutputs([{ name: 'archive.zip', blob, url: URL.createObjectURL(blob) }]);
+          const blob = await runLocal(
+            (api) => api.zip(files.map((f) => f.file)),
+            controller.signal,
+          );
+          finishOutputs([{ name: 'archive.zip', blob, url: trackUrl(blob) }]);
         }
         setProgress(100);
       }
@@ -1544,6 +1596,9 @@ export default function ToolPage() {
             : 'Unexpected error during processing.',
       );
     } finally {
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+      }
       if (!outputsCommitted) {
         for (const u of runUrls) {
           URL.revokeObjectURL(u);
@@ -1905,15 +1960,13 @@ export default function ToolPage() {
                     <span className="font-mono text-xs font-semibold text-primary">
                       {Math.max(0, Math.min(100, Math.round(progress)))}%
                     </span>
-                    {isMediaTool || toolKind === 'ocr' ? (
-                      <Button
-                        variant="destructive"
-                        size="sm"
-                        onClick={() => abortRef.current?.abort()}
-                      >
-                        {lang === 'id' ? 'Batal' : 'Cancel'}
-                      </Button>
-                    ) : null}
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      onClick={() => abortRef.current?.abort()}
+                    >
+                      {lang === 'id' ? 'Batal' : 'Cancel'}
+                    </Button>
                   </div>
                 </div>
                 <ProgressBar value={progress} />
@@ -3538,16 +3591,14 @@ export default function ToolPage() {
                       {Math.max(0, Math.min(100, Math.round(progress)))}%)
                     </span>
                   </Button>
-                  {isMediaTool || toolKind === 'ocr' ? (
-                    <Button
-                      variant="destructive"
-                      size="md"
-                      className="min-h-11 shrink-0"
-                      onClick={() => abortRef.current?.abort()}
-                    >
-                      {lang === 'id' ? 'Batal' : 'Cancel'}
-                    </Button>
-                  ) : null}
+                  <Button
+                    variant="destructive"
+                    size="md"
+                    className="min-h-11 shrink-0"
+                    onClick={() => abortRef.current?.abort()}
+                  >
+                    {lang === 'id' ? 'Batal' : 'Cancel'}
+                  </Button>
                 </>
               ) : isTextTool && textOutput ? (
                 <>

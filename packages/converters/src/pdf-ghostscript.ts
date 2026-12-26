@@ -19,10 +19,16 @@ export interface GhostscriptCompressOptions {
   wasmBinary?: ArrayBuffer | Uint8Array;
 }
 
+function normalizeAssetUrl(url: string): string {
+  return typeof self !== 'undefined' && self.location
+    ? new URL(url, self.location.href).href
+    : url;
+}
+
 async function resolveGhostscriptWasmUrl(override?: string): Promise<string> {
   if (override) return override;
   const mod = await import('@jspawn/ghostscript-wasm/gs.wasm?url');
-  return mod.default;
+  return normalizeAssetUrl(mod.default);
 }
 
 async function createGhostscriptInstance(

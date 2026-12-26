@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Andika Palian
 
 import { createHash } from 'node:crypto';
-import { readFileSync, existsSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
 const clientDir = resolve(process.cwd(), 'build', 'client');
@@ -10,6 +10,21 @@ const clientDir = resolve(process.cwd(), 'build', 'client');
 if (!existsSync(clientDir)) {
   console.error(`Build output directory not found: ${clientDir}`);
   process.exit(1);
+}
+
+function collectHtmlFiles(dir, out = []) {
+  for (const entry of readdirSync(dir)) {
+    const full = join(dir, entry);
+    const stats = statSync(full);
+    if (stats.isDirectory()) {
+      collectHtmlFiles(full, out);
+      continue;
+    }
+    if (entry.endsWith('.html')) {
+      out.push(full);
+    }
+  }
+  return out;
 }
 
 function collectHtmlRoutes(dir, out = []) {
@@ -28,6 +43,45 @@ function collectHtmlRoutes(dir, out = []) {
   return out;
 }
 
+// Externalize all non-empty inline <script> tags into deduplicated /assets/boot-<hash>.js
+// so vercel.json can enforce script-src without 'unsafe-inline'.
+const assetsDir = join(clientDir, 'assets');
+mkdirSync(assetsDir, { recursive: true });
+const writtenBootScripts = new Set();
+const allHtmlFiles = collectHtmlFiles(clientDir);
+const inlineScriptPattern = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+
+for (const htmlFile of allHtmlFiles) {
+  const original = readFileSync(htmlFile, 'utf8');
+  let changed = false;
+  const updated = original.replace(inlineScriptPattern, (fullMatch, attrs, body) => {
+    if (/\bsrc\s*=/i.test(attrs) || body.trim().length === 0) {
+      return fullMatch;
+    }
+    const id = createHash('sha256').update(body, 'utf8').digest('hex').slice(0, 12);
+    const scriptName = `boot-${id}.js`;
+    if (!writtenBootScripts.has(scriptName)) {
+      writeFileSync(join(assetsDir, scriptName), body, 'utf8');
+      writtenBootScripts.add(scriptName);
+    }
+    changed = true;
+    // Strip async so React 19 canHydrateInstance matches externalized module scripts instead of throwing #418.
+    const cleanAttrs = attrs.replace(/\s+\basync(?:=(?:"[^"]*"|'[^']*'|[^\s>]*))?/gi, '');
+    return `<script${cleanAttrs} src="/assets/${scriptName}"></script>`;
+  });
+  if (changed) {
+    writeFileSync(htmlFile, updated, 'utf8');
+  }
+  // Fail build if any non-empty inline <script> survived externalization.
+  for (const match of updated.matchAll(inlineScriptPattern)) {
+    if (!/\bsrc\s*=/i.test(match[1]) && match[2].trim().length > 0) {
+      throw new Error(`Remaining inline <script> detected in ${htmlFile}`);
+    }
+  }
+}
+
+console.log(`Externalized ${writtenBootScripts.size} unique inline boot scripts across ${allHtmlFiles.length} HTML files.`);
+
 const routes = collectHtmlRoutes(clientDir).filter((route) => route !== '/').sort();
 // Read the built origin so Vite's .env and CI overrides also apply to static files.
 const home = readFileSync(join(clientDir, 'en', 'index.html'), 'utf8');
@@ -37,13 +91,13 @@ const siteUrl = new URL(canonical).origin;
 const robots = join(clientDir, 'robots.txt');
 writeFileSync(robots, readFileSync(robots, 'utf8').replace(/^Sitemap: .*$/m, 'Sitemap: ' + siteUrl + '/sitemap.xml'));
 
-// Precache prerendered route entry points. Large engines stay lazy until first use.
-const assets = new Set(readdirSync(join(clientDir, 'assets'))
+// Precache prerendered route entry points & externalized boot scripts. Large engines stay lazy until first use.
+const assets = new Set(readdirSync(assetsDir)
   .filter((name) => /^(local|signature)\.worker-.*\.js$/.test(name))
   .map((name) => '/assets/' + name));
 const hash = createHash('sha256');
-for (const route of routes) {
-  const html = readFileSync(join(clientDir, route, 'index.html'), 'utf8');
+for (const htmlFile of allHtmlFiles) {
+  const html = readFileSync(htmlFile, 'utf8');
   hash.update(html);
   for (const match of html.matchAll(/["'](\/assets\/[^"' ]+\.(?:css|js|woff2))["']/g)) {
     assets.add(match[1]);

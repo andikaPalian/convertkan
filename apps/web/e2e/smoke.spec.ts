@@ -46,7 +46,14 @@ test('home page hydrates cleanly under CSP and never uploads files', async ({ pa
     if (msg.type() === 'error') consoleErrors.push(msg.text());
   });
 
-  await page.goto('/en', { waitUntil: 'networkidle' });
+  const response = await page.goto('/en', { waitUntil: 'networkidle' });
+  const csp = response?.headers()['content-security-policy'] ?? '';
+  const scriptSrc = csp
+    .split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith('script-src '));
+  expect(scriptSrc, 'CSP header must define script-src').toBeTruthy();
+  expect(scriptSrc).not.toContain("'unsafe-inline'");
   await expect(page.getByRole('heading', { level: 1 })).toContainText('100% Local');
 
   const pdfTab = page.getByRole('button', { name: 'PDF', exact: true });

@@ -35,11 +35,14 @@ function registerEngine(
 
 const convertImages: Converter['run'] = async (files, options, progress) => {
   const { convertAndCompressImage } = await import('./image-engine');
+  const signal = options.signal as AbortSignal | undefined;
   const output: Blob[] = [];
   for (const file of files) {
+    signal?.throwIfAborted();
     const { blob } = await convertAndCompressImage(file, {
       ...options,
       outputFormat: options.outputFormat as RasterOutputFormat,
+      signal,
     });
     output.push(blob);
     progress(Math.round(100 * output.length / files.length));
@@ -112,11 +115,17 @@ export function createDefaultRegistry(): ConverterRegistry {
     wasmBytesHint: 18_000_000,
     phase: 1,
   }, async (files, options, progress) => {
-    const { compressPdfWithGhostscript } = await import('./pdf-ghostscript');
+    const { compressPdfGhostscriptOffThread } = await import('./wasm-worker-host');
+    const signal = options.signal as AbortSignal | undefined;
     const results: Blob[] = [];
     for (const file of files) {
-      const { blob } = await compressPdfWithGhostscript(file, options, (value) =>
-        progress(Math.round((results.length * 100 + value) / files.length)));
+      signal?.throwIfAborted();
+      const { blob } = await compressPdfGhostscriptOffThread(
+        file,
+        options,
+        (value) => progress(Math.round((results.length * 100 + value) / files.length)),
+        signal,
+      );
       results.push(blob);
     }
     return results;
@@ -130,10 +139,14 @@ export function createDefaultRegistry(): ConverterRegistry {
     phase: 1,
   }, async (files, options, progress) => {
     const { pdfToImages } = await import('./pdf-engine');
+    const signal = options.signal as AbortSignal | undefined;
     const results: Blob[] = [];
     for (const [index, file] of files.entries()) {
+      signal?.throwIfAborted();
       const pages = await pdfToImages(file, {
-        ...options, format: options.outputFormat as 'jpg' | 'png' | 'webp',
+        ...options,
+        format: options.outputFormat as 'jpg' | 'png' | 'webp',
+        signal,
       }, (value) => progress(Math.round((index * 100 + value) / files.length)));
       results.push(...pages.map(({ name, blob }) => new File([blob], name, { type: blob.type })));
     }
@@ -146,9 +159,10 @@ export function createDefaultRegistry(): ConverterRegistry {
     engine: 'local',
     quality: 'lossless',
     phase: 1,
-  }, async (files) => {
+  }, async (files, options) => {
     const { imagesToPdf } = await import('./pdf-engine');
-    return [await imagesToPdf(files)];
+    const signal = options.signal as AbortSignal | undefined;
+    return [await imagesToPdf(files, signal)];
   });
   registerEngine(registry, {
     id: 'image.heic-to-raster',

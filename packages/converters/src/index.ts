@@ -11,6 +11,26 @@ export {
 } from './archive-zip';
 export { runLocal, createManagedWorker, type ManagedWorker } from './worker-host';
 export {
+  addPageNumbersOffThread,
+  compressPdfGhostscriptOffThread,
+  decodeAvifOffThread,
+  decodeHeicOffThread,
+  encodeAvifOffThread,
+  encodeGifFramesOffThread,
+  encodeMozJpegOffThread,
+  mergePdfsOffThread,
+  optimizePdfBalancedOffThread,
+  optimizePngOxiPngOffThread,
+  organizePdfPagesOffThread,
+  protectPdfOffThread,
+  rotatePdfOffThread,
+  signPdfVisualOffThread,
+  splitPdfOffThread,
+  terminateImageWasmWorker,
+  unlockPdfOffThread,
+  watermarkPdfOffThread,
+} from './wasm-worker-host';
+export {
   convertAndCompressImage,
   editImageTransform,
   imagesToGif,
