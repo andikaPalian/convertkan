@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Andika Palian
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { Eraser, UploadSimple } from '@phosphor-icons/react';
+import { ArrowUUpLeft, Eraser, UploadSimple } from '@phosphor-icons/react';
 import { CustomSelect } from './CustomSelect';
 import type { SupportedLang } from '../lib/i18n';
 
@@ -57,8 +57,10 @@ export function PdfSignControls({
   const isId = lang === 'id';
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawingRef = useRef(false);
+  const strokesRef = useRef<Array<{ color: string; points: Array<{ x: number; y: number }> }>>([]);
+  const activeStrokeRef = useRef<{ color: string; points: Array<{ x: number; y: number }> } | null>(null);
   const [uploadPreview, setUploadPreview] = useState<string>('');
-  const [hasStroke, setHasStroke] = useState(false);
+  const [strokeCount, setStrokeCount] = useState(0);
 
   useEffect(() => {
     return () => {
@@ -84,6 +86,32 @@ export function PdfSignControls({
     };
   };
 
+  const redrawCanvas = () => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (const stroke of strokesRef.current) {
+      const first = stroke.points[0];
+      if (!first) continue;
+      ctx.strokeStyle = stroke.color;
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(first.x, first.y);
+      if (stroke.points.length === 1) {
+        ctx.lineTo(first.x + 0.1, first.y + 0.1);
+      } else {
+        for (let i = 1; i < stroke.points.length; i += 1) {
+          const pt = stroke.points[i]!;
+          ctx.lineTo(pt.x, pt.y);
+        }
+      }
+      ctx.stroke();
+    }
+  };
+
   const handlePointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d');
@@ -91,6 +119,7 @@ export function PdfSignControls({
     canvas.setPointerCapture(event.pointerId);
     drawingRef.current = true;
     const { x, y } = getCoords(event);
+    activeStrokeRef.current = { color: state.inkColor, points: [{ x, y }] };
     ctx.strokeStyle = state.inkColor;
     ctx.lineWidth = 4;
     ctx.lineCap = 'round';
@@ -104,15 +133,33 @@ export function PdfSignControls({
     const ctx = canvasRef.current?.getContext('2d');
     if (!ctx) return;
     const { x, y } = getCoords(event);
+    activeStrokeRef.current?.points.push({ x, y });
     ctx.lineTo(x, y);
     ctx.stroke();
-    if (!hasStroke) setHasStroke(true);
   };
 
   const handlePointerUp = () => {
     if (!drawingRef.current) return;
     drawingRef.current = false;
-    exportCanvas();
+    const finished = activeStrokeRef.current;
+    activeStrokeRef.current = null;
+    if (finished && finished.points.length > 0) {
+      strokesRef.current.push(finished);
+      setStrokeCount(strokesRef.current.length);
+      exportCanvas();
+    }
+  };
+
+  const undoStroke = () => {
+    if (strokesRef.current.length === 0) return;
+    strokesRef.current.pop();
+    redrawCanvas();
+    setStrokeCount(strokesRef.current.length);
+    if (strokesRef.current.length > 0) {
+      exportCanvas();
+    } else {
+      onChange({ ...state, signaturePngBytes: null });
+    }
   };
 
   const clearCanvas = () => {
@@ -120,7 +167,9 @@ export function PdfSignControls({
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx) return;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    setHasStroke(false);
+    strokesRef.current = [];
+    activeStrokeRef.current = null;
+    setStrokeCount(0);
     onChange({ ...state, signaturePngBytes: null });
   };
 
@@ -188,17 +237,17 @@ export function PdfSignControls({
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
-              onPointerLeave={handlePointerUp}
-              className="h-32 w-full touch-none cursor-crosshair"
+              onPointerCancel={handlePointerUp}
+              className="h-44 w-full touch-none cursor-crosshair sm:h-36"
               aria-label={isId ? 'Area gambar tanda tangan' : 'Signature drawing pad'}
             />
-            {!hasStroke ? (
+            {strokeCount === 0 ? (
               <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-neutral-400">
                 {isId ? 'Goreskan tanda tangan di sini' : 'Draw your signature here'}
               </span>
             ) : null}
           </div>
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               {(
                 [
@@ -226,14 +275,25 @@ export function PdfSignControls({
                 </button>
               ))}
             </div>
-            <button
-              type="button"
-              onClick={clearCanvas}
-              className="inline-flex min-h-10 items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold text-secondary hover:bg-subtle hover:text-primary sm:min-h-8 sm:px-2 sm:py-1"
-            >
-              <Eraser weight="duotone" className="size-3.5" aria-hidden="true" />
-              {isId ? 'Hapus' : 'Clear'}
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                disabled={strokeCount === 0}
+                onClick={undoStroke}
+                className="inline-flex min-h-10 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-secondary hover:bg-subtle hover:text-primary disabled:opacity-40 sm:min-h-8 sm:px-2 sm:py-1"
+              >
+                <ArrowUUpLeft weight="bold" className="size-3.5" aria-hidden="true" />
+                {isId ? 'Urungkan' : 'Undo'}
+              </button>
+              <button
+                type="button"
+                onClick={clearCanvas}
+                className="inline-flex min-h-10 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-secondary hover:bg-subtle hover:text-primary sm:min-h-8 sm:px-2 sm:py-1"
+              >
+                <Eraser weight="duotone" className="size-3.5" aria-hidden="true" />
+                {isId ? 'Hapus' : 'Clear'}
+              </button>
+            </div>
           </div>
         </div>
       ) : (

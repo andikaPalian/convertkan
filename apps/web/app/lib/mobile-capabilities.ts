@@ -115,3 +115,17 @@ export function useWakeLock(active: boolean): void {
     };
   }, [active]);
 }
+
+export function isDataSaverOrSlowConnection(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const conn = (
+    navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }
+  ).connection;
+  if (!conn) return false;
+  return (
+    Boolean(conn.saveData) ||
+    conn.effectiveType === '2g' ||
+    conn.effectiveType === 'slow-2g' ||
+    conn.effectiveType === '3g'
+  );
+}

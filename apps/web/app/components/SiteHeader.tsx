@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { AnimatePresence, LazyMotion, MotionConfig, domMax } from 'motion/react';
+import { AnimatePresence, LazyMotion, MotionConfig, domAnimation } from 'motion/react';
 import * as m from 'motion/react-m';
 import {
   ArrowRight,
@@ -447,7 +447,7 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
 
   return (
     <MotionConfig reducedMotion="user">
-      <LazyMotion features={domMax} strict>
+      <LazyMotion features={domAnimation} strict>
         <header
           ref={headerRef}
           className="sticky top-0 z-40 border-b border-border-subtle bg-canvas/95 backdrop-blur-sm"
@@ -917,21 +917,13 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
                           type="button"
                           aria-pressed={isActive}
                           onClick={() => setMobileTab(tab.id)}
-                          className={`relative inline-flex min-h-9 shrink-0 items-center overflow-hidden rounded-full border px-3.5 text-xs font-semibold transition-colors active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
+                          className={`relative inline-flex min-h-9 shrink-0 items-center overflow-hidden rounded-full border px-3.5 text-xs font-semibold transition-colors duration-150 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
                             isActive
-                              ? 'border-ink text-cta-text'
+                              ? 'border-ink bg-cta text-cta-text'
                               : 'border-border-subtle bg-surface text-primary hover:border-ink'
                           }`}
                         >
-                          {isActive ? (
-                            <m.span
-                              layoutId="mobile-sheet-active-tab"
-                              transition={{ type: 'spring', stiffness: 480, damping: 36 }}
-                              className="absolute inset-0 rounded-full bg-cta"
-                              aria-hidden="true"
-                            />
-                          ) : null}
-                          <span className="relative z-10">{tab.label}</span>
+                          <span>{tab.label}</span>
                         </button>
                       );
                     })}

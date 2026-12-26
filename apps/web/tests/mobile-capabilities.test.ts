@@ -6,12 +6,14 @@ import {
   MAX_SHARE_FILES,
   MAX_SHARE_TOTAL_BYTES,
   canShareFiles,
+  isDataSaverOrSlowConnection,
   shareFilesOrFallback,
   toShareableFiles,
 } from '../app/lib/mobile-capabilities';
 
 const originalShare = Object.getOwnPropertyDescriptor(navigator, 'share');
 const originalCanShare = Object.getOwnPropertyDescriptor(navigator, 'canShare');
+const originalConnection = Object.getOwnPropertyDescriptor(navigator, 'connection');
 
 function restoreNavigatorShare() {
   if (originalShare) {
@@ -23,6 +25,11 @@ function restoreNavigatorShare() {
     Object.defineProperty(navigator, 'canShare', originalCanShare);
   } else {
     Reflect.deleteProperty(navigator as unknown as Record<string, unknown>, 'canShare');
+  }
+  if (originalConnection) {
+    Object.defineProperty(navigator, 'connection', originalConnection);
+  } else {
+    Reflect.deleteProperty(navigator as unknown as Record<string, unknown>, 'connection');
   }
 }
 
@@ -112,5 +119,28 @@ describe('mobile-capabilities Web Share helpers', () => {
     shareMock.mockRejectedValueOnce(deniedErr);
     await shareFilesOrFallback(items, 'Image Converter', fallback);
     expect(fallback).toHaveBeenCalledTimes(1);
+  });
+
+  it('detects Save-Data or slow connections safely', () => {
+    Reflect.deleteProperty(navigator as unknown as Record<string, unknown>, 'connection');
+    expect(isDataSaverOrSlowConnection()).toBe(false);
+
+    Object.defineProperty(navigator, 'connection', {
+      configurable: true,
+      value: { saveData: true, effectiveType: '4g' },
+    });
+    expect(isDataSaverOrSlowConnection()).toBe(true);
+
+    Object.defineProperty(navigator, 'connection', {
+      configurable: true,
+      value: { saveData: false, effectiveType: '3g' },
+    });
+    expect(isDataSaverOrSlowConnection()).toBe(true);
+
+    Object.defineProperty(navigator, 'connection', {
+      configurable: true,
+      value: { saveData: false, effectiveType: '4g' },
+    });
+    expect(isDataSaverOrSlowConnection()).toBe(false);
   });
 });

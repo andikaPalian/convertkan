@@ -3,7 +3,7 @@
 
 import { create } from 'zustand';
 import { assessDeviceMemory, type DetectedFormat, type DeviceMemoryAssessment } from '@convertkan/core';
-import { runLocal } from '@convertkan/converters';
+import { runLocal } from '@convertkan/converters/worker-host';
 
 export interface QueuedFileItem {
   id: string;

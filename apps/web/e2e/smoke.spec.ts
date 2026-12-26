@@ -517,3 +517,39 @@ test('mobile CustomSelect opens bottom sheet and Web Share button invokes naviga
     ),
   ).toEqual([expect.objectContaining({ fileCount: 1 })]);
 });
+
+test('mobile signature pad supports undo and edit-image exposes direct crop box', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+
+  await page.goto('/en/pdf/sign', { waitUntil: 'networkidle' });
+  const undoBtn = page.getByRole('button', { name: 'Undo', exact: true });
+  await expect(undoBtn).toBeDisabled();
+  const pad = page.getByLabel('Signature drawing pad');
+  await pad.scrollIntoViewIfNeeded();
+  const box = (await pad.boundingBox())!;
+  await page.mouse.move(box.x + 24, box.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 120, box.y + 80);
+  await page.mouse.up();
+  await expect(undoBtn).toBeEnabled();
+  await undoBtn.click();
+  await expect(undoBtn).toBeDisabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+  await page.goto('/en/tools/edit-image', { waitUntil: 'networkidle' });
+  await page.locator('input[type=file]').first().setInputFiles({
+    name: 'local-only-canary.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2P4//8/AwAI/AL+KDvEeAAAAABJRU5ErkJggg==',
+      'base64',
+    ),
+  });
+  await expect(page.getByTestId('direct-crop-box')).toBeVisible({ timeout: 10000 });
+  const fineTuneBtn = page.getByRole('button', { name: 'Fine-tune (%)' });
+  await expect(fineTuneBtn).toHaveAttribute('aria-expanded', 'false');
+  await fineTuneBtn.click();
+  await expect(fineTuneBtn).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByLabel(/Width/i)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

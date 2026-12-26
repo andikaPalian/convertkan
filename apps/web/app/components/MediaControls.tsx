@@ -13,6 +13,7 @@ import {
 import { PRESETS, type Preset } from '@convertkan/presets';
 import { AlertBanner, Badge } from '@convertkan/ui';
 import { CustomSelect } from './CustomSelect';
+import { isDataSaverOrSlowConnection } from '../lib/mobile-capabilities';
 import type { SupportedLang } from '../lib/i18n';
 
 export type MediaToolKind =
@@ -377,6 +378,11 @@ export function MediaSettingsPanel({
             : isId
               ? 'Konversi ini memakai mesin single-thread ffmpeg.wasm (unduhan sekali ~7 MB, ~31 MB terkompresi terbuka, terverifikasi SHA-256, lalu di-cache untuk offline). File Anda tetap 100% di perangkat.'
               : 'This conversion uses single-thread ffmpeg.wasm (one-time ~7 MB download, ~31 MB unpacked, SHA-256 verified, cached offline). Your files never leave your device.'}
+          {!ffmpegCached && isDataSaverOrSlowConnection()
+            ? isId
+              ? ' Mode Hemat Data / jaringan lambat terdeteksi — disarankan memakai Wi-Fi untuk unduhan awal.'
+              : ' Data Saver or slow network detected — Wi-Fi is recommended for this one-time download.'
+            : ''}
         </AlertBanner>
       ) : null}
 

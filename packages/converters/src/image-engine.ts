@@ -3,7 +3,6 @@
 
 import { compressToTargetSize } from '@convertkan/core';
 import { decodeAvifToRgba, encodeAvif, encodeMozJpeg, optimizePngOxiPng } from './image-codecs';
-import { decodeHeicToRgba, isHeicBytes } from './image-heic';
 import { clampWatermarkOpacity, watermarkCssColor, type WatermarkOptions } from './watermark';
 
 export interface ImageWatermarkOptions extends WatermarkOptions {
@@ -133,6 +132,7 @@ function canvasToBlob(
 
 async function decodeViaWasmFallback(file: File): Promise<DecodedSource | null> {
   const header = new Uint8Array(await file.slice(0, 64).arrayBuffer());
+  const { decodeHeicToRgba, isHeicBytes } = await import('./image-heic');
 
   if (isHeicBytes(header, file)) {
     const fullBytes = new Uint8Array(await file.arrayBuffer());

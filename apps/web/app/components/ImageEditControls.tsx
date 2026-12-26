@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Andika Palian
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   ArrowCounterClockwise,
   ArrowClockwise,
+  CaretDown,
   FlipHorizontal,
   FlipVertical,
 } from '@phosphor-icons/react';
@@ -62,6 +63,18 @@ export function ImageEditControls({
   const isId = lang === 'id';
   const [previewUrl, setPreviewUrl] = useState('');
   const [naturalSize, setNaturalSize] = useState<{ w: number; h: number }>({ w: 1, h: 1 });
+  const [fineTuneOpen, setFineTuneOpen] = useState(false);
+  const imageBoxRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{
+    pointerId: number;
+    mode: 'move' | 'nw' | 'ne' | 'sw' | 'se';
+    startX: number;
+    startY: number;
+    boxW: number;
+    boxH: number;
+    initial: ImageCropRect;
+  } | null>(null);
+  const canDirectCrop = state.rotate === 0 && !state.flipHorizontal && !state.flipVertical;
 
   useEffect(() => {
     if (!previewFile) {
@@ -82,40 +95,146 @@ export function ImageEditControls({
     onChange({ ...state, crop: next });
   };
 
+  const startCropDrag = (
+    event: ReactPointerEvent<HTMLElement>,
+    mode: 'move' | 'nw' | 'ne' | 'sw' | 'se',
+  ) => {
+    event.stopPropagation();
+    const box = imageBoxRef.current;
+    if (!box) return;
+    const rect = box.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragRef.current = {
+      pointerId: event.pointerId,
+      mode,
+      startX: event.clientX,
+      startY: event.clientY,
+      boxW: rect.width,
+      boxH: rect.height,
+      initial: { ...state.crop },
+    };
+  };
+
+  const moveCropDrag = (event: ReactPointerEvent<HTMLElement>) => {
+    const drag = dragRef.current;
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    const dxPct = ((event.clientX - drag.startX) / drag.boxW) * 100;
+    const dyPct = ((event.clientY - drag.startY) / drag.boxH) * 100;
+    const init = drag.initial;
+    const minSize = 10;
+
+    let left = init.xPct;
+    let top = init.yPct;
+    let right = init.xPct + init.widthPct;
+    let bottom = init.yPct + init.heightPct;
+
+    if (drag.mode === 'move') {
+      left = Math.max(0, Math.min(100 - init.widthPct, init.xPct + dxPct));
+      top = Math.max(0, Math.min(100 - init.heightPct, init.yPct + dyPct));
+      right = left + init.widthPct;
+      bottom = top + init.heightPct;
+    } else {
+      if (drag.mode === 'nw' || drag.mode === 'sw') {
+        left = Math.max(0, Math.min(right - minSize, init.xPct + dxPct));
+      }
+      if (drag.mode === 'ne' || drag.mode === 'se') {
+        right = Math.min(100, Math.max(left + minSize, init.xPct + init.widthPct + dxPct));
+      }
+      if (drag.mode === 'nw' || drag.mode === 'ne') {
+        top = Math.max(0, Math.min(bottom - minSize, init.yPct + dyPct));
+      }
+      if (drag.mode === 'sw' || drag.mode === 'se') {
+        bottom = Math.min(100, Math.max(top + minSize, init.yPct + init.heightPct + dyPct));
+      }
+    }
+
+    const xPct = Math.round(left);
+    const yPct = Math.round(top);
+    const widthPct = Math.max(minSize, Math.min(100 - xPct, Math.round(right - left)));
+    const heightPct = Math.max(minSize, Math.min(100 - yPct, Math.round(bottom - top)));
+    onChange({ ...state, crop: { xPct, yPct, widthPct, heightPct } });
+  };
+
+  const endCropDrag = (event: ReactPointerEvent<HTMLElement>) => {
+    if (dragRef.current && event.pointerId === dragRef.current.pointerId) {
+      dragRef.current = null;
+    }
+  };
+
   return (
     <div className="space-y-4 text-sm">
       {previewUrl ? (
-        <div className="flex items-center justify-center overflow-hidden rounded-xl border border-ink bg-subtle/60 p-3">
-          <div className="relative inline-block max-h-48 overflow-hidden">
-            <img
-              src={previewUrl}
-              alt={isId ? 'Pratinjau edit gambar' : 'Image edit preview'}
-              onLoad={(e) =>
-                setNaturalSize({
-                  w: e.currentTarget.naturalWidth || 1,
-                  h: e.currentTarget.naturalHeight || 1,
-                })
-              }
-              style={{
-                transform: `rotate(${state.rotate}deg) scale(${state.flipHorizontal ? -1 : 1}, ${
-                  state.flipVertical ? -1 : 1
-                })`,
-              }}
-              className="max-h-48 w-auto rounded object-contain transition-transform duration-200"
-            />
-            {state.rotate === 0 && !state.flipHorizontal && !state.flipVertical ? (
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute border-2 border-highlight shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]"
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-center overflow-hidden rounded-xl border border-ink bg-subtle/60 p-4">
+            <div ref={imageBoxRef} className="relative inline-block max-h-56 overflow-hidden">
+              <img
+                src={previewUrl}
+                alt={isId ? 'Pratinjau edit gambar' : 'Image edit preview'}
+                draggable={false}
+                onLoad={(e) =>
+                  setNaturalSize({
+                    w: e.currentTarget.naturalWidth || 1,
+                    h: e.currentTarget.naturalHeight || 1,
+                  })
+                }
                 style={{
-                  left: `${state.crop.xPct}%`,
-                  top: `${state.crop.yPct}%`,
-                  width: `${state.crop.widthPct}%`,
-                  height: `${state.crop.heightPct}%`,
+                  transform: `rotate(${state.rotate}deg) scale(${state.flipHorizontal ? -1 : 1}, ${
+                    state.flipVertical ? -1 : 1
+                  })`,
                 }}
+                className="max-h-56 w-auto select-none rounded object-contain transition-transform duration-200"
               />
-            ) : null}
+              {canDirectCrop ? (
+                <div
+                  data-testid="direct-crop-box"
+                  role="group"
+                  aria-label={isId ? 'Kotak potong gambar' : 'Image crop box'}
+                  onPointerDown={(e) => startCropDrag(e, 'move')}
+                  onPointerMove={moveCropDrag}
+                  onPointerUp={endCropDrag}
+                  onPointerCancel={endCropDrag}
+                  className="absolute cursor-move touch-none select-none border-2 border-highlight shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]"
+                  style={{
+                    left: `${state.crop.xPct}%`,
+                    top: `${state.crop.yPct}%`,
+                    width: `${state.crop.widthPct}%`,
+                    height: `${state.crop.heightPct}%`,
+                  }}
+                >
+                  {(
+                    [
+                      { id: 'nw', pos: '-top-3 -left-3 cursor-nwse-resize' },
+                      { id: 'ne', pos: '-top-3 -right-3 cursor-nesw-resize' },
+                      { id: 'sw', pos: '-bottom-3 -left-3 cursor-nesw-resize' },
+                      { id: 'se', pos: '-bottom-3 -right-3 cursor-nwse-resize' },
+                    ] as const
+                  ).map((corner) => (
+                    <span
+                      key={corner.id}
+                      onPointerDown={(e) => startCropDrag(e, corner.id)}
+                      onPointerMove={moveCropDrag}
+                      onPointerUp={endCropDrag}
+                      onPointerCancel={endCropDrag}
+                      aria-hidden="true"
+                      className={`absolute flex size-8 touch-none items-center justify-center ${corner.pos}`}
+                    >
+                      <span className="size-3 rounded-full border-[1.5px] border-ink bg-highlight shadow-sm" />
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+            </div>
           </div>
+          <p className="text-[11px] text-secondary">
+            {canDirectCrop
+              ? isId
+                ? 'Seret kotak atau sudut pada gambar untuk memotong.'
+                : 'Drag the box or corners on the image to crop.'
+              : isId
+                ? 'Pratinjau potong langsung aktif pada rotasi 0°.'
+                : 'Direct crop preview is active at 0° rotation.'}
+          </p>
         </div>
       ) : null}
 
@@ -206,64 +325,80 @@ export function ImageEditControls({
           ))}
         </div>
 
-        <div className="grid grid-cols-2 gap-3 pt-1">
-          <label className="space-y-1">
-            <span className="flex justify-between text-[11px] text-secondary">
-              <span>{isId ? 'Kiri' : 'Left'}</span>
-              <span className="font-mono">{state.crop.xPct}%</span>
-            </span>
-            <input
-              type="range"
-              min={0}
-              max={80}
-              value={state.crop.xPct}
-              onChange={(e) => updateCrop({ xPct: Number(e.target.value) })}
-              className="w-full"
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="flex justify-between text-[11px] text-secondary">
-              <span>{isId ? 'Atas' : 'Top'}</span>
-              <span className="font-mono">{state.crop.yPct}%</span>
-            </span>
-            <input
-              type="range"
-              min={0}
-              max={80}
-              value={state.crop.yPct}
-              onChange={(e) => updateCrop({ yPct: Number(e.target.value) })}
-              className="w-full"
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="flex justify-between text-[11px] text-secondary">
-              <span>{isId ? 'Lebar' : 'Width'}</span>
-              <span className="font-mono">{state.crop.widthPct}%</span>
-            </span>
-            <input
-              type="range"
-              min={10}
-              max={100 - state.crop.xPct}
-              value={state.crop.widthPct}
-              onChange={(e) => updateCrop({ widthPct: Number(e.target.value) })}
-              className="w-full"
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="flex justify-between text-[11px] text-secondary">
-              <span>{isId ? 'Tinggi' : 'Height'}</span>
-              <span className="font-mono">{state.crop.heightPct}%</span>
-            </span>
-            <input
-              type="range"
-              min={10}
-              max={100 - state.crop.yPct}
-              value={state.crop.heightPct}
-              onChange={(e) => updateCrop({ heightPct: Number(e.target.value) })}
-              className="w-full"
-            />
-          </label>
-        </div>
+        <button
+          type="button"
+          aria-expanded={fineTuneOpen}
+          onClick={() => setFineTuneOpen((prev) => !prev)}
+          className="inline-flex min-h-10 w-full items-center justify-between rounded-lg border border-border-subtle bg-subtle/40 px-3 py-1.5 text-xs font-semibold text-secondary transition-colors hover:border-ink hover:text-primary sm:min-h-8"
+        >
+          <span>{isId ? 'Atur presisi (%)' : 'Fine-tune (%)'}</span>
+          <CaretDown
+            weight="bold"
+            className={`size-3.5 transition-transform duration-150 ${fineTuneOpen ? 'rotate-180 text-primary' : ''}`}
+            aria-hidden="true"
+          />
+        </button>
+
+        {fineTuneOpen ? (
+          <div className="grid grid-cols-2 gap-3 pt-1">
+            <label className="space-y-1">
+              <span className="flex justify-between text-[11px] text-secondary">
+                <span>{isId ? 'Kiri' : 'Left'}</span>
+                <span className="font-mono">{state.crop.xPct}%</span>
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={80}
+                value={state.crop.xPct}
+                onChange={(e) => updateCrop({ xPct: Number(e.target.value) })}
+                className="w-full"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="flex justify-between text-[11px] text-secondary">
+                <span>{isId ? 'Atas' : 'Top'}</span>
+                <span className="font-mono">{state.crop.yPct}%</span>
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={80}
+                value={state.crop.yPct}
+                onChange={(e) => updateCrop({ yPct: Number(e.target.value) })}
+                className="w-full"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="flex justify-between text-[11px] text-secondary">
+                <span>{isId ? 'Lebar' : 'Width'}</span>
+                <span className="font-mono">{state.crop.widthPct}%</span>
+              </span>
+              <input
+                type="range"
+                min={10}
+                max={100 - state.crop.xPct}
+                value={state.crop.widthPct}
+                onChange={(e) => updateCrop({ widthPct: Number(e.target.value) })}
+                className="w-full"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="flex justify-between text-[11px] text-secondary">
+                <span>{isId ? 'Tinggi' : 'Height'}</span>
+                <span className="font-mono">{state.crop.heightPct}%</span>
+              </span>
+              <input
+                type="range"
+                min={10}
+                max={100 - state.crop.yPct}
+                value={state.crop.heightPct}
+                onChange={(e) => updateCrop({ heightPct: Number(e.target.value) })}
+                className="w-full"
+              />
+            </label>
+          </div>
+        ) : null}
       </div>
 
       <div className="space-y-1.5">

@@ -8,6 +8,7 @@ import {
 } from '@convertkan/converters';
 import { AlertBanner, Badge } from '@convertkan/ui';
 import { CustomSelect } from './CustomSelect';
+import { isDataSaverOrSlowConnection } from '../lib/mobile-capabilities';
 import type { SupportedLang } from '../lib/i18n';
 
 function formatMb(bytes: number): string {
@@ -105,6 +106,11 @@ export function OcrControls({
           {isId
             ? 'Model diunduh sekali dari cdn.jsdelivr.net, diverifikasi SHA-256 sebelum dijalankan, lalu di-cache lokal untuk offline. File dokumen Anda tidak pernah diunggah.'
             : 'The model downloads once from cdn.jsdelivr.net, is SHA-256 verified before execution, and is cached locally for offline use. Your documents are never uploaded.'}
+          {isDataSaverOrSlowConnection()
+            ? isId
+              ? ' Mode Hemat Data / jaringan lambat terdeteksi — disarankan memakai Wi-Fi untuk unduhan awal.'
+              : ' Data Saver or slow network detected — Wi-Fi is recommended for this one-time download.'
+            : ''}
         </AlertBanner>
       )}
     </div>

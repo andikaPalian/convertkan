@@ -12,7 +12,7 @@ import {
 } from 'react';
 import { Link, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { AnimatePresence, LazyMotion, MotionConfig, domMax } from 'motion/react';
+import { AnimatePresence, LazyMotion, MotionConfig, domAnimation } from 'motion/react';
 import * as m from 'motion/react-m';
 import {
   AirplaneTilt,
@@ -871,7 +871,7 @@ export default function HomePage() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <LazyMotion features={domMax} strict>
+      <LazyMotion features={domAnimation} strict>
         <div className="mx-auto max-w-[1120px] px-4 py-4 sm:px-6 sm:py-12">
           {/* 1. Hero Split + Single Framed Focal Workbench */}
           <section className="grid items-start gap-4 lg:grid-cols-12 lg:gap-10">
@@ -958,9 +958,7 @@ export default function HomePage() {
               </div>
             </div>
 
-            <m.div
-              layout="position"
-              transition={{ type: 'spring', stiffness: 380, damping: 34 }}
+            <div
               className="lg:col-span-5"
               aria-label={isId ? 'Area jatuhkan file cepat' : 'Quick file drop bar'}
             >
@@ -1154,7 +1152,7 @@ export default function HomePage() {
                   ) : null}
                 </div>
               </div>
-            </m.div>
+            </div>
           </section>
 
           {/* 2. Popular Tasks / Filter Results (Open Hairline Grid) */}
@@ -1208,21 +1206,13 @@ export default function HomePage() {
                       whileTap={{ scale: 0.985 }}
                       transition={{ duration: 0.12, ease: EASE_OUT }}
                       onClick={() => setActiveTab(tab.id)}
-                      className={`relative inline-flex min-h-11 shrink-0 items-center overflow-hidden rounded-lg border-[1.5px] border-ink px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:min-h-9 ${
+                      className={`relative inline-flex min-h-11 shrink-0 items-center overflow-hidden rounded-lg border-[1.5px] border-ink px-3 py-1.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:min-h-9 ${
                         isActive
-                          ? 'bg-transparent text-cta-text'
+                          ? 'bg-cta text-cta-text'
                           : 'bg-surface text-primary hover:bg-subtle'
                       }`}
                     >
-                      {isActive ? (
-                        <m.span
-                          layoutId="home-active-tab"
-                          transition={{ type: 'spring', stiffness: 460, damping: 36 }}
-                          className="absolute inset-0 rounded-[6px] bg-cta"
-                          aria-hidden="true"
-                        />
-                      ) : null}
-                      <span className="relative z-10">{tab.label}</span>
+                      <span>{tab.label}</span>
                     </m.button>
                   );
                 })}
@@ -1272,13 +1262,12 @@ export default function HomePage() {
               </AnimatePresence>
             ) : (
               <div className="mt-3 grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3">
-                <AnimatePresence mode="popLayout" initial={false}>
+                <AnimatePresence initial={false}>
                   {visibleTools.map((tool, index) => {
                     const stagger = Math.min(index * 0.025, 0.18);
                     return (
                       <m.div
                         key={tool.id}
-                        layout="position"
                         initial={{ opacity: 0, y: 12, scale: 0.97 }}
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{
@@ -1287,7 +1276,6 @@ export default function HomePage() {
                           transition: { duration: 0.14, ease: EASE_OUT },
                         }}
                         transition={{
-                          layout: { type: 'spring', stiffness: 420, damping: 34 },
                           opacity: { duration: 0.24, delay: stagger, ease: EASE_OUT },
                           y: { duration: 0.28, delay: stagger, ease: EASE_OUT },
                           scale: { duration: 0.24, delay: stagger, ease: EASE_OUT },
@@ -1377,21 +1365,13 @@ export default function HomePage() {
                       whileTap={{ scale: 0.985 }}
                       transition={{ duration: 0.12, ease: EASE_OUT }}
                       onClick={() => setPresetTab(tab.id)}
-                      className={`relative inline-flex min-h-10 shrink-0 items-center overflow-hidden rounded-lg border-[1.5px] border-ink px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:min-h-8 ${
+                      className={`relative inline-flex min-h-10 shrink-0 items-center overflow-hidden rounded-lg border-[1.5px] border-ink px-3 py-1.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:min-h-8 ${
                         isActive
-                          ? 'bg-transparent text-cta-text'
+                          ? 'bg-cta text-cta-text'
                           : 'bg-surface text-primary hover:bg-subtle'
                       }`}
                     >
-                      {isActive ? (
-                        <m.span
-                          layoutId="preset-active-tab"
-                          transition={{ type: 'spring', stiffness: 460, damping: 36 }}
-                          className="absolute inset-0 rounded-[6px] bg-cta"
-                          aria-hidden="true"
-                        />
-                      ) : null}
-                      <span className="relative z-10">{tab.label}</span>
+                      <span>{tab.label}</span>
                     </m.button>
                   );
                 })}
@@ -1412,7 +1392,7 @@ export default function HomePage() {
               </div>
 
               <div>
-                <AnimatePresence mode="popLayout" initial={false}>
+                <AnimatePresence initial={false}>
                   {filteredPresets.map((preset, index) => {
                     const visual = getPresetVisual(preset.category);
                     const dims = formatPresetDimensions(preset);
@@ -1420,7 +1400,6 @@ export default function HomePage() {
                     return (
                       <m.div
                         key={preset.id}
-                        layout="position"
                         initial={{ opacity: 0, y: 8 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{
@@ -1428,7 +1407,6 @@ export default function HomePage() {
                           transition: { duration: 0.12, ease: EASE_OUT },
                         }}
                         transition={{
-                          layout: { type: 'spring', stiffness: 420, damping: 34 },
                           opacity: { duration: 0.2, delay: stagger, ease: EASE_OUT },
                           y: { duration: 0.22, delay: stagger, ease: EASE_OUT },
                         }}

@@ -1920,6 +1920,7 @@ export default function ToolPage() {
                               : 'Before'
                         }
                         afterLabel={`${lang === 'id' ? 'Sesudah' : 'After'}: ${formatBytes(item.blob.size)}`}
+                        hint={lang === 'id' ? 'Geser untuk bandingkan' : 'Drag to compare'}
                       />
                     ) : null}
 
