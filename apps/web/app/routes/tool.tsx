@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { AnimatePresence, LazyMotion, MotionConfig, domMax } from 'motion/react';
 import * as m from 'motion/react-m';
 import {
+  ArrowClockwise,
   ArrowDown,
   ArrowLeft,
   ArrowRight,
@@ -1684,7 +1685,8 @@ export default function ToolPage() {
           <>
             <li className={`inline-flex items-center gap-1 ${activeStep > 1 ? 'text-status-privacy' : 'font-semibold text-primary'}`}>
               {activeStep > 1 ? <Check weight="bold" className="size-3" aria-hidden="true" /> : null}
-              <span>{lang === 'id' ? '1. Masukkan teks' : '1. Enter text'}</span>
+              <span className="sm:hidden">{lang === 'id' ? '1. Teks' : '1. Text'}</span>
+              <span className="hidden sm:inline">{lang === 'id' ? '1. Masukkan teks' : '1. Enter text'}</span>
             </li>
             <li aria-hidden="true" className="text-secondary">→</li>
             <li className={`inline-flex items-center gap-1 ${activeStep === 3 ? 'text-status-privacy' : activeStep === 2 ? 'font-semibold text-primary' : 'text-secondary'}`}>
@@ -1693,19 +1695,30 @@ export default function ToolPage() {
             </li>
             <li aria-hidden="true" className="text-secondary">→</li>
             <li className={activeStep === 3 ? 'font-semibold text-status-privacy' : 'text-secondary'}>
-              {lang === 'id' ? '3. Salin / Unduh' : '3. Copy / Download'}
+              <span className="sm:hidden">{lang === 'id' ? '3. Unduh' : '3. Save'}</span>
+              <span className="hidden sm:inline">{lang === 'id' ? '3. Salin / Unduh' : '3. Copy / Download'}</span>
             </li>
           </>
         ) : (
           <>
             <li className={`inline-flex items-center gap-1 ${activeStep > 1 ? 'text-status-privacy' : 'font-semibold text-primary'}`}>
               {activeStep > 1 ? <Check weight="bold" className="size-3" aria-hidden="true" /> : null}
-              <span>{lang === 'id' ? '1. Pilih file' : '1. Add files'}</span>
+              <span className="sm:hidden">1. File</span>
+              <span className="hidden sm:inline">{lang === 'id' ? '1. Pilih file' : '1. Add files'}</span>
             </li>
             <li aria-hidden="true" className="text-secondary">→</li>
             <li className={`inline-flex items-center gap-1 ${activeStep === 3 ? 'text-status-privacy' : activeStep === 2 ? 'font-semibold text-primary' : 'text-secondary'}`}>
               {activeStep === 3 ? <Check weight="bold" className="size-3" aria-hidden="true" /> : null}
-              <span>
+              <span className="sm:hidden">
+                {files.length > 0
+                  ? lang === 'id'
+                    ? `2. Proses (${files.length})`
+                    : `2. Run (${files.length})`
+                  : lang === 'id'
+                    ? '2. Proses'
+                    : '2. Run'}
+              </span>
+              <span className="hidden sm:inline">
                 {files.length > 0
                   ? lang === 'id'
                     ? `2. Atur & proses (${files.length})`
@@ -2198,6 +2211,7 @@ export default function ToolPage() {
                       ? 'Tambah file lagi atau jatuhkan di sini'
                       : 'Add more files or drop here'
                   }
+                  compactMobileTitle={lang === 'id' ? 'Tambah file lagi' : 'Add more files'}
                   title={t('dropzone.title')}
                   dragTitle={t('dropzone.dragTitle')}
                   selectFilesLabel={t('dropzone.selectFiles')}
@@ -3385,7 +3399,7 @@ export default function ToolPage() {
                     disabled={preparing > 0 || scanning || (!isTextTool && files.length === 0)}
                     onClick={() => void handleRun()}
                   >
-                    <Play weight="fill" className="size-4" aria-hidden="true" />
+                    <ArrowClockwise weight="bold" className="size-4" aria-hidden="true" />
                   </Button>
                   {outputs.length > 1 ? (
                     <Button

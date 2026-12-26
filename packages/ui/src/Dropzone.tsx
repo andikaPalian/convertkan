@@ -15,6 +15,7 @@ export interface DropzoneProps {
   accept?: string;
   variant?: 'default' | 'embedded' | 'compact';
   compactTitle?: string;
+  compactMobileTitle?: string;
   onFilesSelected: (files: File[]) => void;
 }
 
@@ -28,6 +29,7 @@ export function Dropzone({
   accept,
   variant = 'default',
   compactTitle,
+  compactMobileTitle,
   onFilesSelected,
 }: DropzoneProps) {
   const [isDragging, setIsDragging] = useState(false);
@@ -88,17 +90,28 @@ export function Dropzone({
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed px-3.5 py-3 transition-colors duration-150 ease-out ${
+        className={`flex items-center justify-between gap-2.5 rounded-xl border border-dashed px-3.5 py-3 transition-colors duration-150 ease-out ${
           isDragging
             ? 'border-solid border-ink bg-cat-image/70'
             : 'border-ink/45 bg-subtle/40 hover:border-ink hover:bg-subtle/60'
         }`}
       >
-        <div className="flex min-w-0 items-center gap-2.5 text-xs font-semibold text-primary">
+        <div className="flex min-w-0 flex-1 items-center gap-2 text-xs font-semibold text-primary">
           <Plus weight="bold" className="size-4 shrink-0 text-secondary" aria-hidden="true" />
-          <span className="truncate">{isDragging ? dragTitle : compactTitle ?? title}</span>
+          <span className="truncate">
+            {isDragging ? (
+              dragTitle
+            ) : compactMobileTitle ? (
+              <>
+                <span className="sm:hidden">{compactMobileTitle}</span>
+                <span className="hidden sm:inline">{compactTitle ?? title}</span>
+              </>
+            ) : (
+              compactTitle ?? title
+            )}
+          </span>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <Button variant="secondary" size="sm" onClick={() => fileInputRef.current?.click()}>
             <TrayArrowUp weight="duotone" className="size-3.5" aria-hidden="true" />
             {selectFilesLabel}
