@@ -139,13 +139,18 @@ async function decodeViaWasmFallback(file: File): Promise<DecodedSource | null> 
     const rgba = await decodeHeicToRgba(fullBytes);
     const source = rgbaToCanvasSource(rgba);
     const previewCanvas = document.createElement('canvas');
-    previewCanvas.width = rgba.width;
-    previewCanvas.height = rgba.height;
-    const pCtx = previewCanvas.getContext('2d');
-    if (pCtx) {
-      source.draw(pCtx, 0, 0, rgba.width, rgba.height, rgba.width, rgba.height);
-      const previewBlob = await canvasToBlob(previewCanvas, 'image/jpeg', 0.85).catch(() => undefined);
-      source.beforePreviewBlob = previewBlob;
+    const maxPreviewDim = 1600;
+    const previewScale = Math.min(1, maxPreviewDim / Math.max(rgba.width, rgba.height));
+    previewCanvas.width = Math.max(1, Math.round(rgba.width * previewScale));
+    previewCanvas.height = Math.max(1, Math.round(rgba.height * previewScale));
+    try {
+      const pCtx = previewCanvas.getContext('2d');
+      if (pCtx) {
+        source.draw(pCtx, 0, 0, rgba.width, rgba.height, previewCanvas.width, previewCanvas.height);
+        const previewBlob = await canvasToBlob(previewCanvas, 'image/jpeg', 0.85).catch(() => undefined);
+        source.beforePreviewBlob = previewBlob;
+      }
+    } finally {
       previewCanvas.width = 0;
       previewCanvas.height = 0;
     }

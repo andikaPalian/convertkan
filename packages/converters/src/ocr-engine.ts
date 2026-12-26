@@ -212,7 +212,16 @@ async function renderPdfPagesForOcr(
       throwIfAborted(signal);
       const page = await doc.getPage(i);
       const baseViewport = page.getViewport({ scale: 1 });
-      const viewport = page.getViewport({ scale: 2.0 });
+      let ocrScale = 2.0;
+      const maxDim = Math.max(baseViewport.width * ocrScale, baseViewport.height * ocrScale);
+      if (maxDim > 2400) {
+        ocrScale *= 2400 / maxDim;
+      }
+      const area = baseViewport.width * ocrScale * baseViewport.height * ocrScale;
+      if (area > 12_000_000) {
+        ocrScale *= Math.sqrt(12_000_000 / area);
+      }
+      const viewport = page.getViewport({ scale: ocrScale });
 
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.floor(viewport.width));

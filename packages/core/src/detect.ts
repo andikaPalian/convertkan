@@ -96,7 +96,7 @@ function getExtension(filename?: string): string {
 }
 
 function sniffZipContainer(bytes: Uint8Array, ext: string): FormatId {
-  const sample = asciiAt(bytes, 0, Math.min(bytes.length, 4096));
+  const sample = asciiAt(bytes, 0, bytes.length);
   if (sample.includes('mimetypeapplication/epub+zip')) return 'epub';
   if (sample.includes('mimetypeapplication/vnd.oasis.opendocument.spreadsheet')) return 'ods';
   if (ext === 'docx' || sample.includes('word/')) return 'docx';
@@ -163,7 +163,19 @@ export function detectFormatFromBytes(
 ): DetectedFormat {
   const ext = getExtension(filename);
 
-  if (matchBytes(bytes, [0x25, 0x50, 0x44, 0x46, 0x2d])) return makeResult('pdf', 'magic');
+  // Check %PDF- within the first 1024 bytes (some valid PDFs have a leading preamble).
+  const pdfLimit = Math.min(1024, bytes.length - 5);
+  for (let i = 0; i <= pdfLimit; i += 1) {
+    if (
+      bytes[i] === 0x25 &&
+      bytes[i + 1] === 0x50 &&
+      bytes[i + 2] === 0x44 &&
+      bytes[i + 3] === 0x46 &&
+      bytes[i + 4] === 0x2d
+    ) {
+      return makeResult('pdf', 'magic');
+    }
+  }
   if (matchBytes(bytes, [0xff, 0xd8, 0xff])) return makeResult('jpg', 'magic');
   if (matchBytes(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) {
     return makeResult('png', 'magic');
@@ -192,13 +204,28 @@ export function detectFormatFromBytes(
   }
 
   // ISO BMFF ftyp box (HEIC, AVIF, M4A, MOV, 3GP, MP4)
-  if (asciiAt(bytes, 4, 4) === 'ftyp') {
-    const brand = asciiAt(bytes, 8, 4);
+  if (bytes.length >= 12 && asciiAt(bytes, 4, 4) === 'ftyp') {
+    const brand = asciiAt(bytes, 8, 4).toLowerCase();
+    const boxSize =
+      ((bytes[0]! << 24) | (bytes[1]! << 16) | (bytes[2]! << 8) | bytes[3]!) >>> 0;
+    const scanEnd = Math.min(bytes.length, boxSize >= 16 ? boxSize : bytes.length);
+    const compatBrands: string[] = [];
+    for (let offset = 16; offset + 4 <= scanEnd; offset += 4) {
+      compatBrands.push(asciiAt(bytes, offset, 4).toLowerCase());
+    }
+    // Check AVIF brands before classifying mif1/msf1 as HEIC.
+    if (
+      brand === 'avif' ||
+      brand === 'avis' ||
+      compatBrands.includes('avif') ||
+      compatBrands.includes('avis')
+    ) {
+      return makeResult('avif', 'magic');
+    }
     if (['heic', 'heix', 'hevc', 'hevx', 'mif1', 'msf1'].includes(brand)) {
       return makeResult('heic', 'magic');
     }
-    if (['avif', 'avis'].includes(brand)) return makeResult('avif', 'magic');
-    if (brand === 'M4A ' || brand === 'M4B ') return makeResult('m4a', 'magic');
+    if (brand === 'm4a ' || brand === 'm4b ') return makeResult('m4a', 'magic');
     if (brand === 'qt  ') return makeResult('mov', 'magic');
     if (brand.startsWith('3gp') || brand.startsWith('3g2')) return makeResult('3gp', 'magic');
     return makeResult('mp4', 'magic');

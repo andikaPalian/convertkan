@@ -14,18 +14,34 @@ export async function compressToTargetSize(
     maxIterations = 7,
   } = options;
 
+  if (!Number.isFinite(targetBytes) || targetBytes <= 0) {
+    throw new Error('Target file size must be a positive number.');
+  }
+  const maxIter = Math.max(1, Math.floor(maxIterations));
+
+  // Probe maxQuality first so already-small files finish in 1 encode instead of 7.
+  const maxBlob = await encodeAtQuality(maxQuality);
+  if (maxBlob.size <= targetBytes) {
+    return {
+      blob: maxBlob,
+      quality: maxQuality,
+      iterations: 1,
+      metTarget: true,
+    };
+  }
+
   let low = minQuality;
   let high = maxQuality;
   let bestUnder: { blob: Blob; quality: number } | null = null;
-  let smallestSeen: { blob: Blob; quality: number } | null = null;
-  let iterations = 0;
+  let smallestSeen: { blob: Blob; quality: number } = { blob: maxBlob, quality: maxQuality };
+  let iterations = 1;
 
-  for (let i = 0; i < maxIterations; i += 1) {
+  for (let i = 1; i < maxIter; i += 1) {
     iterations += 1;
     const mid = (low + high) / 2;
     const blob = await encodeAtQuality(mid);
 
-    if (!smallestSeen || blob.size < smallestSeen.blob.size) {
+    if (blob.size < smallestSeen.blob.size) {
       smallestSeen = { blob, quality: mid };
     }
 
@@ -49,8 +65,8 @@ export async function compressToTargetSize(
   }
 
   return {
-    blob: smallestSeen!.blob,
-    quality: smallestSeen!.quality,
+    blob: smallestSeen.blob,
+    quality: smallestSeen.quality,
     iterations,
     metTarget: false,
   };

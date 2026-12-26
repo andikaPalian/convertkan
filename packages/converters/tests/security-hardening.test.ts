@@ -12,6 +12,7 @@ import {
   jsonToYaml,
   watermarkPdf,
 } from '../src';
+import { isHeicBytes } from '../src/image-heic';
 import { stripJpegMetadata, stripPngMetadata } from '../src/pdf-engine';
 import { sanitizeArchivePath } from '../src/safe-unzip';
 
@@ -140,5 +141,21 @@ describe('Batch 1 security hardening regressions', () => {
     expect(() =>
       buildFfmpegArgs('in.mp4', 'out.mp4', { outputFormat: 'mp4', start: Number.POSITIVE_INFINITY }),
     ).toThrow();
+  });
+
+  it('does not treat mif1+avif files as HEIC and uses non-zero VP8 bitrate for WebM', () => {
+    const mif1Avif = new Uint8Array([
+      0, 0, 0, 0x18,
+      0x66, 0x74, 0x79, 0x70,
+      0x6d, 0x69, 0x66, 0x31,
+      0, 0, 0, 0,
+      0x61, 0x76, 0x69, 0x66,
+      0x6d, 0x69, 0x66, 0x31,
+    ]);
+    expect(isHeicBytes(mif1Avif, { name: 'photo.bin' })).toBe(false);
+    const webmArgs = buildFfmpegArgs('in.mp4', 'out.webm', { outputFormat: 'webm' });
+    const bvIdx = webmArgs.indexOf('-b:v');
+    expect(bvIdx).toBeGreaterThan(-1);
+    expect(webmArgs[bvIdx + 1]).not.toBe('0');
   });
 });

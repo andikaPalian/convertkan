@@ -22,6 +22,14 @@ export function isHeicBytes(
 ): boolean {
   if (bytes.length >= 12 && readAscii(bytes, 4, 4) === 'ftyp') {
     const brand = readAscii(bytes, 8, 4).toLowerCase();
+    if (brand === 'avif' || brand === 'avis') return false;
+    const boxSize =
+      ((bytes[0]! << 24) | (bytes[1]! << 16) | (bytes[2]! << 8) | bytes[3]!) >>> 0;
+    const scanEnd = Math.min(bytes.length, boxSize >= 16 ? boxSize : bytes.length);
+    for (let offset = 16; offset + 4 <= scanEnd; offset += 4) {
+      const compat = readAscii(bytes, offset, 4).toLowerCase();
+      if (compat === 'avif' || compat === 'avis') return false;
+    }
     if (HEIC_BRANDS.has(brand)) return true;
   }
   const type = (file?.type ?? '').toLowerCase();
@@ -34,11 +42,15 @@ export function isHeicBytes(
 
 async function loadLibHeif(): Promise<LibHeifModule> {
   if (!libHeifPromise) {
-    libHeifPromise = (async () => {
+    const promise = (async () => {
       const mod = await import('libheif-js/libheif-wasm/libheif-bundle.mjs');
       const instance = await mod.default();
       return instance;
     })();
+    libHeifPromise = promise;
+    promise.catch(() => {
+      if (libHeifPromise === promise) libHeifPromise = null;
+    });
   }
   return libHeifPromise;
 }

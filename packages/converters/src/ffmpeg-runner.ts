@@ -55,9 +55,7 @@ export async function runFfmpegDirect(
     if (targetBytes) {
       if (clipDuration <= 0) throw new MediaError('RANGE');
       const hasAudio =
-        !options.mute && !logBuffer.includes('Stream #0:0: Video:')
-          ? true
-          : !options.mute && /Audio:/i.test(logBuffer);
+        !options.mute && /Stream #\d+:\d+[^:]*:\s*Audio:/i.test(logBuffer);
       const plan = planTargetBitrates(targetBytes, clipDuration, hasAudio);
       targetVideoBitrate = plan.videoBitrate;
       targetAudioBitrate = plan.audioBitrate;

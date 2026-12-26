@@ -514,30 +514,39 @@ export async function renderPdfThumbnails(
 ): Promise<PdfThumbnailItem[]> {
   const pdfjsLib = await loadPdfJs();
   const data = new Uint8Array(await file.arrayBuffer());
-  const pdf = await pdfjsLib.getDocument({ data }).promise;
+  const loadingTask = pdfjsLib.getDocument({ data });
+  const pdf = await loadingTask.promise;
   const items: PdfThumbnailItem[] = [];
 
-  for (let i = 1; i <= pdf.numPages; i += 1) {
-    const page = await pdf.getPage(i);
-    const viewport = page.getViewport({ scale });
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.floor(viewport.width));
-    canvas.height = Math.max(1, Math.floor(viewport.height));
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('Canvas 2D context is unavailable.');
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    await page.render({ canvasContext: ctx, viewport, canvas }).promise;
-    items.push({
-      pageIndex: i - 1,
-      pageNumber: i,
-      dataUrl: canvas.toDataURL('image/jpeg', 0.72),
-      width: canvas.width,
-      height: canvas.height,
-    });
+  try {
+    for (let i = 1; i <= pdf.numPages; i += 1) {
+      const page = await pdf.getPage(i);
+      const viewport = page.getViewport({ scale });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.floor(viewport.width));
+      canvas.height = Math.max(1, Math.floor(viewport.height));
+      try {
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('Canvas 2D context is unavailable.');
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({ canvasContext: ctx, viewport, canvas }).promise;
+        items.push({
+          pageIndex: i - 1,
+          pageNumber: i,
+          dataUrl: canvas.toDataURL('image/jpeg', 0.72),
+          width: canvas.width,
+          height: canvas.height,
+        });
+      } finally {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+    }
+    return items;
+  } finally {
+    await loadingTask.destroy();
   }
-
-  return items;
 }
 
 export async function renderPdfPagePreview(
@@ -564,12 +573,17 @@ export async function renderPdfPagePreview(
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.floor(viewport.width));
     canvas.height = Math.max(1, Math.floor(viewport.height));
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('Canvas 2D context is unavailable.');
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    await page.render({ canvasContext: ctx, viewport, canvas }).promise;
-    return canvas.toDataURL('image/jpeg', 0.9);
+    try {
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Canvas 2D context is unavailable.');
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvasContext: ctx, viewport, canvas }).promise;
+      return canvas.toDataURL('image/jpeg', 0.9);
+    } finally {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
   } finally {
     await loadingTask.destroy();
   }
@@ -581,21 +595,26 @@ export async function extractPdfText(
 ): Promise<{ text: string; pages: number }> {
   const pdfjsLib = await loadPdfJs();
   const data = new Uint8Array(await file.arrayBuffer());
-  const pdf = await pdfjsLib.getDocument({ data }).promise;
+  const loadingTask = pdfjsLib.getDocument({ data });
+  const pdf = await loadingTask.promise;
   const sections: string[] = [];
 
-  for (let i = 1; i <= pdf.numPages; i += 1) {
-    const page = await pdf.getPage(i);
-    const content = await page.getTextContent();
-    const lines = content.items
-      .map((item) => ('str' in item ? item.str : ''))
-      .filter((s) => s.length > 0)
-      .join(' ');
-    sections.push(`--- Page ${i} ---\n${lines}`);
-    onProgress?.(Math.round((i / pdf.numPages) * 100));
-  }
+  try {
+    for (let i = 1; i <= pdf.numPages; i += 1) {
+      const page = await pdf.getPage(i);
+      const content = await page.getTextContent();
+      const lines = content.items
+        .map((item) => ('str' in item ? item.str : ''))
+        .filter((s) => s.length > 0)
+        .join(' ');
+      sections.push(`--- Page ${i} ---\n${lines}`);
+      onProgress?.(Math.round((i / pdf.numPages) * 100));
+    }
 
-  return { text: sections.join('\n\n'), pages: pdf.numPages };
+    return { text: sections.join('\n\n'), pages: pdf.numPages };
+  } finally {
+    await loadingTask.destroy();
+  }
 }
 
 export async function pdfToImages(
@@ -606,7 +625,8 @@ export async function pdfToImages(
   const pdfjsLib = await loadPdfJs();
   const baseName = (file.name || 'document.pdf').replace(/\.pdf$/i, '');
   const data = new Uint8Array(await file.arrayBuffer());
-  const pdf = await pdfjsLib.getDocument({ data }).promise;
+  const loadingTask = pdfjsLib.getDocument({ data });
+  const pdf = await loadingTask.promise;
   const scale = options.scale ?? 1.5;
   const mime =
     options.format === 'png'
@@ -616,27 +636,40 @@ export async function pdfToImages(
         : 'image/jpeg';
 
   const results: Array<{ name: string; blob: Blob }> = [];
-  for (let i = 1; i <= pdf.numPages; i += 1) {
-    const page = await pdf.getPage(i);
-    const viewport = page.getViewport({ scale });
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.floor(viewport.width));
-    canvas.height = Math.max(1, Math.floor(viewport.height));
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('Canvas 2D context is unavailable.');
-    await page.render({ canvasContext: ctx, viewport, canvas }).promise;
-    const blob = await canvasToBlobAsync(
-      canvas,
-      mime,
-      options.format === 'png' ? undefined : (options.quality ?? 0.85),
-    );
-    results.push({
-      name: `${baseName}-page-${i}.${options.format}`,
-      blob,
-    });
-    onProgress?.(Math.round((i / pdf.numPages) * 100));
+  try {
+    for (let i = 1; i <= pdf.numPages; i += 1) {
+      const page = await pdf.getPage(i);
+      const viewport = page.getViewport({ scale });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.floor(viewport.width));
+      canvas.height = Math.max(1, Math.floor(viewport.height));
+      try {
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('Canvas 2D context is unavailable.');
+        if (options.format === 'jpg') {
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+        await page.render({ canvasContext: ctx, viewport, canvas }).promise;
+        const blob = await canvasToBlobAsync(
+          canvas,
+          mime,
+          options.format === 'png' ? undefined : (options.quality ?? 0.85),
+        );
+        results.push({
+          name: `${baseName}-page-${i}.${options.format}`,
+          blob,
+        });
+      } finally {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+      onProgress?.(Math.round((i / pdf.numPages) * 100));
+    }
+    return results;
+  } finally {
+    await loadingTask.destroy();
   }
-  return results;
 }
 
 export async function compressPdf(
@@ -696,68 +729,98 @@ export async function compressPdf(
   }
 
   const pdfjsLib = await loadPdfJs();
-  const pdf = await pdfjsLib.getDocument({ data: originalBytes }).promise;
+  const loadingTask = pdfjsLib.getDocument({ data: originalBytes });
+  const pdf = await loadingTask.promise;
   const target = options.targetBytes ?? Math.round(originalBytes.byteLength * 0.55);
 
   const renderPagesAtScale = async (scale: number) => {
     const rendered: Array<{ canvas: HTMLCanvasElement; width: number; height: number }> = [];
-    for (let i = 1; i <= pdf.numPages; i += 1) {
-      const page = await pdf.getPage(i);
-      const viewport = page.getViewport({ scale });
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.max(1, Math.floor(viewport.width));
-      canvas.height = Math.max(1, Math.floor(viewport.height));
-      const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('Canvas 2D context is unavailable.');
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      await page.render({ canvasContext: ctx, viewport, canvas }).promise;
-      rendered.push({ canvas, width: viewport.width, height: viewport.height });
+    try {
+      for (let i = 1; i <= pdf.numPages; i += 1) {
+        const page = await pdf.getPage(i);
+        let viewport = page.getViewport({ scale });
+        const maxDim = Math.max(viewport.width, viewport.height);
+        if (maxDim > 1800) {
+          viewport = page.getViewport({ scale: scale * (1800 / maxDim) });
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.floor(viewport.width));
+        canvas.height = Math.max(1, Math.floor(viewport.height));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          canvas.width = 0;
+          canvas.height = 0;
+          throw new Error('Canvas 2D context is unavailable.');
+        }
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({ canvasContext: ctx, viewport, canvas }).promise;
+        rendered.push({ canvas, width: viewport.width, height: viewport.height });
+      }
+      return rendered;
+    } catch (err) {
+      for (const rp of rendered) {
+        rp.canvas.width = 0;
+        rp.canvas.height = 0;
+      }
+      throw err;
     }
-    return rendered;
   };
 
   let scale = 1.25;
   let bestResult: { blob: Blob; metTarget: boolean } | null = null;
 
-  for (let step = 0; step < 3; step += 1) {
-    const renderedPages = await renderPagesAtScale(scale);
-    onProgress?.(35 + step * 20);
+  try {
+    for (let step = 0; step < 3; step += 1) {
+      const renderedPages = await renderPagesAtScale(scale);
+      onProgress?.(35 + step * 20);
 
-    const buildPdfAtQuality = async (quality: number): Promise<Blob> => {
-      const out = await PDFDocument.create();
-      for (const rp of renderedPages) {
-        const jpgBlob = await canvasToBlobAsync(rp.canvas, 'image/jpeg', quality);
-        const img = await out.embedJpg(new Uint8Array(await jpgBlob.arrayBuffer()));
-        const page = out.addPage([rp.width, rp.height]);
-        page.drawImage(img, { x: 0, y: 0, width: rp.width, height: rp.height });
+      let search: Awaited<ReturnType<typeof compressToTargetSize>>;
+      try {
+        const buildPdfAtQuality = async (quality: number): Promise<Blob> => {
+          const out = await PDFDocument.create();
+          for (const rp of renderedPages) {
+            const jpgBlob = await canvasToBlobAsync(rp.canvas, 'image/jpeg', quality);
+            const img = await out.embedJpg(new Uint8Array(await jpgBlob.arrayBuffer()));
+            const page = out.addPage([rp.width, rp.height]);
+            page.drawImage(img, { x: 0, y: 0, width: rp.width, height: rp.height });
+          }
+          stripPdfMetadata(out);
+          return toPdfBlob(await out.save({ useObjectStreams: true }));
+        };
+
+        search = await compressToTargetSize(buildPdfAtQuality, {
+          targetBytes: target,
+          minQuality: 0.25,
+          maxQuality: 0.85,
+          maxIterations: 5,
+        });
+      } finally {
+        for (const rp of renderedPages) {
+          rp.canvas.width = 0;
+          rp.canvas.height = 0;
+        }
       }
-      return toPdfBlob(await out.save({ useObjectStreams: true }));
+
+      if (!bestResult || search.blob.size < bestResult.blob.size) {
+        bestResult = { blob: search.blob, metTarget: search.metTarget };
+      }
+      if (search.metTarget) {
+        onProgress?.(100);
+        return { blob: search.blob, metTarget: true, pages };
+      }
+      scale *= 0.78;
+    }
+
+    onProgress?.(100);
+    return {
+      blob: bestResult!.blob,
+      metTarget: bestResult!.metTarget,
+      pages,
     };
-
-    const search = await compressToTargetSize(buildPdfAtQuality, {
-      targetBytes: target,
-      minQuality: 0.25,
-      maxQuality: 0.85,
-      maxIterations: 5,
-    });
-
-    if (!bestResult || search.blob.size < bestResult.blob.size) {
-      bestResult = { blob: search.blob, metTarget: search.metTarget };
-    }
-    if (search.metTarget) {
-      onProgress?.(100);
-      return { blob: search.blob, metTarget: true, pages };
-    }
-    scale *= 0.78;
+  } finally {
+    await loadingTask.destroy();
   }
-
-  onProgress?.(100);
-  return {
-    blob: bestResult!.blob,
-    metTarget: bestResult!.metTarget,
-    pages,
-  };
 }
 
 export interface PdfVisualSignOptions {
@@ -846,39 +909,44 @@ export async function extractPdfStructuredPages(
 ): Promise<StructuredPdfPage[]> {
   const pdfjsLib = await loadPdfJs();
   const data = new Uint8Array(await file.arrayBuffer());
-  const pdf = await pdfjsLib.getDocument({ data }).promise;
+  const loadingTask = pdfjsLib.getDocument({ data });
+  const pdf = await loadingTask.promise;
   const pages: StructuredPdfPage[] = [];
 
-  for (let i = 1; i <= pdf.numPages; i += 1) {
-    const page = await pdf.getPage(i);
-    const content = await page.getTextContent();
-    const rows = new Map<number, Array<{ x: number; text: string; size: number }>>();
+  try {
+    for (let i = 1; i <= pdf.numPages; i += 1) {
+      const page = await pdf.getPage(i);
+      const content = await page.getTextContent();
+      const rows = new Map<number, Array<{ x: number; text: string; size: number }>>();
 
-    for (const item of content.items) {
-      if (!('str' in item) || !item.str.trim()) continue;
-      const transform = item.transform as number[];
-      const x = transform[4] ?? 0;
-      const y = transform[5] ?? 0;
-      const size = Math.max(6, Math.hypot(transform[0] ?? 0, transform[1] ?? 0) || item.height || 11);
-      const yKey = Math.round(y / 3) * 3;
-      const list = rows.get(yKey) ?? [];
-      list.push({ x, text: item.str, size });
-      rows.set(yKey, list);
+      for (const item of content.items) {
+        if (!('str' in item) || !item.str.trim()) continue;
+        const transform = item.transform as number[];
+        const x = transform[4] ?? 0;
+        const y = transform[5] ?? 0;
+        const size = Math.max(6, Math.hypot(transform[0] ?? 0, transform[1] ?? 0) || item.height || 11);
+        const yKey = Math.round(y / 3) * 3;
+        const list = rows.get(yKey) ?? [];
+        list.push({ x, text: item.str, size });
+        rows.set(yKey, list);
+      }
+
+      const sortedRows = Array.from(rows.entries()).sort((a, b) => b[0] - a[0]);
+      const lines = sortedRows.map(([, items]) => {
+        items.sort((a, b) => a.x - b.x);
+        const text = items.map((it) => it.text).join(' ').replace(/\s+/g, ' ').trim();
+        const maxSize = items.reduce((max, it) => Math.max(max, it.size), 0);
+        return { text, fontSize: maxSize };
+      });
+
+      pages.push({ pageNumber: i, lines });
+      onProgress?.(Math.round((i / pdf.numPages) * 100));
     }
 
-    const sortedRows = Array.from(rows.entries()).sort((a, b) => b[0] - a[0]);
-    const lines = sortedRows.map(([, items]) => {
-      items.sort((a, b) => a.x - b.x);
-      const text = items.map((it) => it.text).join(' ').replace(/\s+/g, ' ').trim();
-      const maxSize = items.reduce((max, it) => Math.max(max, it.size), 0);
-      return { text, fontSize: maxSize };
-    });
-
-    pages.push({ pageNumber: i, lines });
-    onProgress?.(Math.round((i / pdf.numPages) * 100));
+    return pages;
+  } finally {
+    await loadingTask.destroy();
   }
-
-  return pages;
 }
 
 export async function pdfToMarkdown(

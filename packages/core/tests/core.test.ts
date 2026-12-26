@@ -90,6 +90,27 @@ describe('detectFormatFromBytes', () => {
         new Uint8Array([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63]),
       ),
     ).toMatchObject({ id: 'heic', confidence: 'magic' });
+    // AVIF with ISO BMFF major brand mif1 and compatible brand avif must be detected as avif.
+    expect(
+      detectFormatFromBytes(
+        new Uint8Array([
+          0, 0, 0, 0x18,
+          0x66, 0x74, 0x79, 0x70, // ftyp
+          0x6d, 0x69, 0x66, 0x31, // mif1
+          0, 0, 0, 0,
+          0x61, 0x76, 0x69, 0x66, // avif
+          0x6d, 0x69, 0x66, 0x31, // mif1
+        ]),
+        'photo.bin',
+      ),
+    ).toMatchObject({ id: 'avif', confidence: 'magic' });
+    // PDF header at non-zero offset within first 1024 bytes.
+    expect(
+      detectFormatFromBytes(
+        new Uint8Array([0x0a, 0x0d, 0x20, ...new TextEncoder().encode('%PDF-1.7')]),
+        'doc.bin',
+      ),
+    ).toMatchObject({ id: 'pdf', confidence: 'magic' });
   });
 
   it('detects SVG via text inspection', () => {
@@ -224,6 +245,18 @@ describe('compressToTargetSize', () => {
     );
     expect(result.metTarget).toBe(false);
     expect(result.blob.size).toBeLessThan(850);
+  });
+
+  it('returns in 1 iteration when maxQuality already satisfies targetBytes and rejects invalid target', async () => {
+    const result = await compressToTargetSize(
+      async () => new Blob([new Uint8Array(100)]),
+      { targetBytes: 500, maxIterations: 7 },
+    );
+    expect(result.metTarget).toBe(true);
+    expect(result.iterations).toBe(1);
+    await expect(
+      compressToTargetSize(async () => new Blob([new Uint8Array(10)]), { targetBytes: 0 }),
+    ).rejects.toThrow(/positive/i);
   });
 });
 

@@ -88,12 +88,20 @@ export function useWakeLock(active: boolean): void {
     const acquire = async () => {
       if (released || document.visibilityState !== 'visible') return;
       try {
+        if (sentinel) {
+          const prev = sentinel;
+          sentinel = null;
+          void prev.release().catch(() => {});
+        }
         const lock = await navigator.wakeLock.request('screen');
         if (released) {
           void lock.release().catch(() => {});
           return;
         }
         sentinel = lock;
+        lock.addEventListener?.('release', () => {
+          if (sentinel === lock) sentinel = null;
+        });
       } catch {
         // Ignore rejections caused by battery saver mode or browser policy.
       }

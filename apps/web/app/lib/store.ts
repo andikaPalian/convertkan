@@ -12,10 +12,17 @@ export interface QueuedFileItem {
   memory: DeviceMemoryAssessment;
 }
 
+function createFileId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 export async function prepareFiles(files: File[]): Promise<QueuedFileItem[]> {
   const formats = await runLocal((api) => api.detect(files));
   return files.map((file, index) => ({
-    id: crypto.randomUUID(),
+    id: createFileId(),
     file,
     detected: formats[index]!,
     memory: assessDeviceMemory(file.size, 3),

@@ -102,13 +102,17 @@ async function loadMozJpeg(options?: CodecInitOptions): Promise<MozJpegModule> {
     return factory({ noInitialRun: true, ...buildEmscriptenOptions(options.wasmUrl, options.wasmBinary) });
   }
   if (!mozJpegPromise) {
-    mozJpegPromise = (async () => {
+    const promise = (async () => {
       const [{ default: factory }, { default: wasmUrl }] = await Promise.all([
         import('@jsquash/jpeg/codec/enc/mozjpeg_enc.js'),
         import('@jsquash/jpeg/codec/enc/mozjpeg_enc.wasm?url'),
       ]);
       return factory({ noInitialRun: true, locateFile: () => wasmUrl });
     })();
+    mozJpegPromise = promise;
+    promise.catch(() => {
+      if (mozJpegPromise === promise) mozJpegPromise = null;
+    });
   }
   return mozJpegPromise;
 }
@@ -121,7 +125,7 @@ async function loadOxiPng(options?: CodecInitOptions): Promise<OxiPngModule> {
     return mod;
   }
   if (!oxiPngPromise) {
-    oxiPngPromise = (async () => {
+    const promise = (async () => {
       const [mod, { default: wasmUrl }] = await Promise.all([
         import('@jsquash/oxipng/codec/pkg/squoosh_oxipng.js'),
         import('@jsquash/oxipng/codec/pkg/squoosh_oxipng_bg.wasm?url'),
@@ -129,6 +133,10 @@ async function loadOxiPng(options?: CodecInitOptions): Promise<OxiPngModule> {
       await mod.default(wasmUrl);
       return mod;
     })();
+    oxiPngPromise = promise;
+    promise.catch(() => {
+      if (oxiPngPromise === promise) oxiPngPromise = null;
+    });
   }
   return oxiPngPromise;
 }
@@ -139,13 +147,17 @@ async function loadAvifEnc(options?: CodecInitOptions): Promise<AvifEncModule> {
     return factory({ noInitialRun: true, ...buildEmscriptenOptions(options.wasmUrl, options.wasmBinary) });
   }
   if (!avifEncPromise) {
-    avifEncPromise = (async () => {
+    const promise = (async () => {
       const [{ default: factory }, { default: wasmUrl }] = await Promise.all([
         import('@jsquash/avif/codec/enc/avif_enc.js'),
         import('@jsquash/avif/codec/enc/avif_enc.wasm?url'),
       ]);
       return factory({ noInitialRun: true, locateFile: () => wasmUrl });
     })();
+    avifEncPromise = promise;
+    promise.catch(() => {
+      if (avifEncPromise === promise) avifEncPromise = null;
+    });
   }
   return avifEncPromise;
 }
@@ -156,13 +168,17 @@ async function loadAvifDec(options?: CodecInitOptions): Promise<AvifDecModule> {
     return factory({ noInitialRun: true, ...buildEmscriptenOptions(options.wasmUrl, options.wasmBinary) });
   }
   if (!avifDecPromise) {
-    avifDecPromise = (async () => {
+    const promise = (async () => {
       const [{ default: factory }, { default: wasmUrl }] = await Promise.all([
         import('@jsquash/avif/codec/dec/avif_dec.js'),
         import('@jsquash/avif/codec/dec/avif_dec.wasm?url'),
       ]);
       return factory({ noInitialRun: true, locateFile: () => wasmUrl });
     })();
+    avifDecPromise = promise;
+    promise.catch(() => {
+      if (avifDecPromise === promise) avifDecPromise = null;
+    });
   }
   return avifDecPromise;
 }

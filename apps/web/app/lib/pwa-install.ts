@@ -83,12 +83,10 @@ export function usePwaInstall() {
   const promptInstall = useCallback(async (): Promise<'accepted' | 'dismissed' | 'unavailable'> => {
     const promptEvent = deferredPrompt;
     if (!promptEvent) return 'unavailable';
+    deferredPrompt = null;
+    notify();
     await promptEvent.prompt();
     const choice = await promptEvent.userChoice;
-    if (choice.outcome === 'accepted') {
-      deferredPrompt = null;
-      notify();
-    }
     return choice.outcome;
   }, []);
 

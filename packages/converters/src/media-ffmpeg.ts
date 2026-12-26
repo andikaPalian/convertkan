@@ -206,7 +206,7 @@ export function buildFfmpegArgs(
     if (options.targetVideoBitrate) {
       args.push('-b:v', `${Math.round(options.targetVideoBitrate / 1000)}k`);
     } else {
-      args.push('-crf', CRF_BY_QUALITY[options.quality ?? 'medium'], '-b:v', '0');
+      args.push('-crf', CRF_BY_QUALITY[options.quality ?? 'medium'], '-b:v', '1M');
     }
   } else {
     args.push('-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p');

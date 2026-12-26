@@ -263,6 +263,7 @@ export default function ToolPage() {
   const [error, setError] = useState<string | null>(null);
   const [outputs, setOutputs] = useState<OutputItem[]>([]);
   const abortRef = useRef<AbortController | null>(null);
+  const runIdRef = useRef(0);
   const [mediaCapabilities, setMediaCapabilities] = useState<MediaCapabilities | undefined>();
   const [mediaMetadata, setMediaMetadata] = useState<{
     file: File;
@@ -289,6 +290,11 @@ export default function ToolPage() {
   const [selectedPresetId, setSelectedPresetId] = useState<string>(
     activePresetFromRoute?.id ?? '',
   );
+  const isImageCompressRoute = location.pathname.includes('/compress/image');
+  const isStrictPdfTarget =
+    slug.includes('200kb') ||
+    Boolean(activePresetFromRoute?.maxBytes && activePresetFromRoute.maxBytes <= 512 * 1024);
+
   const [imgFormat, setImgFormat] = useState<RasterOutputFormat>(
     activePresetFromRoute?.outputFormat === 'png'
       ? 'png'
@@ -298,14 +304,16 @@ export default function ToolPage() {
   );
   const [imgCodec, setImgCodec] = useState<ImageCodecMode>('pro');
   const [useTargetSize, setUseTargetSize] = useState<boolean>(
-    Boolean(activePresetFromRoute?.maxBytes || slug.includes('compress') || slug.includes('200kb')),
+    Boolean(
+      (activePresetFromRoute?.maxBytes && activePresetFromRoute.outputFormat !== 'mp4') ||
+        isImageCompressRoute ||
+        slug.includes('200kb'),
+    ),
   );
   const [targetKb, setTargetKb] = useState<number>(
     activePresetFromRoute?.maxBytes
       ? Math.round(activePresetFromRoute.maxBytes / 1024)
-      : toolKind === 'pdf-compress'
-        ? 200
-        : 200,
+      : 200,
   );
   const [manualQuality, setManualQuality] = useState<number>(82);
   const [maxWidth, setMaxWidth] = useState<string>(
@@ -326,7 +334,7 @@ export default function ToolPage() {
     defaultWatermarkState(lang, toolKind === 'watermark-id' ? 'id' : 'pdf'),
   );
   const [pdfCompressMode, setPdfCompressMode] = useState<'vector' | 'balanced' | 'strong'>(
-    slug.includes('200kb') || activePresetFromRoute?.maxBytes ? 'strong' : 'vector',
+    isStrictPdfTarget ? 'strong' : 'vector',
   );
   const [pdfImageFormat, setPdfImageFormat] = useState<Exclude<RasterOutputFormat, 'avif'>>('jpg');
   const [thumbnails, setThumbnails] = useState<OrganizePageItem[]>([]);
@@ -395,22 +403,40 @@ export default function ToolPage() {
     };
   }, [outputs]);
 
-  // Cleanup active media jobs on unmount
+  // Cleanup active jobs on unmount
   useEffect(() => {
     return () => {
+      runIdRef.current += 1;
       abortRef.current?.abort();
     };
   }, []);
 
   // Sync preset & media settings when route changes
   useEffect(() => {
+    runIdRef.current += 1;
     abortRef.current?.abort();
+    setBusy(false);
     setError(null);
     replaceOutputs([]);
     setExtractedText('');
     setPdfPassword('');
     setPdfPasswordConfirm('');
     setShowPassword(false);
+    setSelectedPresetId(activePresetFromRoute?.id ?? '');
+    setUseTargetSize(
+      Boolean(
+        (activePresetFromRoute?.maxBytes && activePresetFromRoute.outputFormat !== 'mp4') ||
+          isImageCompressRoute ||
+          slug.includes('200kb'),
+      ),
+    );
+    setTargetKb(
+      activePresetFromRoute?.maxBytes ? Math.round(activePresetFromRoute.maxBytes / 1024) : 200,
+    );
+    setMaxWidth(activePresetFromRoute?.width ? String(activePresetFromRoute.width) : '');
+    setAspectRatio(activePresetFromRoute?.aspectRatio ?? '');
+    setImageAdvancedOpen(Boolean(activePresetFromRoute?.width || activePresetFromRoute?.aspectRatio));
+    setPdfCompressMode(isStrictPdfTarget ? 'strong' : 'vector');
     if (toolKind === 'watermark-id' || toolKind === 'pdf-watermark') {
       setWatermarkState(defaultWatermarkState(lang, toolKind === 'watermark-id' ? 'id' : 'pdf'));
     }
@@ -420,14 +446,22 @@ export default function ToolPage() {
     if (toolKind === 'image-edit') {
       setImageEditState(defaultImageEditState());
     }
-    if (location.pathname.includes('/convert/png-to-jpg') || location.pathname.includes('/convert/webp-to-jpg')) {
+    if (
+      activePresetFromRoute?.outputFormat === 'jpg' ||
+      location.pathname.includes('/convert/png-to-jpg') ||
+      location.pathname.includes('/convert/webp-to-jpg') ||
+      location.pathname.includes('/convert/heic-to-jpg')
+    ) {
       setImgFormat('jpg');
     } else if (
+      activePresetFromRoute?.outputFormat === 'png' ||
       location.pathname.includes('/convert/jpg-to-png') ||
       location.pathname.includes('/convert/webp-to-png') ||
       location.pathname.includes('/convert/heic-to-png')
     ) {
       setImgFormat('png');
+    } else if (activePresetFromRoute?.outputFormat === 'webp') {
+      setImgFormat('webp');
     }
     if (toolKind === 'spreadsheet') {
       setSheetInspect(undefined);
@@ -456,24 +490,10 @@ export default function ToolPage() {
         nextMedia.outputFormat = 'mp4';
       }
       setMediaSettings(nextMedia);
-      setSelectedPresetId(activePresetFromRoute?.id ?? '');
       setForceFfmpegFallback(false);
       setFfmpegStage(null);
     }
-    if (activePresetFromRoute) {
-      setSelectedPresetId(activePresetFromRoute.id);
-      if (activePresetFromRoute.maxBytes && activePresetFromRoute.outputFormat !== 'mp4') {
-        setUseTargetSize(true);
-        setTargetKb(Math.round(activePresetFromRoute.maxBytes / 1024));
-      }
-      if (activePresetFromRoute.width) {
-        setMaxWidth(String(activePresetFromRoute.width));
-      }
-      if (activePresetFromRoute.aspectRatio) {
-        setAspectRatio(activePresetFromRoute.aspectRatio);
-      }
-    }
-  }, [activePresetFromRoute, lang, location.pathname, toolKind]);
+  }, [activePresetFromRoute, isImageCompressRoute, isStrictPdfTarget, lang, location.pathname, slug, toolKind]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || window.innerWidth >= 1024 || outputs.length === 0) return;
@@ -741,20 +761,22 @@ export default function ToolPage() {
     });
   };
 
-  const finishOutputs = (next: OutputItem[], presetId?: string) => {
-    replaceOutputs(next);
-    logJobHistory(next, presetId);
-  };
-
-  const handleReplaceOrganizeFile = async (picked: File) => {
-    clearFiles();
-    replaceOutputs([]);
-    await handleFilesSelected([picked]);
-  };
-
-  const isOrganizePdf = toolKind === 'pdf-organize';
-
   const handleRun = async () => {
+    const currentRunId = runIdRef.current + 1;
+    runIdRef.current = currentRunId;
+    const isStaleRun = () => runIdRef.current !== currentRunId;
+    const finishOutputs = (next: OutputItem[], presetId?: string) => {
+      if (isStaleRun()) {
+        for (const item of next) {
+          URL.revokeObjectURL(item.url);
+          if (item.beforeUrl) URL.revokeObjectURL(item.beforeUrl);
+        }
+        return;
+      }
+      replaceOutputs(next);
+      logJobHistory(next, presetId);
+    };
+
     setError(null);
     setBusy(true);
     setProgress(5);
@@ -1455,7 +1477,7 @@ export default function ToolPage() {
         setProgress(100);
       }
     } catch (err) {
-      if ((err as Error)?.name === 'AbortError') return;
+      if (isStaleRun() || (err as Error)?.name === 'AbortError') return;
       setError(
         isMediaTool
           ? formatMediaError(err, lang)
@@ -1464,9 +1486,19 @@ export default function ToolPage() {
             : 'Unexpected error during processing.',
       );
     } finally {
-      setBusy(false);
+      if (!isStaleRun()) {
+        setBusy(false);
+      }
     }
   };
+
+  const handleReplaceOrganizeFile = async (picked: File) => {
+    clearFiles();
+    replaceOutputs([]);
+    await handleFilesSelected([picked]);
+  };
+
+  const isOrganizePdf = toolKind === 'pdf-organize';
 
   const handleDownloadAllZip = async () => {
     const blob = await runLocal((api) =>
@@ -1474,7 +1506,7 @@ export default function ToolPage() {
     );
     const url = URL.createObjectURL(blob);
     triggerDownload(url, 'convertkan-results.zip');
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
   };
 
   const normalizedPath = location.pathname.replace(/^\/(en|id)(?=\/|$)/, '') || '/';
@@ -2189,7 +2221,7 @@ export default function ToolPage() {
                           const blob = new Blob([textOutput], { type: 'text/plain;charset=utf-8' });
                           const url = URL.createObjectURL(blob);
                           triggerDownload(url, `converted.${ext}`);
-                          setTimeout(() => URL.revokeObjectURL(url), 1000);
+                          setTimeout(() => URL.revokeObjectURL(url), 30000);
                         }}
                       >
                         <DownloadSimple weight="bold" className="size-3.5" aria-hidden="true" />

@@ -446,6 +446,12 @@ export default function HomePage() {
           : 'Share again or select files from your device.',
       );
     };
+    if (!navigator.serviceWorker?.controller) {
+      fail();
+      return () => {
+        channel.port1.close();
+      };
+    }
     const timer = window.setTimeout(fail, 5000);
     channel.port1.onmessage = ({ data }: MessageEvent<File[]>) => {
       clearTimeout(timer);
@@ -453,7 +459,11 @@ export default function HomePage() {
       if (data.length) void handleFilesSelected(data);
       else fail();
     };
-    navigator.serviceWorker?.controller?.postMessage({ type: 'take-share', token }, [channel.port2]);
+    navigator.serviceWorker.controller.postMessage({ type: 'take-share', token }, [channel.port2]);
+    return () => {
+      clearTimeout(timer);
+      channel.port1.close();
+    };
   }, [handleFilesSelected, isId]);
 
   const handleDragOver = (event: DragEvent<HTMLDivElement>) => {
@@ -484,7 +494,7 @@ export default function HomePage() {
     a.href = url;
     a.download = 'convertkan-bundle.zip';
     a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
     setZipStatus(t('dropzone.zipSuccess'));
   };
 
