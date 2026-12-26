@@ -516,6 +516,19 @@ test('mobile CustomSelect opens bottom sheet and Web Share button invokes naviga
       () => (window as unknown as { __sharedCalls?: Array<{ fileCount: number }> }).__sharedCalls,
     ),
   ).toEqual([expect.objectContaining({ fileCount: 1 })]);
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const desktopShareBtn = page.getByRole('button', { name: 'Share', exact: true });
+  await expect(desktopShareBtn).toBeVisible();
+  await desktopShareBtn.click();
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { __sharedCalls?: Array<{ fileCount: number }> }).__sharedCalls,
+    ),
+  ).toEqual([
+    expect.objectContaining({ fileCount: 1 }),
+    expect.objectContaining({ fileCount: 1 }),
+  ]);
 });
 
 test('mobile signature pad supports undo and edit-image exposes direct crop box', async ({ page }) => {

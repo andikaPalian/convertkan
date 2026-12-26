@@ -1808,7 +1808,21 @@ export default function ToolPage() {
                     </span>
                   </h2>
                   {outputs.length > 1 ? (
-                    <span className="hidden lg:inline-flex">
+                    <div className="hidden items-center gap-2 lg:inline-flex">
+                      {canShareOutputs ? (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() =>
+                            void shareFilesOrFallback(outputs, titleLabel, () => {
+                              void handleDownloadAllZip().catch((error) => setError(String(error)));
+                            })
+                          }
+                        >
+                          <ShareNetwork weight="bold" className="size-3.5" aria-hidden="true" />
+                          <span>{lang === 'id' ? 'Bagikan' : 'Share'}</span>
+                        </Button>
+                      ) : null}
                       <Button
                         variant="primary"
                         size="sm"
@@ -1819,7 +1833,7 @@ export default function ToolPage() {
                         <FileZip weight="duotone" className="size-4" aria-hidden="true" />
                         {lang === 'id' ? 'Unduh Semua (.ZIP)' : 'Download All (.ZIP)'}
                       </Button>
-                    </span>
+                    </div>
                   ) : null}
                 </div>
 
@@ -1880,6 +1894,22 @@ export default function ToolPage() {
                               {lang === 'id' ? 'Lihat' : 'View'}
                             </span>
                           </a>
+                        ) : null}
+                        {outputs.length === 1 && canShareOutputs ? (
+                          <span className="hidden lg:inline-flex">
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() =>
+                                void shareFilesOrFallback([item], titleLabel, () =>
+                                  triggerDownload(item.url, item.name),
+                                )
+                              }
+                            >
+                              <ShareNetwork weight="bold" className="size-3.5" aria-hidden="true" />
+                              <span>{lang === 'id' ? 'Bagikan' : 'Share'}</span>
+                            </Button>
+                          </span>
                         ) : null}
                         <span className={outputs.length === 1 ? 'hidden lg:inline-flex' : 'inline-flex'}>
                           <Button
