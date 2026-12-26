@@ -49,6 +49,10 @@ for (const route of routes) {
     assets.add(match[1]);
   }
 }
+for (const extra of ['theme-init.js', 'manifest.webmanifest', 'icon-512.png', 'icon-192.png']) {
+  const full = join(clientDir, extra);
+  if (existsSync(full)) hash.update(readFileSync(full));
+}
 const worker = join(clientDir, 'sw.js');
 const source = readFileSync(worker, 'utf8');
 writeFileSync(worker, source

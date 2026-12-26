@@ -161,6 +161,30 @@ body {
   display: none;
 }
 
+/* Pre-hydration seamless handoff curtain matching Android/iOS OS splash icon center */
+html.ck-splash-boot::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 98;
+  background-color: var(--bg-canvas);
+  pointer-events: none;
+}
+
+html.ck-splash-boot::after {
+  content: '';
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 84px;
+  height: 84px;
+  transform: translate(-50%, -50%);
+  z-index: 99;
+  border-radius: 22px;
+  background: #efc543 url('/icon-maskable-512.png') center / cover no-repeat;
+  pointer-events: none;
+}
+
 /* Mobile & PWA launch splash screen (GPU-composited, auto-disabled under prefers-reduced-motion) */
 .ck-splash-root {
   opacity: 1;
@@ -249,16 +273,16 @@ body {
 
 @keyframes ck-splash-emblem {
   0% {
-    opacity: 0;
-    transform: translate3d(0, 18px, 0) scale(0.76) rotate(-4deg);
-  }
-  65% {
     opacity: 1;
-    transform: translate3d(0, -3px, 0) scale(1.04) rotate(0.5deg);
+    transform: translate3d(0, 0, 0) scale(1.06);
+  }
+  55% {
+    opacity: 1;
+    transform: translate3d(0, -2px, 0) scale(0.985);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 

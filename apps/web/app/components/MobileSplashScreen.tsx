@@ -54,6 +54,7 @@ export function MobileSplashScreen({ lang }: { lang: 'en' | 'id' }) {
         alreadySeen,
       })
     ) {
+      document.documentElement.classList.remove('ck-splash-boot');
       return;
     }
 
@@ -68,12 +69,12 @@ export function MobileSplashScreen({ lang }: { lang: 'en' | 'id' }) {
     exitTimerRef.current = window.setTimeout(() => {
       setPhase('exiting');
       exitTimerRef.current = null;
-    }, 920);
+    }, 860);
 
     doneTimerRef.current = window.setTimeout(() => {
       setPhase('done');
       doneTimerRef.current = null;
-    }, 1280);
+    }, 1200);
 
     return () => {
       if (exitTimerRef.current !== null) {
@@ -86,6 +87,12 @@ export function MobileSplashScreen({ lang }: { lang: 'en' | 'id' }) {
       }
     };
   }, []);
+
+  useIsomorphicLayoutEffect(() => {
+    if (phase === 'active' || phase === 'done') {
+      document.documentElement.classList.remove('ck-splash-boot');
+    }
+  }, [phase]);
 
   if (phase === 'idle' || phase === 'done') {
     return null;
@@ -122,62 +129,60 @@ export function MobileSplashScreen({ lang }: { lang: 'en' | 'id' }) {
       {/* Warm ambient depth halo behind the emblem */}
       <div className="ck-splash-glow pointer-events-none absolute size-[340px] rounded-full" />
 
-      <div className="relative flex flex-col items-center">
-        {/* Emblem stage with converging pastel format pills & ink pulse ring */}
-        <div className="relative flex size-24 items-center justify-center">
-          <span className="ck-splash-ring pointer-events-none absolute inset-0 rounded-[26px] border-2 border-ink" />
+      <div className="relative flex size-24 items-center justify-center">
+        <span className="ck-splash-ring pointer-events-none absolute inset-0 rounded-[26px] border-2 border-ink" />
 
-          {CONVERGING_CHIPS.map((chip) => (
-            <span
-              key={chip.label}
-              className={`pointer-events-none absolute z-0 rounded-full border border-ink/70 px-2 py-0.5 font-mono text-[10px] font-semibold tracking-tight text-primary shadow-[2px_2px_0px_rgba(24,23,21,0.16)] dark:shadow-[2px_2px_0px_rgba(0,0,0,0.45)] ${chip.className}`}
-            >
-              {chip.label}
-            </span>
-          ))}
-
-          {/* Tactile Soft Neo-Brutalist Convertkan Mark */}
-          <div className="ck-splash-emblem relative z-10 flex size-[84px] items-center justify-center rounded-[22px] border-2 border-[#111111] bg-[#FDE047] shadow-[5px_5px_0px_#181715] dark:shadow-[5px_5px_0px_#000000]">
-            <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[20px]">
-              <span className="ck-splash-sheen absolute -inset-y-6 -left-8 w-8 rotate-[24deg] bg-white/55" />
-            </div>
-            <svg
-              viewBox="0 0 64 64"
-              fill="none"
-              className="relative z-10 size-[70px]"
-              focusable="false"
-            >
-              <path
-                d="M40 22c-2.2-2.2-5.2-3.5-8.5-3.5-7 0-12.5 6-12.5 13.5s5.5 13.5 12.5 13.5c3.3 0 6.3-1.3 8.5-3.5"
-                stroke="#111111"
-                strokeWidth="6"
-                strokeLinecap="round"
-                pathLength={1}
-                className="ck-splash-arc"
-              />
-              <path
-                d="M36 32h11m-4-4 4 4-4 4"
-                stroke="#111111"
-                strokeWidth="4"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="ck-splash-arrow"
-              />
-            </svg>
-          </div>
-        </div>
-
-        {/* Masked wordmark reveal */}
-        <div className="mt-5 overflow-hidden py-0.5">
-          <span className="ck-splash-wordmark block font-display text-[28px] font-extrabold leading-none tracking-tight text-primary">
-            Convertkan
+        {CONVERGING_CHIPS.map((chip) => (
+          <span
+            key={chip.label}
+            className={`pointer-events-none absolute z-0 rounded-full border border-ink/70 px-2 py-0.5 font-mono text-[10px] font-semibold tracking-tight text-primary shadow-[2px_2px_0px_rgba(24,23,21,0.16)] dark:shadow-[2px_2px_0px_rgba(0,0,0,0.45)] ${chip.className}`}
+          >
+            {chip.label}
           </span>
+        ))}
+
+        {/* Tactile Soft Neo-Brutalist Convertkan Mark — dead-center to hand off from OS splash */}
+        <div className="ck-splash-emblem relative z-10 flex size-[84px] items-center justify-center rounded-[22px] border-2 border-[#111111] bg-[#EFC543] shadow-[5px_5px_0px_#181715] dark:shadow-[5px_5px_0px_#000000]">
+          <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[20px]">
+            <span className="ck-splash-sheen absolute -inset-y-6 -left-8 w-8 rotate-[24deg] bg-white/55" />
+          </div>
+          <svg
+            viewBox="0 0 64 64"
+            fill="none"
+            className="relative z-10 size-[70px]"
+            focusable="false"
+          >
+            <path
+              d="M40 22c-2.2-2.2-5.2-3.5-8.5-3.5-7 0-12.5 6-12.5 13.5s5.5 13.5 12.5 13.5c3.3 0 6.3-1.3 8.5-3.5"
+              stroke="#111111"
+              strokeWidth="6"
+              strokeLinecap="round"
+              pathLength={1}
+              className="ck-splash-arc"
+            />
+            <path
+              d="M36 32h11m-4-4 4 4-4 4"
+              stroke="#111111"
+              strokeWidth="4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="ck-splash-arrow"
+            />
+          </svg>
         </div>
 
-        {/* Local-first privacy badge */}
-        <div className="ck-splash-tagline mt-3 inline-flex items-center gap-2 rounded-full border border-border-subtle bg-surface/90 px-3 py-1 font-mono text-[10px] font-semibold tracking-wider text-secondary">
-          <span className="size-1.5 rounded-full bg-status-privacy" />
-          <span>{lang === 'id' ? '100% LOKAL · TANPA UPLOAD' : '100% LOCAL · ZERO UPLOADS'}</span>
+        {/* Masked wordmark & local-first privacy badge anchored below the centered mark */}
+        <div className="pointer-events-none absolute top-full left-1/2 mt-5 flex w-max -translate-x-1/2 flex-col items-center">
+          <div className="overflow-hidden py-0.5">
+            <span className="ck-splash-wordmark block font-display text-[28px] font-extrabold leading-none tracking-tight text-primary">
+              Convertkan
+            </span>
+          </div>
+
+          <div className="ck-splash-tagline mt-3 inline-flex items-center gap-2 rounded-full border border-border-subtle bg-surface/90 px-3 py-1 font-mono text-[10px] font-semibold tracking-wider text-secondary">
+            <span className="size-1.5 rounded-full bg-status-privacy" />
+            <span>{lang === 'id' ? '100% LOKAL · TANPA UPLOAD' : '100% LOCAL · ZERO UPLOADS'}</span>
+          </div>
         </div>
       </div>
 

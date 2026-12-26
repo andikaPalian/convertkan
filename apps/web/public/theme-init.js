@@ -14,6 +14,20 @@
     if (metaTheme) {
       metaTheme.setAttribute('content', isDark ? '#141413' : '#EDEAE1');
     }
+    var isMobileViewport =
+      window.matchMedia && window.matchMedia('(max-width: 1023px)').matches;
+    var isStandalone =
+      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+      Boolean(window.navigator && window.navigator.standalone);
+    var prefersReducedMotion =
+      window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var alreadySeen = window.sessionStorage.getItem('convertkan-splash-seen') === '1';
+    if ((isMobileViewport || isStandalone) && !prefersReducedMotion && !alreadySeen) {
+      document.documentElement.classList.add('ck-splash-boot');
+      window.setTimeout(function () {
+        document.documentElement.classList.remove('ck-splash-boot');
+      }, 2200);
+    }
   } catch {
     // Ignore storage access errors in restricted contexts.
   }
