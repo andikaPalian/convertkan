@@ -470,3 +470,50 @@ test('converts Markdown to PDF, PDF to Markdown/DOCX, DOCX to PDF, and respects 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), route).toBe(true);
   }
 });
+
+test('mobile CustomSelect opens bottom sheet and Web Share button invokes navigator.share', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.addInitScript(() => {
+    const shared: Array<{ title?: string; fileCount: number }> = [];
+    (window as unknown as { __sharedCalls?: typeof shared }).__sharedCalls = shared;
+    Object.defineProperty(navigator, 'canShare', {
+      configurable: true,
+      value: (data?: { files?: File[] }) => Boolean(data?.files && data.files.length > 0),
+    });
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: async (data?: { title?: string; files?: File[] }) => {
+        shared.push({ title: data?.title, fileCount: data?.files?.length ?? 0 });
+      },
+    });
+  });
+
+  await page.goto('/en/convert/docx', { waitUntil: 'networkidle' });
+  await page.getByLabel('Output format').click();
+  await expect(page.getByRole('listbox')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole('option', { name: /HTML/i }).click();
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(page.getByLabel('Output format')).toContainText('HTML');
+
+  await page.goto('/en/convert/image', { waitUntil: 'networkidle' });
+  await page.locator('input[type=file]').first().setInputFiles({
+    name: 'local-only-canary.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2P4//8/AwAI/AL+KDvEeAAAAABJRU5ErkJggg==',
+      'base64',
+    ),
+  });
+  await page.getByRole('button', { name: 'Jump to settings' }).waitFor({ state: 'visible' });
+  await page.getByRole('button', { name: 'Process Locally' }).click();
+  await expect(page.getByText(/Ready to Download/)).toBeVisible({ timeout: 15000 });
+  const shareBtn = page.getByRole('button', { name: 'Share', exact: true });
+  await expect(shareBtn).toBeVisible();
+  await shareBtn.click();
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { __sharedCalls?: Array<{ fileCount: number }> }).__sharedCalls,
+    ),
+  ).toEqual([expect.objectContaining({ fileCount: 1 })]);
+});

@@ -22,9 +22,12 @@ import {
   FileZip,
   Heart,
   Play,
+  ShareNetwork,
+  SlidersHorizontal,
   Trash,
 } from '@phosphor-icons/react';
 import { prepareFiles, useWorkspaceStore } from '../lib/store';
+import { canShareFiles, shareFilesOrFallback, useWakeLock } from '../lib/mobile-capabilities';
 import {
   MediaError,
   addPageNumbersToPdf,
@@ -361,6 +364,16 @@ export default function ToolPage() {
   const [ocrStats, setOcrStats] = useState<{ pages: number; words: number; confidence: number } | undefined>();
   const [copiedOcr, setCopiedOcr] = useState(false);
   const outputsCardRef = useRef<HTMLDivElement>(null);
+  const settingsPanelRef = useRef<HTMLElement>(null);
+  useWakeLock(busy);
+  const canShareOutputs = useMemo(() => canShareFiles(outputs), [outputs]);
+
+  const scrollToSettings = () => {
+    const el = settingsPanelRef.current;
+    if (!el || typeof window === 'undefined') return;
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+  };
 
   // New tool states
   const [pdfSignState, setPdfSignState] = useState<PdfSignUiState>(() => defaultPdfSignState(lang));
@@ -1593,13 +1606,13 @@ export default function ToolPage() {
     <MotionConfig reducedMotion="user">
       <LazyMotion features={domMax} strict>
         <div
-          className={`mx-auto max-w-[1120px] px-4 py-7 sm:px-6 sm:py-10 ${
+          className={`mx-auto max-w-[1120px] px-4 py-4 sm:px-6 sm:py-10 ${
             showMobileActionBar ? 'pb-[calc(7rem+env(safe-area-inset-bottom))] lg:pb-10' : ''
           }`}
         >
       <nav
         aria-label="Breadcrumb"
-        className="mb-4 flex flex-wrap items-center gap-1.5 text-xs text-secondary"
+        className="mb-2.5 flex flex-wrap items-center gap-1.5 text-xs text-secondary sm:mb-4"
       >
         <Link
           to={`/${lang}`}
@@ -1610,24 +1623,24 @@ export default function ToolPage() {
         </Link>
         <span aria-hidden="true">/</span>
         <span>{categoryLabels[resolvedCategory][lang]}</span>
-        <span aria-hidden="true">/</span>
-        <span className="truncate font-semibold text-primary">{titleLabel}</span>
+        <span aria-hidden="true" className="hidden sm:inline">/</span>
+        <span className="hidden truncate font-semibold text-primary sm:inline">{titleLabel}</span>
       </nav>
 
-      <header className="mb-7 flex flex-col gap-4 border-b border-border-subtle pb-6 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex min-w-0 items-start gap-3.5">
+      <header className="mb-4 flex flex-col gap-2.5 border-b border-border-subtle pb-4 sm:mb-7 sm:flex-row sm:items-start sm:justify-between sm:gap-4 sm:pb-6">
+        <div className="flex min-w-0 items-start gap-3 sm:gap-3.5">
           {catalogTool ? (
             <span
-              className={`flex size-11 shrink-0 items-center justify-center rounded-xl border-[1.5px] border-ink text-primary ${TOOL_CATEGORY_TINT[catalogTool.category]}`}
+              className={`flex size-9 shrink-0 items-center justify-center rounded-xl border-[1.5px] border-ink text-primary sm:size-11 ${TOOL_CATEGORY_TINT[catalogTool.category]}`}
             >
-              <ToolIcon icon={catalogTool.icon} className="size-5" />
+              <ToolIcon icon={catalogTool.icon} className="size-4.5 sm:size-5" />
             </span>
           ) : null}
           <div className="min-w-0">
-            <h1 className="font-display text-2xl font-extrabold tracking-tight text-primary sm:text-[32px]">
+            <h1 className="font-display text-xl font-extrabold tracking-tight text-primary sm:text-[32px]">
               {titleLabel}
             </h1>
-            <p className="mt-1 max-w-2xl text-sm leading-relaxed text-secondary">
+            <p className="mt-0.5 line-clamp-2 max-w-2xl text-xs leading-snug text-secondary sm:mt-1 sm:line-clamp-none sm:text-sm sm:leading-relaxed">
               {toolDescription}
             </p>
           </div>
@@ -1637,7 +1650,9 @@ export default function ToolPage() {
             <Badge tone="beta">{t('badges.beta')}</Badge>
           ) : null}
           <Badge tone="privacy">{t('badges.local')}</Badge>
-          <Badge tone="neutral">{t('badges.offlineReady')}</Badge>
+          <span className="hidden sm:inline-flex">
+            <Badge tone="neutral">{t('badges.offlineReady')}</Badge>
+          </span>
         </div>
       </header>
 
@@ -1662,7 +1677,7 @@ export default function ToolPage() {
       ) : null}
 
       <ol
-        className="mb-4 flex flex-wrap items-center gap-2 font-mono text-[11px] font-medium"
+        className="mb-3 flex flex-wrap items-center gap-1.5 font-mono text-[10px] font-medium sm:mb-4 sm:gap-2 sm:text-[11px]"
         aria-label={lang === 'id' ? 'Langkah kerja' : 'Workflow steps'}
       >
         {isTextTool ? (
@@ -2414,7 +2429,7 @@ export default function ToolPage() {
         </div>
 
         {!isOrganizePdf ? (
-        <aside className="space-y-4 lg:sticky lg:top-24 lg:col-span-5">
+        <aside ref={settingsPanelRef} className="scroll-mt-20 space-y-4 lg:sticky lg:top-24 lg:col-span-5">
           <m.div
             layout="position"
             transition={{ type: 'spring', stiffness: 400, damping: 36 }}
@@ -3364,26 +3379,59 @@ export default function ToolPage() {
                       {lang === 'id' ? 'Unduh' : 'Download'}
                     </Button>
                   )}
+                  {canShareOutputs ? (
+                    <Button
+                      variant="secondary"
+                      size="md"
+                      className="min-h-11 shrink-0"
+                      onClick={() =>
+                        void shareFilesOrFallback(outputs, titleLabel, () => {
+                          if (outputs.length > 1) {
+                            void handleDownloadAllZip().catch((error) => setError(String(error)));
+                          } else if (outputs[0]) {
+                            triggerDownload(outputs[0].url, outputs[0].name);
+                          }
+                        })
+                      }
+                    >
+                      <ShareNetwork weight="bold" className="size-4" aria-hidden="true" />
+                      <span>{lang === 'id' ? 'Bagikan' : 'Share'}</span>
+                    </Button>
+                  ) : null}
                 </>
               ) : (
-                <Button
-                  variant="primary"
-                  size="md"
-                  className="min-h-11 w-full"
-                  disabled={preparing > 0 || scanning || (!isTextTool && files.length === 0)}
-                  onClick={() => void handleRun()}
-                >
-                  <Play weight="fill" className="size-4" aria-hidden="true" />
-                  <span>
-                    {needsFfmpeg && !ffmpegCached
-                      ? lang === 'id'
-                        ? 'Unduh ffmpeg.wasm (~7 MB) & Proses'
-                        : 'Download ffmpeg.wasm (~7 MB) & Process'
-                      : lang === 'id'
-                        ? 'Proses Sekarang (Lokal)'
-                        : 'Process Locally'}
-                  </span>
-                </Button>
+                <>
+                  {!isOrganizePdf && !isTextTool && files.length > 0 ? (
+                    <Button
+                      variant="secondary"
+                      size="md"
+                      className="size-11 shrink-0 p-0"
+                      aria-label={lang === 'id' ? 'Ke pengaturan' : 'Jump to settings'}
+                      title={lang === 'id' ? 'Pengaturan' : 'Settings'}
+                      onClick={scrollToSettings}
+                    >
+                      <SlidersHorizontal weight="bold" className="size-4" aria-hidden="true" />
+                    </Button>
+                  ) : null}
+                  <Button
+                    variant="primary"
+                    size="md"
+                    className="min-h-11 flex-1"
+                    disabled={preparing > 0 || scanning || (!isTextTool && files.length === 0)}
+                    onClick={() => void handleRun()}
+                  >
+                    <Play weight="fill" className="size-4" aria-hidden="true" />
+                    <span>
+                      {needsFfmpeg && !ffmpegCached
+                        ? lang === 'id'
+                          ? 'Unduh ffmpeg.wasm (~7 MB) & Proses'
+                          : 'Download ffmpeg.wasm (~7 MB) & Process'
+                        : lang === 'id'
+                          ? 'Proses Sekarang (Lokal)'
+                          : 'Process Locally'}
+                    </span>
+                  </Button>
+                </>
               )}
             </div>
           </div>

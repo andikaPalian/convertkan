@@ -872,22 +872,22 @@ export default function HomePage() {
   return (
     <MotionConfig reducedMotion="user">
       <LazyMotion features={domMax} strict>
-        <div className="mx-auto max-w-[1120px] px-4 py-6 sm:px-6 sm:py-12">
+        <div className="mx-auto max-w-[1120px] px-4 py-4 sm:px-6 sm:py-12">
           {/* 1. Hero Split + Single Framed Focal Workbench */}
-          <section className="grid items-start gap-6 lg:grid-cols-12 lg:gap-10">
+          <section className="grid items-start gap-4 lg:grid-cols-12 lg:gap-10">
             <div className="lg:col-span-7">
-              <h1 className="font-display text-3xl font-extrabold leading-[1.12] tracking-tight text-primary sm:text-[44px]">
+              <h1 className="font-display text-[26px] font-extrabold leading-[1.15] tracking-tight text-primary sm:text-[44px] sm:leading-[1.12]">
                 {t('hero.titlePrefix')}{' '}
                 <span className="inline-block rounded-full border-[1.5px] border-[#111111] bg-highlight px-3 py-0.5 text-[#111111]">
                   {t('hero.highlight')}
                 </span>{' '}
                 {t('hero.titleSuffix')}
               </h1>
-              <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-secondary">
+              <p className="mt-2.5 max-w-xl text-sm leading-snug text-secondary sm:mt-4 sm:text-[15px] sm:leading-relaxed">
                 {t('hero.subtitle')}
               </p>
 
-              <div className="mt-4 flex flex-wrap items-center gap-3">
+              <div className="mt-3 flex flex-wrap items-center gap-2 sm:mt-4 sm:gap-3">
                 <Badge tone="privacy">{t('badges.offlineReady')}</Badge>
                 <span className="font-mono text-xs text-secondary">
                   {isId ? 'Tanpa akun · Tanpa upload' : 'No accounts · Zero uploads'}
@@ -921,7 +921,7 @@ export default function HomePage() {
                 </p>
               ) : null}
 
-              <div className="mt-5 max-w-xl sm:mt-7">
+              <div className="mt-5 hidden max-w-xl sm:mt-7 sm:block">
                 <label htmlFor="tool-search" className="sr-only">
                   {isId ? 'Cari tool atau preset' : 'Search tools or presets'}
                 </label>
