@@ -7,16 +7,20 @@ import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 export type StructuredDataFormat = 'json' | 'yaml' | 'xml';
 
 const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const MAX_SANITIZE_DEPTH = 64;
 
-function sanitizeDataValue(value: unknown): unknown {
+function sanitizeDataValue(value: unknown, depth = 0): unknown {
+  if (depth > MAX_SANITIZE_DEPTH) {
+    throw new Error(`Input data exceeds maximum nesting depth (${MAX_SANITIZE_DEPTH}).`);
+  }
   if (Array.isArray(value)) {
-    return value.map(sanitizeDataValue);
+    return value.map((item) => sanitizeDataValue(item, depth + 1));
   }
   if (value && typeof value === 'object') {
-    const clean: Record<string, unknown> = {};
+    const clean: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
     for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
       if (DANGEROUS_KEYS.has(key)) continue;
-      clean[key] = sanitizeDataValue(val);
+      clean[key] = sanitizeDataValue(val, depth + 1);
     }
     return clean;
   }
@@ -77,8 +81,11 @@ function parseXmlSafe(text: string): unknown {
   const trimmed = text.trim();
   if (!trimmed) throw new Error('Input XML is empty.');
   if (/<!DOCTYPE|<!ENTITY/i.test(trimmed)) {
-    // Reject DOCTYPE/ENTITY declarations outright in addition to processEntities: false.
-    const stripped = trimmed.replace(/<!DOCTYPE[\s\S]*?>/gi, '').replace(/<!ENTITY[\s\S]*?>/gi, '');
+    // Strip DOCTYPE/ENTITY declarations (including internal [...] DTD subsets) in addition to processEntities: false.
+    const stripped = trimmed
+      .replace(/<!DOCTYPE\s+[^[>]*\[[\s\S]*?\]\s*>/gi, '')
+      .replace(/<!DOCTYPE[^>]*>/gi, '')
+      .replace(/<!ENTITY[^>]*>/gi, '');
     const parser = createSafeXmlParser();
     return sanitizeDataValue(parser.parse(stripped));
   }
@@ -141,7 +148,7 @@ function escapeCsvCell(value: unknown): string {
 }
 
 export function jsonToCsv(jsonText: string): string {
-  const parsed: unknown = JSON.parse(jsonText);
+  const parsed: unknown = parseJsonSafe(jsonText);
   const rows: Record<string, unknown>[] = Array.isArray(parsed)
     ? parsed.map((item) =>
         item && typeof item === 'object' ? (item as Record<string, unknown>) : { value: item },
@@ -214,9 +221,10 @@ export function csvToJson(csvText: string): string {
   if (rows.length === 0) return '[]';
   const headers = rows[0]!;
   const items = rows.slice(1).map((cols) => {
-    const obj: Record<string, string> = {};
+    const obj: Record<string, string> = Object.create(null) as Record<string, string>;
     for (let i = 0; i < headers.length; i += 1) {
       const key = headers[i] || `column_${i + 1}`;
+      if (DANGEROUS_KEYS.has(key)) continue;
       obj[key] = cols[i] ?? '';
     }
     return obj;

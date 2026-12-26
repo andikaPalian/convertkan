@@ -408,6 +408,9 @@ export default function ToolPage() {
     setError(null);
     replaceOutputs([]);
     setExtractedText('');
+    setPdfPassword('');
+    setPdfPasswordConfirm('');
+    setShowPassword(false);
     if (toolKind === 'watermark-id' || toolKind === 'pdf-watermark') {
       setWatermarkState(defaultWatermarkState(lang, toolKind === 'watermark-id' ? 'id' : 'pdf'));
     }
@@ -1057,6 +1060,9 @@ export default function ToolPage() {
           throw new Error(lang === 'id' ? 'Konfirmasi password tidak cocok.' : 'Password confirmation does not match.');
         }
         const blob = await protectPdf(files[0]!.file, { userPassword: pdfPassword });
+        setPdfPassword('');
+        setPdfPasswordConfirm('');
+        setShowPassword(false);
         finishOutputs([
           {
             name: files[0]!.file.name.replace(/\.pdf$/i, '-protected.pdf'),
@@ -1074,6 +1080,9 @@ export default function ToolPage() {
           throw new Error(lang === 'id' ? 'Masukkan password PDF.' : 'Enter the PDF password.');
         }
         const blob = await unlockPdf(files[0]!.file, pdfPassword);
+        setPdfPassword('');
+        setPdfPasswordConfirm('');
+        setShowPassword(false);
         finishOutputs([
           {
             name: files[0]!.file.name.replace(/\.pdf$/i, '-unlocked.pdf'),
@@ -1891,8 +1900,7 @@ export default function ToolPage() {
                         </p>
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
-                        {item.blob.type === 'application/pdf' ||
-                        item.name.toLowerCase().endsWith('.pdf') ? (
+                        {toolKind !== 'zip' && item.blob.type === 'application/pdf' ? (
                           <a
                             href={item.url}
                             target="_blank"
@@ -2914,6 +2922,7 @@ export default function ToolPage() {
                   <div className="flex gap-2">
                     <input
                       type={showPassword ? 'text' : 'password'}
+                      autoComplete={toolKind === 'pdf-protect' ? 'new-password' : 'off'}
                       value={pdfPassword}
                       onChange={(e) => setPdfPassword(e.target.value)}
                       className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas px-3.5 py-2 text-base text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:text-sm"
@@ -2939,6 +2948,7 @@ export default function ToolPage() {
                     </span>
                     <input
                       type={showPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
                       value={pdfPasswordConfirm}
                       onChange={(e) => setPdfPasswordConfirm(e.target.value)}
                       className="min-h-11 w-full rounded-xl border-[1.5px] border-ink bg-canvas px-3.5 py-2 text-base text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:text-sm"

@@ -119,15 +119,19 @@ export function buildFfmpegArgs(
   const format = options.outputFormat;
   const args: string[] = ['-protocol_whitelist', 'file'];
 
-  if (options.start !== undefined && options.start > 0) {
-    args.push('-ss', String(options.start));
+  if (options.start !== undefined) {
+    if (!Number.isFinite(options.start) || options.start < 0) throw new MediaError('RANGE');
+    if (options.start > 0) {
+      args.push('-ss', String(options.start));
+    }
   }
   args.push('-i', inputPath);
 
   if (options.end !== undefined) {
+    if (!Number.isFinite(options.end) || options.end < 0) throw new MediaError('RANGE');
     const startOffset = options.start && options.start > 0 ? options.start : 0;
     const span = options.end - startOffset;
-    if (span <= 0) throw new MediaError('RANGE');
+    if (!Number.isFinite(span) || span <= 0) throw new MediaError('RANGE');
     args.push('-t', String(span));
   }
 

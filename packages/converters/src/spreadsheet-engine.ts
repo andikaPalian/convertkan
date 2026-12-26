@@ -2,7 +2,8 @@
 // Copyright (C) 2026 Andika Palian
 
 import { XMLParser } from 'fast-xml-parser';
-import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
+import { strFromU8, strToU8, zipSync, type Zippable } from 'fflate';
+import { safeUnzipBytes, sanitizeArchivePath } from './safe-unzip';
 
 export type SpreadsheetFormat = 'xlsx' | 'ods' | 'csv' | 'json';
 export type CellValue = string | number | boolean | null;
@@ -87,43 +88,14 @@ function escapeXml(value: string): string {
     .replaceAll("'", '&apos;');
 }
 
-function sanitizeArchivePath(raw: string): string {
-  const normalized = raw.replaceAll('\\', '/').replace(/^\/+/, '');
-  const parts = normalized.split('/').filter((part) => part && part !== '.' && part !== '..');
-  return parts.join('/');
-}
-
 function safeUnzip(bytes: Uint8Array): Record<string, Uint8Array> {
-  let totalUncompressed = 0;
-  let fileCount = 0;
-  const compressedSize = Math.max(1, bytes.byteLength);
-
-  const rawEntries = unzipSync(bytes, {
-    filter(info) {
-      if (info.name.endsWith('/')) return false;
-      fileCount += 1;
-      if (fileCount > MAX_ARCHIVE_FILES) {
-        throw new Error(`Spreadsheet archive exceeds maximum file count (${MAX_ARCHIVE_FILES}).`);
-      }
-      totalUncompressed += info.originalSize;
-      if (totalUncompressed > MAX_ARCHIVE_BYTES) {
-        throw new Error('Spreadsheet archive exceeds safe uncompressed size limit (150 MB).');
-      }
-      if (totalUncompressed > 1024 * 1024 && totalUncompressed / compressedSize > MAX_ARCHIVE_RATIO) {
-        throw new Error(
-          `Spreadsheet archive rejected for safety: compression ratio exceeds ${MAX_ARCHIVE_RATIO}x.`,
-        );
-      }
-      return true;
-    },
+  return safeUnzipBytes(bytes, {
+    maxTotalBytes: MAX_ARCHIVE_BYTES,
+    maxFiles: MAX_ARCHIVE_FILES,
+    maxRatio: MAX_ARCHIVE_RATIO,
+    ratioFloorBytes: 1024 * 1024,
+    label: 'Spreadsheet archive',
   });
-
-  const normalized: Record<string, Uint8Array> = {};
-  for (const [key, val] of Object.entries(rawEntries)) {
-    const safeKey = sanitizeArchivePath(key);
-    if (safeKey) normalized[safeKey] = val;
-  }
-  return normalized;
 }
 
 function createSpreadsheetXmlParser(): XMLParser {

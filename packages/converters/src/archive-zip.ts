@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Andika Palian
 
-import { unzipSync, zipSync } from 'fflate';
+import { zipSync } from 'fflate';
 import type { Converter } from '@convertkan/core';
+import { safeUnzipBytes, sanitizeArchivePath } from './safe-unzip';
 
 export interface ExtractZipLimits {
   maxTotalBytes?: number;
@@ -16,22 +17,41 @@ export interface ExtractedZipEntry {
   size: number;
 }
 
-function sanitizeZipEntryName(rawName: string): string {
-  const normalized = rawName.replaceAll('\\', '/').replace(/^\/+/, '');
-  const safeParts = normalized.split('/').filter((part) => part && part !== '.' && part !== '..');
-  return safeParts.join('/');
+function deduplicateArchiveName(baseName: string, used: Set<string>): string {
+  if (!used.has(baseName)) {
+    used.add(baseName);
+    return baseName;
+  }
+  const slashIdx = baseName.lastIndexOf('/');
+  const dir = slashIdx >= 0 ? baseName.slice(0, slashIdx + 1) : '';
+  const file = slashIdx >= 0 ? baseName.slice(slashIdx + 1) : baseName;
+  const dotIdx = file.lastIndexOf('.');
+  const stem = dotIdx > 0 ? file.slice(0, dotIdx) : file;
+  const ext = dotIdx > 0 ? file.slice(dotIdx) : '';
+
+  let counter = 2;
+  let candidate = `${dir}${stem} (${counter})${ext}`;
+  while (used.has(candidate)) {
+    counter += 1;
+    candidate = `${dir}${stem} (${counter})${ext}`;
+  }
+  used.add(candidate);
+  return candidate;
 }
 
 export async function createZipBlob(
   files: Array<{ name: string; bytes: Uint8Array }>,
   onProgress?: (progress: number) => void,
 ): Promise<Blob> {
-  const archive: Record<string, Uint8Array> = {};
+  const archive: Record<string, Uint8Array> = Object.create(null) as Record<string, Uint8Array>;
+  const usedNames = new Set<string>();
   const total = Math.max(1, files.length);
 
   for (let i = 0; i < files.length; i += 1) {
     const file = files[i]!;
-    archive[file.name] = file.bytes;
+    const safeName = sanitizeArchivePath(file.name) || `file-${i + 1}`;
+    const uniqueName = deduplicateArchiveName(safeName, usedNames);
+    archive[uniqueName] = file.bytes;
     onProgress?.(Math.round(((i + 1) / total) * 80));
   }
 
@@ -51,41 +71,22 @@ export async function extractZipBlob(
   const maxRatio = limits.maxRatio ?? 100;
 
   const compressed = new Uint8Array(await file.arrayBuffer());
-  let totalUncompressed = 0;
-  let fileCount = 0;
-
-  const entries = unzipSync(compressed, {
-    filter(info) {
-      if (info.name.endsWith('/')) return false;
-      fileCount += 1;
-      if (fileCount > maxFiles) {
-        throw new Error(`ZIP archive exceeds maximum allowed file count (${maxFiles}).`);
-      }
-      totalUncompressed += info.originalSize;
-      if (totalUncompressed > maxTotalBytes) {
-        throw new Error(
-          `ZIP archive exceeds safe uncompressed size limit (${Math.round(maxTotalBytes / (1024 * 1024))} MB).`,
-        );
-      }
-      const compressedSize = Math.max(1, compressed.byteLength);
-      if (totalUncompressed / compressedSize > maxRatio) {
-        throw new Error(
-          `ZIP archive rejected for safety: compression ratio exceeds ${maxRatio}x (possible zip bomb).`,
-        );
-      }
-      return true;
-    },
+  const entries = safeUnzipBytes(compressed, {
+    maxTotalBytes,
+    maxFiles,
+    maxRatio,
+    ratioFloorBytes: 64 * 1024,
+    label: 'ZIP archive',
   });
 
   const results: ExtractedZipEntry[] = [];
-  for (const [rawName, data] of Object.entries(entries)) {
-    const safeName = sanitizeZipEntryName(rawName);
-    if (!safeName) continue;
+  for (const [safeName, data] of Object.entries(entries)) {
     const copy = new Uint8Array(data.byteLength);
     copy.set(data);
     results.push({
       name: safeName,
-      blob: new Blob([copy.buffer]),
+      // Explicitly force octet-stream so extracted HTML/SVG can never be MIME-sniffed.
+      blob: new Blob([copy.buffer], { type: 'application/octet-stream' }),
       size: copy.byteLength,
     });
   }

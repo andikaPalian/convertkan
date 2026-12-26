@@ -52,6 +52,7 @@ async function fetchAndVerifyWasm(wasmUrl: string, expectedSha256: string): Prom
   }
 
   const total = Number(response.headers.get('content-length')) || FFMPEG_CORE_WASM_BYTES;
+  const maxWasmBytes = FFMPEG_CORE_WASM_BYTES + 1024 * 1024;
   let bytes: Uint8Array;
   if (response.body) {
     const reader = response.body.getReader();
@@ -60,8 +61,12 @@ async function fetchAndVerifyWasm(wasmUrl: string, expectedSha256: string): Prom
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
-      chunks.push(value);
       received += value.byteLength;
+      if (received > maxWasmBytes) {
+        await reader.cancel().catch(() => {});
+        throw new MediaError('DOWNLOAD_FAILED', 'WASM payload exceeded expected size limit.');
+      }
+      chunks.push(value);
       if (total > 0) {
         emitProgress(Math.min(99, (received / total) * 100), 'downloading');
       }

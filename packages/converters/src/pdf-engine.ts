@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Andika Palian
 
-import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib';
-import { compressToTargetSize } from '@convertkan/core';
+import { PDFDict, PDFDocument, PDFName, StandardFonts, degrees, rgb } from 'pdf-lib';
+import { compressToTargetSize, detectFormat } from '@convertkan/core';
 import {
   buildDocxFromBlocks,
   markdownToBlocks,
@@ -174,6 +174,135 @@ export async function rotatePdf(
   return toPdfBlob(await doc.save({ useObjectStreams: true }));
 }
 
+/**
+ * Clears legacy /Info metadata fields, timestamps, and the catalog XMP /Metadata stream.
+ */
+export function stripPdfMetadata(doc: PDFDocument): void {
+  doc.setTitle('');
+  doc.setAuthor('');
+  doc.setSubject('');
+  doc.setKeywords([]);
+  doc.setProducer('');
+  doc.setCreator('');
+  doc.catalog.delete(PDFName.of('Metadata'));
+  const infoRef = doc.context.trailerInfo.Info;
+  if (infoRef) {
+    const infoDict = doc.context.lookup(infoRef);
+    if (infoDict instanceof PDFDict) {
+      infoDict.delete(PDFName.of('CreationDate'));
+      infoDict.delete(PDFName.of('ModDate'));
+    }
+  }
+}
+
+/**
+ * Strips EXIF/XMP (APP1), IPTC (APP13), and comment (COM) segments from JPEG bytes.
+ */
+export function stripJpegMetadata(bytes: Uint8Array): Uint8Array {
+  if (bytes.byteLength < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) {
+    return bytes;
+  }
+  const chunks: Uint8Array[] = [bytes.subarray(0, 2)];
+  let pos = 2;
+
+  while (pos + 1 < bytes.byteLength) {
+    if (bytes[pos] !== 0xff) {
+      chunks.push(bytes.subarray(pos));
+      break;
+    }
+    const marker = bytes[pos + 1]!;
+    if (marker === 0xda || marker === 0xd9) {
+      // SOS (Start of Scan) or EOI: preserve the rest verbatim.
+      chunks.push(bytes.subarray(pos));
+      break;
+    }
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+      chunks.push(bytes.subarray(pos, pos + 2));
+      pos += 2;
+      continue;
+    }
+    if (pos + 3 >= bytes.byteLength) {
+      chunks.push(bytes.subarray(pos));
+      break;
+    }
+    const length = (bytes[pos + 2]! << 8) | bytes[pos + 3]!;
+    const segEnd = pos + 2 + length;
+    if (length < 2 || segEnd > bytes.byteLength) {
+      chunks.push(bytes.subarray(pos));
+      break;
+    }
+    const isMetadata = marker === 0xe1 || marker === 0xed || marker === 0xfe;
+    if (!isMetadata) {
+      chunks.push(bytes.subarray(pos, segEnd));
+    }
+    pos = segEnd;
+  }
+
+  let total = 0;
+  for (const chunk of chunks) total += chunk.byteLength;
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+}
+
+const PNG_META_CHUNKS = new Set(['eXIf', 'tEXt', 'iTXt', 'zTXt', 'tIME']);
+
+/**
+ * Strips EXIF and textual metadata chunks from PNG bytes while preserving image data.
+ */
+export function stripPngMetadata(bytes: Uint8Array): Uint8Array {
+  if (
+    bytes.byteLength < 12 ||
+    bytes[0] !== 0x89 ||
+    bytes[1] !== 0x50 ||
+    bytes[2] !== 0x4e ||
+    bytes[3] !== 0x47
+  ) {
+    return bytes;
+  }
+  const chunks: Uint8Array[] = [bytes.subarray(0, 8)];
+  let pos = 8;
+
+  while (pos + 12 <= bytes.byteLength) {
+    const length =
+      ((bytes[pos]! << 24) |
+        (bytes[pos + 1]! << 16) |
+        (bytes[pos + 2]! << 8) |
+        bytes[pos + 3]!) >>>
+      0;
+    const chunkEnd = pos + 12 + length;
+    if (chunkEnd > bytes.byteLength) {
+      chunks.push(bytes.subarray(pos));
+      break;
+    }
+    const type = String.fromCharCode(
+      bytes[pos + 4]!,
+      bytes[pos + 5]!,
+      bytes[pos + 6]!,
+      bytes[pos + 7]!,
+    );
+    if (!PNG_META_CHUNKS.has(type)) {
+      chunks.push(bytes.subarray(pos, chunkEnd));
+    }
+    pos = chunkEnd;
+    if (type === 'IEND') break;
+  }
+
+  let total = 0;
+  for (const chunk of chunks) total += chunk.byteLength;
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+}
+
 export async function watermarkPdf(
   file: Blob,
   options: WatermarkOptions,
@@ -265,12 +394,7 @@ export async function watermarkPdf(
   }
 
   if (options.stripMetadata) {
-    doc.setTitle('');
-    doc.setAuthor('');
-    doc.setSubject('');
-    doc.setKeywords([]);
-    doc.setProducer('');
-    doc.setCreator('');
+    stripPdfMetadata(doc);
   }
 
   return toPdfBlob(await doc.save({ useObjectStreams: true }));
@@ -323,24 +447,29 @@ export async function imagesToPdf(files: File[]): Promise<Blob> {
   const doc = await PDFDocument.create();
 
   for (const file of files) {
-    const lowerType = file.type.toLowerCase();
-    const lowerName = file.name.toLowerCase();
+    const detected = await detectFormat(file);
     let imageBytes: Uint8Array;
-    const isPng = lowerType === 'image/png' || lowerName.endsWith('.png');
-    const isJpg =
-      lowerType === 'image/jpeg' ||
-      lowerType === 'image/jpg' ||
-      lowerName.endsWith('.jpg') ||
-      lowerName.endsWith('.jpeg');
+    const isPng = detected.id === 'png';
+    const isJpg = detected.id === 'jpg';
 
-    if (!isPng && !isJpg) {
+    if (isPng) {
+      imageBytes = stripPngMetadata(new Uint8Array(await file.arrayBuffer()));
+    } else if (isJpg) {
+      if (typeof document !== 'undefined') {
+        const converted = await convertAndCompressImage(file, {
+          outputFormat: 'jpg',
+          quality: 0.92,
+        });
+        imageBytes = new Uint8Array(await converted.blob.arrayBuffer());
+      } else {
+        imageBytes = stripJpegMetadata(new Uint8Array(await file.arrayBuffer()));
+      }
+    } else {
       const converted = await convertAndCompressImage(file, {
         outputFormat: 'jpg',
         quality: 0.9,
       });
       imageBytes = new Uint8Array(await converted.blob.arrayBuffer());
-    } else {
-      imageBytes = new Uint8Array(await file.arrayBuffer());
     }
 
     const embedded = isPng ? await doc.embedPng(imageBytes) : await doc.embedJpg(imageBytes);
@@ -352,6 +481,7 @@ export async function imagesToPdf(files: File[]): Promise<Blob> {
     page.drawImage(embedded, { x: 0, y: 0, width, height });
   }
 
+  stripPdfMetadata(doc);
   return toPdfBlob(await doc.save({ useObjectStreams: true }));
 }
 
@@ -524,17 +654,25 @@ export async function compressPdf(
       { preset: 'ebook', targetBytes: options.targetBytes },
       onProgress,
     );
+    let finalBlob = gsResult.blob;
+    try {
+      const gsDoc = await PDFDocument.load(await gsResult.blob.arrayBuffer());
+      stripPdfMetadata(gsDoc);
+      const strippedBlob = toPdfBlob(await gsDoc.save({ useObjectStreams: true }));
+      if (!options.targetBytes || strippedBlob.size <= options.targetBytes || strippedBlob.size <= gsResult.blob.size) {
+        finalBlob = strippedBlob;
+      }
+    } catch {
+      // Keep Ghostscript output if re-saving fails on a rare PDF structure.
+    }
     return {
-      blob: gsResult.blob,
-      metTarget: gsResult.metTarget,
+      blob: finalBlob,
+      metTarget: !options.targetBytes || finalBlob.size <= options.targetBytes,
       pages,
     };
   }
 
-  srcDoc.setTitle('');
-  srcDoc.setAuthor('');
-  srcDoc.setProducer('');
-  srcDoc.setCreator('');
+  stripPdfMetadata(srcDoc);
   const optimizedBytes = await srcDoc.save({ useObjectStreams: true });
   const optimizedBlob = toPdfBlob(optimizedBytes);
   onProgress?.(20);

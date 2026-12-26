@@ -30,6 +30,9 @@ export async function loadQpdf(options?: QpdfLoadOptions): Promise<QpdfInstance>
   })();
   if (!options?.wasmUrl) {
     qpdfPromise = promise;
+    promise.catch(() => {
+      if (qpdfPromise === promise) qpdfPromise = null;
+    });
   }
   return promise;
 }
@@ -49,6 +52,9 @@ export async function protectPdf(
     throw new Error('Password cannot be empty.');
   }
   const ownerPassword = options.ownerPassword || userPassword;
+  if (userPassword === '--' || ownerPassword === '--') {
+    throw new Error('Password cannot be "--". Please choose a different password.');
+  }
   const qpdf = await loadQpdf({ wasmUrl: options.wasmUrl });
   const fs = qpdf.FS as unknown as QpdfFSExtended;
   const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;

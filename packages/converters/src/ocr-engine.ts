@@ -112,8 +112,12 @@ export async function fetchVerifiedOcrModel(
       const cached = await cache.match(url);
       if (cached) {
         const bytes = new Uint8Array(await cached.arrayBuffer());
-        await verifyOcrModelIntegrity(bytes, expectedSha256);
-        return bytes;
+        try {
+          await verifyOcrModelIntegrity(bytes, expectedSha256);
+          return bytes;
+        } catch {
+          await cache.delete(url).catch(() => false);
+        }
       }
     } catch {
       // Fall through to fresh download if cache read/verify fails.

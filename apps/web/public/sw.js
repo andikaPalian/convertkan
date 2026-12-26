@@ -3,7 +3,26 @@
 
 const CACHE_NAME = 'convertkan-__BUILD_ID__';
 const APP_SHELL = ['/', '/en', '/id', '/__spa-fallback.html', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/apple-touch-icon.png', '/theme-init.js', /* generated assets */];
+const MAX_SHARE_TOKENS = 4;
+const MAX_SHARE_FILES = 50;
+const MAX_SHARE_BYTES = 100 * 1024 * 1024;
 const shares = new Map();
+
+function getTotalSharedBytes() {
+  let total = 0;
+  for (const entry of shares.values()) {
+    total += entry.totalBytes;
+  }
+  return total;
+}
+
+function deleteShareEntry(token) {
+  const entry = shares.get(token);
+  if (!entry) return null;
+  clearTimeout(entry.timer);
+  shares.delete(token);
+  return entry;
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL))
@@ -21,13 +40,31 @@ self.addEventListener('activate', (event) => {
 
 // Keep shared files in memory only. A fragment never travels in an HTTP request.
 async function receiveShare(request) {
+  if (request.mode !== 'navigate' || request.headers.get('sec-fetch-site') === 'cross-site') {
+    return new Response('Forbidden', { status: 403 });
+  }
   try {
     const form = await request.formData();
     const files = form.getAll('files').filter((value) => value instanceof File);
     if (!files.length) return new Response('No files', { status: 400 });
+    if (files.length > MAX_SHARE_FILES) {
+      return new Response('Too many files', { status: 413 });
+    }
+    let batchBytes = 0;
+    for (const file of files) {
+      batchBytes += file.size;
+    }
+    if (batchBytes > MAX_SHARE_BYTES) {
+      return new Response('Shared payload too large', { status: 413 });
+    }
+    while (shares.size >= MAX_SHARE_TOKENS || getTotalSharedBytes() + batchBytes > MAX_SHARE_BYTES) {
+      const oldestKey = shares.keys().next().value;
+      if (!oldestKey) break;
+      deleteShareEntry(oldestKey);
+    }
     const token = crypto.randomUUID();
-    shares.set(token, files);
-    setTimeout(() => shares.delete(token), 60000);
+    const timer = setTimeout(() => deleteShareEntry(token), 60000);
+    shares.set(token, { files, totalBytes: batchBytes, timer });
     return Response.redirect(new URL('/en#share=' + token, self.location.origin), 303);
   } catch {
     return new Response('Invalid share', { status: 400 });
@@ -36,20 +73,25 @@ async function receiveShare(request) {
 
 self.addEventListener('message', (event) => {
   if (event.origin !== self.location.origin || event.data?.type !== 'take-share') return;
-  const token = event.data.token;
-  const files = shares.get(token);
-  shares.delete(token);
-  event.ports[0]?.postMessage(files ?? []);
+  const entry = deleteShareEntry(event.data.token);
+  event.ports[0]?.postMessage(entry ? entry.files : []);
 });
 
 async function serve(request, navigation) {
+  const url = new URL(request.url);
+  const cacheKey = navigation ? url.origin + url.pathname : request;
   const cache = await caches.open(CACHE_NAME);
-  const cached = await cache.match(request);
+  const cached = await cache.match(cacheKey);
   if (!navigation && cached) return cached;
   try {
     const response = await fetch(request);
     if (response.status === 200 && !response.redirected) {
-      await cache.put(request, response.clone()).catch(() => {});
+      const contentType = (response.headers.get('content-type') || '').toLowerCase();
+      const isStaticAsset = url.pathname.startsWith('/assets/') || url.pathname.startsWith('/ocr/');
+      const isPoisonedHtml = !navigation && isStaticAsset && contentType.includes('text/html');
+      if (!isPoisonedHtml) {
+        await cache.put(cacheKey, response.clone()).catch(() => {});
+      }
     }
     return response;
   } catch {

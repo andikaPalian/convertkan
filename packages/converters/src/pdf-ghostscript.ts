@@ -78,6 +78,8 @@ async function runSingleGsPass(
   gs.FS.writeFile(inputName, inputBytes);
   try {
     const rc = gs.callMain([
+      '-dSAFER',
+      '-dNOPLATFONTS',
       '-sDEVICE=pdfwrite',
       '-dCompatibilityLevel=1.4',
       `-dPDFSETTINGS=/${preset}`,

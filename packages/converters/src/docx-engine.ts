@@ -2,7 +2,8 @@
 // Copyright (C) 2026 Andika Palian
 
 import { XMLParser } from 'fast-xml-parser';
-import { strFromU8, unzipSync } from 'fflate';
+import { strFromU8 } from 'fflate';
+import { safeUnzipBytes } from './safe-unzip';
 
 export type DocxOutputFormat = 'md' | 'html' | 'txt';
 
@@ -63,43 +64,14 @@ export function docxMimeForFormat(format: DocxOutputFormat): string {
   return MIME_BY_FORMAT[format];
 }
 
-function sanitizeArchivePath(raw: string): string {
-  const normalized = raw.replaceAll('\\', '/').replace(/^\/+/, '');
-  const parts = normalized.split('/').filter((part) => part && part !== '.' && part !== '..');
-  return parts.join('/');
-}
-
 function safeUnzip(bytes: Uint8Array): Record<string, Uint8Array> {
-  let totalUncompressed = 0;
-  let fileCount = 0;
-  const compressedSize = Math.max(1, bytes.byteLength);
-
-  const rawEntries = unzipSync(bytes, {
-    filter(info) {
-      if (info.name.endsWith('/')) return false;
-      fileCount += 1;
-      if (fileCount > MAX_ARCHIVE_FILES) {
-        throw new Error(`DOCX archive exceeds maximum file count (${MAX_ARCHIVE_FILES}).`);
-      }
-      totalUncompressed += info.originalSize;
-      if (totalUncompressed > MAX_ARCHIVE_BYTES) {
-        throw new Error('DOCX archive exceeds safe uncompressed size limit (150 MB).');
-      }
-      if (totalUncompressed > 1024 * 1024 && totalUncompressed / compressedSize > MAX_ARCHIVE_RATIO) {
-        throw new Error(
-          `DOCX archive rejected for safety: compression ratio exceeds ${MAX_ARCHIVE_RATIO}x.`,
-        );
-      }
-      return true;
-    },
+  return safeUnzipBytes(bytes, {
+    maxTotalBytes: MAX_ARCHIVE_BYTES,
+    maxFiles: MAX_ARCHIVE_FILES,
+    maxRatio: MAX_ARCHIVE_RATIO,
+    ratioFloorBytes: 1024 * 1024,
+    label: 'DOCX archive',
   });
-
-  const normalized: Record<string, Uint8Array> = {};
-  for (const [key, val] of Object.entries(rawEntries)) {
-    const safeKey = sanitizeArchivePath(key);
-    if (safeKey) normalized[safeKey] = val;
-  }
-  return normalized;
 }
 
 function decodeXmlEntitiesBasic(text: string): string {
