@@ -188,8 +188,8 @@ export function WatermarkControls({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
-        <div className="space-y-1.5">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="min-w-0 space-y-1.5">
           <span className="text-xs font-semibold text-secondary">
             {isId ? 'Warna teks' : 'Text color'}
           </span>
@@ -217,7 +217,7 @@ export function WatermarkControls({
           </div>
         </div>
 
-        <label className="block space-y-1">
+        <label className="block min-w-0 space-y-1">
           <span className="text-xs font-semibold text-secondary">
             {isId ? `Transparansi: ${Math.round(state.opacity * 100)}%` : `Opacity: ${Math.round(state.opacity * 100)}%`}
           </span>

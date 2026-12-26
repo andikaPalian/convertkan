@@ -340,7 +340,7 @@ export function ImageEditControls({
         </button>
 
         {fineTuneOpen ? (
-          <div className="grid grid-cols-2 gap-3 pt-1">
+          <div className="grid grid-cols-2 gap-3 pt-1 [&>*]:min-w-0">
             <label className="space-y-1">
               <span className="flex justify-between text-[11px] text-secondary">
                 <span>{isId ? 'Kiri' : 'Left'}</span>

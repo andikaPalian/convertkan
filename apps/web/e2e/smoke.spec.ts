@@ -566,3 +566,58 @@ test('mobile signature pad supports undo and edit-image exposes direct crop box'
   await expect(page.getByLabel(/Width/i)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+test('long filenames do not break mobile layout in organize board or across routes', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const longName = 'ICSHS 2026 Rundown and Oral Presentation Schedule Very Long Filename.pdf';
+
+  await page.goto('/id/pdf/organize', { waitUntil: 'networkidle' });
+  await page.locator('input[type=file]').first().setInputFiles({
+    name: longName,
+    mimeType: 'application/pdf',
+    buffer: (await import('node:fs')).readFileSync(FIXTURE_PDF),
+  });
+  await expect(page.getByText('#1', { exact: true })).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText('#2', { exact: true })).toBeVisible({ timeout: 15000 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '/id/pdf/organize').toBe(true);
+
+  for (const label of ['Putar Semua', 'Ganti PDF', 'Reset', 'Bersihkan']) {
+    const box = await page.getByRole('button', { name: label, exact: true }).boundingBox();
+    expect(box, `toolbar button ${label}`).toBeTruthy();
+    expect(box!.x + box!.width, `toolbar button ${label} right edge`).toBeLessThanOrEqual(361);
+  }
+  const secondTile = page.getByRole('listitem').nth(1);
+  const tileBox = await secondTile.boundingBox();
+  expect(tileBox).toBeTruthy();
+  expect(tileBox!.x + tileBox!.width, 'organize page #2 right edge').toBeLessThanOrEqual(361);
+
+  for (const route of ['/id', '/id/compress/pdf', '/id/tools/watermark-id', '/id/pdf/merge']) {
+    const link = page.locator(`a[href="${route}"]`).first();
+    if ((await link.count()) > 0 && (await link.isVisible())) {
+      await link.click();
+    } else {
+      await page.goto(route, { waitUntil: 'networkidle' });
+    }
+    await page.waitForURL(new RegExp(`${route.replace(/\//g, '\\/')}$`));
+    if (route === '/id') {
+      await expect(page.getByText(longName)).toBeVisible({ timeout: 10000 });
+    } else {
+      await expect(page.getByRole('button', { name: 'Proses Sekarang (Lokal)' })).toBeAttached({
+        timeout: 10000,
+      });
+    }
+    await expect(page.locator('h1')).toHaveCount(1);
+    const metrics = await page.evaluate(() => {
+      const h1 = document.querySelector('h1');
+      const rect = h1 ? h1.getBoundingClientRect() : null;
+      return {
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+        h1Right: rect ? rect.right : null,
+      };
+    });
+    expect(metrics.h1Right, `${route} h1`).not.toBeNull();
+    expect(metrics.h1Right!, `${route} h1 right edge`).toBeLessThanOrEqual(361);
+    expect(metrics.scrollWidth, route).toBeLessThanOrEqual(metrics.innerWidth);
+  }
+});

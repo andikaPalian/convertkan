@@ -574,7 +574,7 @@ export function PdfOrganizeBoard({
           />
         </div>
 
-        <div className="flex h-44 w-full items-center justify-center">
+        <div className="flex h-36 w-full items-center justify-center overflow-hidden sm:h-44">
           <m.img
             src={pageItem.dataUrl}
             alt={isId ? `Halaman ${pageItem.pageNumber}` : `Page ${pageItem.pageNumber}`}
@@ -582,11 +582,11 @@ export function PdfOrganizeBoard({
             initial={false}
             animate={{ rotate: pageItem.visualRotation }}
             transition={{ type: 'spring', stiffness: 320, damping: 24, mass: 0.75 }}
-            className="pointer-events-none max-h-[144px] max-w-[144px] select-none rounded-sm border border-black/15 bg-white object-contain shadow-sm"
+            className="pointer-events-none max-h-[124px] max-w-full select-none rounded-sm border border-black/15 bg-white object-contain shadow-sm sm:max-h-[144px] sm:max-w-[144px]"
           />
         </div>
 
-        <div className="mt-2.5 flex items-center justify-between gap-1.5">
+        <div className="mt-2 flex items-center justify-between gap-1 sm:mt-2.5 sm:gap-1.5">
           <button
             type="button"
             tabIndex={isOverlay ? -1 : 0}
@@ -596,11 +596,11 @@ export function PdfOrganizeBoard({
                 : `Preview page ${pageItem.pageNumber}`
             }
             onClick={() => setPreviewPageId(pageItem.id)}
-            className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-border-subtle bg-surface text-secondary transition-colors hover:border-ink hover:text-primary focus-visible:outline-2 focus-visible:outline-focus sm:min-h-8 sm:min-w-8"
+            className="inline-flex size-9 items-center justify-center rounded-lg border border-border-subtle bg-surface text-secondary transition-colors hover:border-ink hover:text-primary focus-visible:outline-2 focus-visible:outline-focus sm:size-8"
           >
             <MagnifyingGlassPlus weight="bold" className="size-3.5" aria-hidden="true" />
           </button>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1 sm:gap-1.5">
             <button
               type="button"
               tabIndex={isOverlay ? -1 : 0}
@@ -610,7 +610,7 @@ export function PdfOrganizeBoard({
                   : `Rotate page ${pageItem.pageNumber} 90 degrees`
               }
               onClick={() => handleRotateOne(pageItem.id)}
-              className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-border-subtle bg-surface text-secondary transition-colors hover:border-ink hover:text-primary focus-visible:outline-2 focus-visible:outline-focus sm:min-h-8 sm:min-w-8"
+              className="inline-flex size-9 items-center justify-center rounded-lg border border-border-subtle bg-surface text-secondary transition-colors hover:border-ink hover:text-primary focus-visible:outline-2 focus-visible:outline-focus sm:size-8"
             >
               <ArrowClockwise weight="bold" className="size-3.5" aria-hidden="true" />
             </button>
@@ -622,7 +622,7 @@ export function PdfOrganizeBoard({
                 isId ? `Hapus halaman ${pageItem.pageNumber}` : `Remove page ${pageItem.pageNumber}`
               }
               onClick={() => handleRemoveOne(pageItem.id)}
-              className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-border-subtle bg-surface text-secondary transition-colors hover:border-ink hover:bg-cat-pdf hover:text-status-error focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-30 sm:min-h-8 sm:min-w-8"
+              className="inline-flex size-9 items-center justify-center rounded-lg border border-border-subtle bg-surface text-secondary transition-colors hover:border-ink hover:bg-cat-pdf hover:text-status-error focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-30 sm:size-8"
             >
               <Trash weight="duotone" className="size-3.5" aria-hidden="true" />
             </button>
@@ -633,9 +633,9 @@ export function PdfOrganizeBoard({
   };
 
   return (
-    <div className="space-y-4 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-0">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-[1.5px] border-ink bg-surface/95 px-4 py-3 backdrop-blur-sm lg:sticky lg:top-16 lg:z-20 lg:flex-nowrap">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:flex-nowrap">
+    <div className="min-w-0 space-y-4 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-0">
+      <div className="flex flex-col gap-3 rounded-xl border-[1.5px] border-ink bg-surface/95 p-3.5 backdrop-blur-sm sm:p-4 lg:sticky lg:top-16 lg:z-20 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex w-full min-w-0 items-center gap-2 lg:w-auto lg:flex-1">
           <Badge tone="neutral">PDF</Badge>
           <span
             title={file.name}
@@ -655,36 +655,49 @@ export function PdfOrganizeBoard({
               e.target.value = '';
             }}
           />
+        </div>
+
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center lg:shrink-0">
+          {pages.length > 0 ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              className="w-full sm:w-auto"
+              onClick={handleRotateAll}
+              disabled={busy || loading}
+            >
+              <ArrowClockwise weight="bold" className="size-3.5" aria-hidden="true" />
+              {isId ? 'Putar Semua' : 'Rotate All'}
+            </Button>
+          ) : null}
           <Button
-            variant="ghost"
+            variant="secondary"
             size="sm"
-            className="shrink-0"
+            className="w-full sm:w-auto"
             onClick={() => fileInputRef.current?.click()}
             disabled={busy}
           >
             <UploadSimple weight="bold" className="size-3.5" aria-hidden="true" />
             {isId ? 'Ganti PDF' : 'Change PDF'}
           </Button>
-          <Button variant="ghost" size="sm" className="shrink-0" onClick={onClear} disabled={busy}>
-            {isId ? 'Bersihkan' : 'Clear'}
-          </Button>
-        </div>
-
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          {pages.length > 0 ? (
-            <Button variant="secondary" size="sm" onClick={handleRotateAll} disabled={busy || loading}>
-              <ArrowClockwise weight="bold" className="size-3.5" aria-hidden="true" />
-              {isId ? 'Putar Semua' : 'Rotate All'}
-            </Button>
-          ) : null}
           <Button
             variant="ghost"
             size="sm"
+            className="w-full border border-border-subtle sm:w-auto sm:border-transparent"
             onClick={() => onChange(initialPages)}
             disabled={!modified || busy || loading}
           >
             <ArrowCounterClockwise weight="bold" className="size-3.5" aria-hidden="true" />
             {isId ? 'Reset' : 'Reset'}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="w-full border border-border-subtle sm:w-auto sm:border-transparent"
+            onClick={onClear}
+            disabled={busy}
+          >
+            {isId ? 'Bersihkan' : 'Clear'}
           </Button>
           <span className="hidden lg:inline-flex">
             <Button
@@ -709,8 +722,8 @@ export function PdfOrganizeBoard({
         </div>
       </div>
 
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 px-0.5 text-xs text-secondary">
+      <div className="min-w-0 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-0.5 text-xs text-secondary">
           <span className="font-mono font-medium text-primary">
             {pages.length === initialPages.length
               ? isId
@@ -720,7 +733,12 @@ export function PdfOrganizeBoard({
                 ? `${pages.length} dari ${initialPages.length} halaman`
                 : `${pages.length} of ${initialPages.length} pages`}
           </span>
-          <span>
+          <span className="sm:hidden">
+            {isId
+              ? 'Tahan & geser untuk urutkan · Ketuk zoom untuk perbesar'
+              : 'Hold & drag to reorder · Tap zoom to inspect'}
+          </span>
+          <span className="hidden sm:inline">
             {isId
               ? 'Klik tahan & geser untuk urutkan · Klik kaca pembesar atau klik 2× untuk perbesar'
               : 'Drag & hold to reorder · Click zoom or double-click to inspect'}
@@ -733,17 +751,17 @@ export function PdfOrganizeBoard({
 
         {loading && pages.length === 0 ? (
           <div
-            className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5"
+            className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-5"
             aria-label={isId ? 'Memuat pratinjau halaman…' : 'Loading page thumbnails…'}
           >
             {Array.from({ length: 8 }).map((_, i) => (
               <div
                 key={i}
-                className="flex flex-col gap-2.5 rounded-xl border border-border-subtle/80 bg-surface/65 p-2.5"
+                className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-border-subtle/80 bg-surface/65 p-2 sm:p-2.5"
                 aria-hidden="true"
               >
                 <div className="h-5 w-10 animate-pulse rounded bg-subtle" />
-                <div className="h-44 w-full animate-pulse rounded-lg bg-subtle" />
+                <div className="h-36 w-full animate-pulse rounded-lg bg-subtle sm:h-44" />
                 <div className="flex justify-end gap-1.5">
                   <div className="size-8 animate-pulse rounded-lg bg-subtle" />
                   <div className="size-8 animate-pulse rounded-lg bg-subtle" />
@@ -754,7 +772,7 @@ export function PdfOrganizeBoard({
         ) : (
           <div
             role="list"
-            className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5"
+            className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-5"
           >
             {pages.map((pageItem, idx) => {
               const isDragging = draggingId === pageItem.id;
@@ -781,7 +799,7 @@ export function PdfOrganizeBoard({
                     setPreviewPageId(pageItem.id);
                   }}
                   onKeyDown={(e) => handleTileKeyDown(e, pageItem, idx)}
-                  className={`group relative flex cursor-grab select-none flex-col rounded-xl border p-2.5 transition-colors active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
+                  className={`group relative flex min-w-0 cursor-grab select-none flex-col overflow-hidden rounded-xl border p-2 transition-colors active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:p-2.5 ${
                     isDragging
                       ? 'border-dashed border-ink bg-subtle/30 opacity-35'
                       : 'border-border-subtle/80 bg-surface/65 hover:border-ink hover:bg-surface'

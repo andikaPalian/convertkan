@@ -434,7 +434,7 @@ export function MediaSettingsPanel({
       {toolKind === 'video-compress' ||
       toolKind === 'video-convert' ||
       toolKind === 'gif-to-video' ? (
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
           <CustomSelect
             label={isId ? 'Tinggi maks' : 'Max height'}
             value={settings.maxHeight}
@@ -463,7 +463,7 @@ export function MediaSettingsPanel({
 
       {toolKind === 'video-to-gif' ? (
         <>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
             <CustomSelect
               label="FPS"
               value={String(settings.gifFps)}
@@ -520,7 +520,7 @@ export function MediaSettingsPanel({
       ) : null}
 
       {toolKind !== 'gif-to-video' ? (
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
           <label className="block space-y-1.5">
             <span className="text-xs font-semibold text-secondary">
               {isId ? 'Mulai (detik)' : 'Trim start (s)'}

@@ -1724,7 +1724,7 @@ export default function ToolPage() {
       </ol>
 
       <div className="grid items-start gap-6 lg:grid-cols-12">
-        <div className={`space-y-4 ${isOrganizePdf ? 'lg:col-span-12' : 'lg:col-span-7'}`}>
+        <div className={`min-w-0 space-y-4 ${isOrganizePdf ? 'lg:col-span-12' : 'lg:col-span-7'}`}>
           {hasMediaRamWarning ? (
             <AlertBanner tone="warn">{t('dropzone.memoryWarn')}</AlertBanner>
           ) : null}
@@ -1739,7 +1739,7 @@ export default function ToolPage() {
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -6, scale: 0.99 }}
                 transition={{ duration: 0.22, ease: EASE_OUT }}
-                className="space-y-3 rounded-2xl border-[1.5px] border-ink bg-surface p-5"
+                className="space-y-3 rounded-2xl border-[1.5px] border-ink bg-surface p-4 sm:p-5"
               >
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-2.5">
@@ -1790,7 +1790,7 @@ export default function ToolPage() {
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -6, scale: 0.99 }}
                 transition={{ duration: 0.32, ease: EASE_OUT }}
-                className="scroll-mt-20 space-y-4 rounded-2xl border-[1.5px] border-ink bg-surface p-5"
+                className="scroll-mt-20 space-y-4 rounded-2xl border-[1.5px] border-ink bg-surface p-4 sm:p-5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-3">
                   <h2 className="inline-flex items-center gap-2 font-display text-lg font-bold text-primary">
@@ -1851,7 +1851,7 @@ export default function ToolPage() {
                       transition={{ duration: 0.26, delay: Math.min(idx * 0.045, 0.24), ease: EASE_OUT }}
                       className="space-y-3 py-4 first:pt-0 last:pb-0"
                     >
-                    <div className="flex items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 sm:flex-nowrap sm:gap-3">
                       <div className="min-w-0 flex-1">
                         <p
                           title={item.name}
@@ -2232,7 +2232,7 @@ export default function ToolPage() {
                             transition={{ duration: 0.18, ease: EASE_OUT }}
                             className="flex items-center justify-between gap-2 py-2.5 text-xs"
                           >
-                            <div className="flex min-w-0 items-center gap-2">
+                            <div className="flex min-w-0 flex-1 items-center gap-2">
                               <Badge tone="neutral">{item.detected.id.toUpperCase()}</Badge>
                               <span className="truncate font-medium text-primary">{item.file.name}</span>
                             </div>
@@ -2299,7 +2299,7 @@ export default function ToolPage() {
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -4 }}
                 transition={{ duration: 0.28, ease: EASE_OUT }}
-                className="space-y-3 rounded-2xl border-[1.5px] border-ink bg-surface p-5"
+                className="space-y-3 rounded-2xl border-[1.5px] border-ink bg-surface p-4 sm:p-5"
               >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
@@ -2343,7 +2343,7 @@ export default function ToolPage() {
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -4 }}
                 transition={{ duration: 0.28, ease: EASE_OUT }}
-                className="space-y-3 rounded-2xl border-[1.5px] border-ink bg-surface p-5"
+                className="space-y-3 rounded-2xl border-[1.5px] border-ink bg-surface p-4 sm:p-5"
               >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
@@ -2421,7 +2421,7 @@ export default function ToolPage() {
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -4 }}
                 transition={{ duration: 0.28, ease: EASE_OUT }}
-                className="space-y-2 rounded-2xl border-[1.5px] border-ink bg-surface p-5"
+                className="space-y-2 rounded-2xl border-[1.5px] border-ink bg-surface p-4 sm:p-5"
               >
               <div className="flex items-center justify-between">
                 <h2 className="font-display text-base font-bold text-primary">
@@ -2460,11 +2460,11 @@ export default function ToolPage() {
         </div>
 
         {!isOrganizePdf ? (
-        <aside ref={settingsPanelRef} className="scroll-mt-20 space-y-4 lg:sticky lg:top-24 lg:col-span-5">
+        <aside ref={settingsPanelRef} className="min-w-0 scroll-mt-20 space-y-4 lg:sticky lg:top-24 lg:col-span-5">
           <m.div
             layout="position"
             transition={{ type: 'spring', stiffness: 400, damping: 36 }}
-            className="space-y-4 rounded-2xl border-[1.5px] border-ink bg-surface p-5"
+            className="space-y-4 rounded-2xl border-[1.5px] border-ink bg-surface p-4 sm:p-5"
           >
             <h2 className="border-b border-border-subtle pb-3 font-display text-lg font-bold text-primary">
               {lang === 'id' ? 'Pengaturan' : 'Settings'}
@@ -2491,7 +2491,7 @@ export default function ToolPage() {
                           whileTap={{ scale: 0.97 }}
                           transition={{ duration: 0.12, ease: EASE_OUT }}
                           onClick={() => setImgFormat(fmt)}
-                          className={`relative min-h-9 overflow-hidden rounded-lg font-mono text-xs font-bold uppercase transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus ${
+                          className={`relative min-h-10 overflow-hidden rounded-lg font-mono text-xs font-bold uppercase transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus sm:min-h-9 ${
                             active
                               ? 'text-cta-text'
                               : 'text-primary hover:bg-surface/70'
@@ -2693,7 +2693,7 @@ export default function ToolPage() {
                       }`}
                     >
                       <div className="space-y-3">
-                        <div className="grid grid-cols-2 gap-3">
+                        <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
                           <label className="block space-y-1.5">
                             <span className="text-xs font-semibold text-secondary">
                               {lang === 'id' ? 'Lebar maks (px)' : 'Max width (px)'}
@@ -3121,7 +3121,7 @@ export default function ToolPage() {
 
             {toolKind === 'image-to-gif' ? (
               <div className="space-y-3 text-sm">
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
                   <CustomSelect
                     label={lang === 'id' ? 'Kecepatan (FPS)' : 'Speed (FPS)'}
                     value={String(imgGifFps)}
@@ -3293,7 +3293,7 @@ export default function ToolPage() {
 
       <section className="mt-14 border-t border-border-subtle pt-8">
         <div className="grid gap-8 lg:grid-cols-12">
-          <div className="lg:col-span-6">
+          <div className="min-w-0 lg:col-span-6">
             <h2 className="font-display text-lg font-bold text-primary">
               {t('workspace.seoHeading')}
             </h2>
@@ -3310,7 +3310,7 @@ export default function ToolPage() {
           </div>
 
           {relatedTools.length > 0 ? (
-            <div className="lg:col-span-6">
+            <div className="min-w-0 lg:col-span-6">
               <h2 className="font-mono text-[11px] font-semibold uppercase tracking-wide text-secondary">
                 {lang === 'id' ? 'Alat terkait' : 'Related tools'}
               </h2>

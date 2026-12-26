@@ -324,7 +324,7 @@ export function PdfSignControls({
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
         <CustomSelect<'last' | 'first' | 'all'>
           label={isId ? 'Halaman' : 'Page'}
           value={state.pageTarget}

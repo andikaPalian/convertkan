@@ -21,7 +21,7 @@ export function Layout({ lang, children }: LayoutProps) {
     <div className="flex min-h-screen flex-col bg-canvas text-primary">
       <SiteHeader lang={lang} />
 
-      <main className="flex-1">{children}</main>
+      <main className="min-w-0 flex-1 overflow-x-clip">{children}</main>
 
       <footer className="mt-16 border-t border-border-subtle bg-subtle/50">
         <div className="mx-auto flex max-w-[1120px] flex-wrap items-center justify-between gap-4 px-4 py-6 text-xs text-secondary sm:px-6">

@@ -161,7 +161,7 @@ export function HistoryPanel({ lang }: { lang: SupportedLang }) {
                 key={entry.id}
                 className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-subtle px-3 py-2 text-xs"
               >
-                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
                   <Link
                     to={entry.toolPath}
                     className="font-semibold text-primary underline-offset-2 hover:underline"
@@ -171,7 +171,7 @@ export function HistoryPanel({ lang }: { lang: SupportedLang }) {
                   <Badge tone="neutral">
                     {entry.inputFormat} → {entry.outputFormat}
                   </Badge>
-                  <span className="max-w-[220px] truncate text-secondary">
+                  <span className="min-w-0 max-w-full truncate text-secondary sm:max-w-[220px]">
                     {entry.sampleFileName}
                     {entry.fileCount > 1
                       ? isId

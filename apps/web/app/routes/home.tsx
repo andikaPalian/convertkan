@@ -181,7 +181,7 @@ function EditorialCategoryBlock({
   const extraPanelId = `cat-extra-${section.id}`;
 
   return (
-    <div className="border-t-2 border-ink pt-4">
+    <div className="min-w-0 border-t-2 border-ink pt-4">
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
           <span
@@ -875,7 +875,7 @@ export default function HomePage() {
         <div className="mx-auto max-w-[1120px] px-4 py-4 sm:px-6 sm:py-12">
           {/* 1. Hero Split + Single Framed Focal Workbench */}
           <section className="grid items-start gap-4 lg:grid-cols-12 lg:gap-10">
-            <div className="lg:col-span-7">
+            <div className="min-w-0 lg:col-span-7">
               <h1 className="font-display text-[26px] font-extrabold leading-[1.15] tracking-tight text-primary sm:text-[44px] sm:leading-[1.12]">
                 {t('hero.titlePrefix')}{' '}
                 <span className="inline-block rounded-full border-[1.5px] border-[#111111] bg-highlight px-3 py-0.5 text-[#111111]">
@@ -959,7 +959,7 @@ export default function HomePage() {
             </div>
 
             <div
-              className="lg:col-span-5"
+              className="min-w-0 lg:col-span-5"
               aria-label={isId ? 'Area jatuhkan file cepat' : 'Quick file drop bar'}
             >
               <div className="overflow-hidden rounded-2xl border-[1.5px] border-ink bg-surface shadow-frame">
@@ -1075,7 +1075,7 @@ export default function HomePage() {
                         <h2 className="text-sm font-bold text-primary">
                           {t('dropzone.queuedTitle')} ({files.length})
                         </h2>
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <Button
                             variant="primary"
                             size="sm"
@@ -1122,7 +1122,7 @@ export default function HomePage() {
                             key={item.id}
                             className="flex items-center justify-between gap-2 rounded-lg border border-border-subtle bg-subtle px-2.5 py-2 text-xs"
                           >
-                            <div className="flex min-w-0 items-center gap-2">
+                            <div className="flex min-w-0 flex-1 items-center gap-2">
                               <Badge tone="neutral">{item.detected.id.toUpperCase()}</Badge>
                               <span className="truncate font-medium text-primary">
                                 {item.file.name}
@@ -1280,7 +1280,7 @@ export default function HomePage() {
                           y: { duration: 0.28, delay: stagger, ease: EASE_OUT },
                           scale: { duration: 0.24, delay: stagger, ease: EASE_OUT },
                         }}
-                        className="flex"
+                        className="flex min-w-0"
                       >
                         <ToolIndexItem tool={tool} lang={lang} />
                       </m.div>
@@ -1612,7 +1612,7 @@ export default function HomePage() {
             transition={{ duration: 0.38, ease: EASE_OUT }}
           >
             <div className="grid items-start gap-8 lg:grid-cols-12">
-              <div className="lg:sticky lg:top-24 lg:col-span-4">
+              <div className="min-w-0 lg:sticky lg:top-24 lg:col-span-4">
                 <h2
                   id="faq-heading"
                   className="font-display text-2xl font-bold tracking-tight text-primary sm:text-[28px]"
@@ -1626,7 +1626,7 @@ export default function HomePage() {
                 </p>
               </div>
 
-              <div className="divide-y divide-border-subtle border-t-[1.5px] border-ink lg:col-span-8">
+              <div className="min-w-0 divide-y divide-border-subtle border-t-[1.5px] border-ink lg:col-span-8">
                 {faqItems.map((item, idx) => {
                   const isOpen = openFaqIndex === idx;
                   const panelId = `faq-panel-${idx}`;
@@ -1698,7 +1698,7 @@ export default function HomePage() {
               transition={{ duration: 0.38, ease: EASE_OUT }}
             >
               <div className="grid items-start gap-8 lg:grid-cols-12">
-                <div className="lg:col-span-7">
+                <div className="min-w-0 lg:col-span-7">
                   <div className="flex items-center gap-3">
                     <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-ink bg-cat-image text-primary">
                       <HandHeart weight="duotone" className="size-5" aria-hidden="true" />
@@ -1720,7 +1720,7 @@ export default function HomePage() {
                   </p>
                 </div>
 
-                <div className="divide-y divide-border-subtle border-y border-border-subtle lg:col-span-5">
+                <div className="min-w-0 divide-y divide-border-subtle border-y border-border-subtle lg:col-span-5">
                   {APP_ENV.donateSaweriaUrl ? (
                     <m.a
                       href={APP_ENV.donateSaweriaUrl}
