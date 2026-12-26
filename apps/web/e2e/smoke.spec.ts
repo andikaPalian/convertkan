@@ -535,6 +535,7 @@ test('mobile signature pad supports undo and edit-image exposes direct crop box'
   await page.setViewportSize({ width: 360, height: 800 });
 
   await page.goto('/en/pdf/sign', { waitUntil: 'networkidle' });
+  await expect(page.locator('#ck-mobile-splash')).toHaveCount(0, { timeout: 3500 });
   const undoBtn = page.getByRole('button', { name: 'Undo', exact: true });
   await expect(undoBtn).toBeDisabled();
   const pad = page.getByLabel('Signature drawing pad');
