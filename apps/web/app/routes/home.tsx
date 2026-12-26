@@ -63,6 +63,7 @@ import {
 } from '@phosphor-icons/react';
 import { prepareFiles, useWorkspaceStore } from '../lib/store';
 import { usePwaInstall } from '../lib/pwa-install';
+import { SLIDING_PILL_TRANSITION, useSlidingIndicator } from '../lib/use-sliding-indicator';
 import { HistoryPanel } from '../components/HistoryPanel';
 import { TOOL_CATEGORY_TINT, ToolIcon } from '../components/ToolIcon';
 import {
@@ -364,6 +365,8 @@ function formatPresetDimensions(preset: (typeof PRESETS)[number]): string | null
 const EXAMPLE_SEARCH_CHIPS = ['PDF', '200KB', 'KTP', 'OCR', 'MP3', 'Excel'];
 const EASE_OUT: [number, number, number, number] = [0.22, 1, 0.36, 1];
 const VIEWPORT_ONCE = { once: true, amount: 0.12 } as const;
+const HOME_TAB_ORDER: HomeTabId[] = ['all', 'pdf', 'image', 'media', 'archive', 'preset'];
+const PRESET_TAB_ORDER: PresetFilterTabId[] = ['all', 'official', 'messaging', 'social', 'marketplace'];
 
 export default function HomePage() {
   const params = useParams();
@@ -372,7 +375,9 @@ export default function HomePage() {
   const { t } = useTranslation();
 
   const [activeTab, setActiveTab] = useState<HomeTabId>('all');
+  const [toolTabDir, setToolTabDir] = useState<1 | -1>(1);
   const [presetTab, setPresetTab] = useState<PresetFilterTabId>('all');
+  const [presetTabDir, setPresetTabDir] = useState<1 | -1>(1);
   const [presetsExpanded, setPresetsExpanded] = useState(false);
   const [pdfIndexExpanded, setPdfIndexExpanded] = useState(false);
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(null);
@@ -381,6 +386,25 @@ export default function HomePage() {
   const [isDragging, setIsDragging] = useState(false);
   const [zipStatus, setZipStatus] = useState<string | null>(null);
   const { mode: installMode, promptInstall } = usePwaInstall();
+
+  const toolTabsIndicator = useSlidingIndicator<HomeTabId>(activeTab);
+  const presetTabsIndicator = useSlidingIndicator<PresetFilterTabId>(presetTab);
+
+  const selectToolTab = (next: HomeTabId) => {
+    if (next === activeTab) return;
+    const prevIdx = HOME_TAB_ORDER.indexOf(activeTab);
+    const nextIdx = HOME_TAB_ORDER.indexOf(next);
+    setToolTabDir(nextIdx >= prevIdx ? 1 : -1);
+    setActiveTab(next);
+  };
+
+  const selectPresetTab = (next: PresetFilterTabId) => {
+    if (next === presetTab) return;
+    const prevIdx = PRESET_TAB_ORDER.indexOf(presetTab);
+    const nextIdx = PRESET_TAB_ORDER.indexOf(next);
+    setPresetTabDir(nextIdx >= prevIdx ? 1 : -1);
+    setPresetTab(next);
+  };
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
@@ -1192,30 +1216,44 @@ export default function HomePage() {
               </div>
 
               <div
-                className="no-scrollbar flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-1 sm:w-auto sm:flex-wrap sm:overflow-visible sm:pb-0"
-                role="group"
-                aria-label={isId ? 'Filter kategori tool' : 'Filter tool categories'}
+                data-tab-scroller
+                className="no-scrollbar w-full overflow-x-auto pb-1 sm:w-auto sm:overflow-visible sm:pb-0"
               >
-                {tabs.map((tab) => {
-                  const isActive = tab.id === activeTab;
-                  return (
-                    <m.button
-                      key={tab.id}
-                      type="button"
-                      aria-pressed={isActive}
-                      whileTap={{ scale: 0.985 }}
-                      transition={{ duration: 0.12, ease: EASE_OUT }}
-                      onClick={() => setActiveTab(tab.id)}
-                      className={`relative inline-flex min-h-11 shrink-0 items-center overflow-hidden rounded-lg border-[1.5px] border-ink px-3 py-1.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:min-h-9 ${
-                        isActive
-                          ? 'bg-cta text-cta-text'
-                          : 'bg-surface text-primary hover:bg-subtle'
+                <div
+                  ref={toolTabsIndicator.containerRef}
+                  className="relative flex w-max flex-nowrap items-center gap-1.5 sm:w-auto sm:flex-wrap"
+                  role="group"
+                  aria-label={isId ? 'Filter kategori tool' : 'Filter tool categories'}
+                >
+                  {toolTabsIndicator.ready ? (
+                    <span
+                      aria-hidden="true"
+                      style={toolTabsIndicator.pillStyle}
+                      className={`pointer-events-none absolute top-0 left-0 z-0 rounded-lg border-[1.5px] border-ink bg-cta will-change-transform ${
+                        toolTabsIndicator.animated ? SLIDING_PILL_TRANSITION : ''
                       }`}
-                    >
-                      <span>{tab.label}</span>
-                    </m.button>
-                  );
-                })}
+                    />
+                  ) : null}
+                  {tabs.map((tab) => {
+                    const isActive = tab.id === activeTab;
+                    return (
+                      <button
+                        key={tab.id}
+                        ref={toolTabsIndicator.registerItem(tab.id)}
+                        type="button"
+                        aria-pressed={isActive}
+                        onClick={() => selectToolTab(tab.id)}
+                        className={`relative z-10 inline-flex min-h-11 shrink-0 items-center overflow-hidden rounded-lg border-[1.5px] bg-transparent px-3 py-1.5 text-xs font-semibold transition-[color,border-color,background-color,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:min-h-9 ${
+                          isActive
+                            ? 'border-transparent text-cta-text'
+                            : 'border-ink text-primary hover:bg-subtle/70'
+                        }`}
+                      >
+                        <span>{tab.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
 
@@ -1261,31 +1299,21 @@ export default function HomePage() {
                 </m.div>
               </AnimatePresence>
             ) : (
-              <div className="mt-3 grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3">
-                <AnimatePresence initial={false}>
-                  {visibleTools.map((tool, index) => {
-                    const stagger = Math.min(index * 0.025, 0.18);
-                    return (
-                      <m.div
-                        key={tool.id}
-                        initial={{ opacity: 0, y: 12, scale: 0.97 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{
-                          opacity: 0,
-                          scale: 0.96,
-                          transition: { duration: 0.14, ease: EASE_OUT },
-                        }}
-                        transition={{
-                          opacity: { duration: 0.24, delay: stagger, ease: EASE_OUT },
-                          y: { duration: 0.28, delay: stagger, ease: EASE_OUT },
-                          scale: { duration: 0.24, delay: stagger, ease: EASE_OUT },
-                        }}
-                        className="flex min-w-0"
-                      >
+              <div className="overflow-x-hidden">
+                <AnimatePresence mode="wait" initial={false}>
+                  <m.div
+                    key={activeTab}
+                    initial={{ opacity: 0, x: toolTabDir * 14 }}
+                    animate={{ opacity: 1, x: 0, transition: { duration: 0.22, ease: EASE_OUT } }}
+                    exit={{ opacity: 0, x: toolTabDir * -10, transition: { duration: 0.09, ease: EASE_OUT } }}
+                    className="mt-3 grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3"
+                  >
+                    {visibleTools.map((tool) => (
+                      <div key={tool.id} className="flex min-w-0">
                         <ToolIndexItem tool={tool} lang={lang} />
-                      </m.div>
-                    );
-                  })}
+                      </div>
+                    ))}
+                  </m.div>
                 </AnimatePresence>
               </div>
             )}
@@ -1351,30 +1379,44 @@ export default function HomePage() {
                 </p>
               </div>
               <div
-                className="no-scrollbar flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-1 lg:w-auto lg:shrink-0 lg:overflow-visible lg:pb-0"
-                role="group"
-                aria-label={isId ? 'Filter kategori preset' : 'Filter preset categories'}
+                data-tab-scroller
+                className="no-scrollbar w-full overflow-x-auto pb-1 lg:w-auto lg:shrink-0 lg:overflow-visible lg:pb-0"
               >
-                {presetTabs.map((tab) => {
-                  const isActive = tab.id === presetTab;
-                  return (
-                    <m.button
-                      key={tab.id}
-                      type="button"
-                      aria-pressed={isActive}
-                      whileTap={{ scale: 0.985 }}
-                      transition={{ duration: 0.12, ease: EASE_OUT }}
-                      onClick={() => setPresetTab(tab.id)}
-                      className={`relative inline-flex min-h-10 shrink-0 items-center overflow-hidden rounded-lg border-[1.5px] border-ink px-3 py-1.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:min-h-8 ${
-                        isActive
-                          ? 'bg-cta text-cta-text'
-                          : 'bg-surface text-primary hover:bg-subtle'
+                <div
+                  ref={presetTabsIndicator.containerRef}
+                  className="relative flex w-max flex-nowrap items-center gap-1.5 lg:w-auto lg:flex-wrap"
+                  role="group"
+                  aria-label={isId ? 'Filter kategori preset' : 'Filter preset categories'}
+                >
+                  {presetTabsIndicator.ready ? (
+                    <span
+                      aria-hidden="true"
+                      style={presetTabsIndicator.pillStyle}
+                      className={`pointer-events-none absolute top-0 left-0 z-0 rounded-lg border-[1.5px] border-ink bg-cta will-change-transform ${
+                        presetTabsIndicator.animated ? SLIDING_PILL_TRANSITION : ''
                       }`}
-                    >
-                      <span>{tab.label}</span>
-                    </m.button>
-                  );
-                })}
+                    />
+                  ) : null}
+                  {presetTabs.map((tab) => {
+                    const isActive = tab.id === presetTab;
+                    return (
+                      <button
+                        key={tab.id}
+                        ref={presetTabsIndicator.registerItem(tab.id)}
+                        type="button"
+                        aria-pressed={isActive}
+                        onClick={() => selectPresetTab(tab.id)}
+                        className={`relative z-10 inline-flex min-h-10 shrink-0 items-center overflow-hidden rounded-lg border-[1.5px] bg-transparent px-3 py-1.5 text-xs font-semibold transition-[color,border-color,background-color,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:min-h-8 ${
+                          isActive
+                            ? 'border-transparent text-cta-text'
+                            : 'border-ink text-primary hover:bg-subtle/70'
+                        }`}
+                      >
+                        <span>{tab.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
 
@@ -1391,75 +1433,71 @@ export default function HomePage() {
                 <span className="col-span-1 text-right">{isId ? 'Buka' : 'Open'}</span>
               </div>
 
-              <div>
-                <AnimatePresence initial={false}>
-                  {filteredPresets.map((preset, index) => {
-                    const visual = getPresetVisual(preset.category);
-                    const dims = formatPresetDimensions(preset);
-                    const stagger = Math.min(index * 0.02, 0.14);
-                    return (
-                      <m.div
-                        key={preset.id}
-                        initial={{ opacity: 0, y: 8 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{
-                          opacity: 0,
-                          transition: { duration: 0.12, ease: EASE_OUT },
-                        }}
-                        transition={{
-                          opacity: { duration: 0.2, delay: stagger, ease: EASE_OUT },
-                          y: { duration: 0.22, delay: stagger, ease: EASE_OUT },
-                        }}
-                        className={`border-b border-border-subtle ${
-                          presetTab === 'all' && !presetsExpanded && index >= 5
-                            ? 'hidden md:block'
-                            : ''
-                        }`}
-                      >
-                        <Link
-                          to={`/${lang}/presets/${preset.id}`}
-                          className="group -mx-2 grid min-h-14 grid-cols-1 items-center gap-2 rounded-lg px-2 py-3.5 transition-colors duration-150 hover:bg-subtle/70 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus md:mx-0 md:grid-cols-12 md:gap-4 md:rounded-none"
+              <div className="overflow-x-hidden">
+                <AnimatePresence mode="wait" initial={false}>
+                  <m.div
+                    key={presetTab}
+                    initial={{ opacity: 0, x: presetTabDir * 14 }}
+                    animate={{ opacity: 1, x: 0, transition: { duration: 0.22, ease: EASE_OUT } }}
+                    exit={{ opacity: 0, x: presetTabDir * -10, transition: { duration: 0.09, ease: EASE_OUT } }}
+                  >
+                    {filteredPresets.map((preset, index) => {
+                      const visual = getPresetVisual(preset.category);
+                      const dims = formatPresetDimensions(preset);
+                      return (
+                        <div
+                          key={preset.id}
+                          className={`border-b border-border-subtle ${
+                            presetTab === 'all' && !presetsExpanded && index >= 5
+                              ? 'hidden md:block'
+                              : ''
+                          }`}
                         >
-                          <div className="flex min-w-0 items-start gap-3 md:col-span-6 md:items-center">
-                            <span
-                              className={`flex size-9 shrink-0 items-center justify-center rounded-lg border border-border-subtle text-primary ${visual.tint}`}
-                            >
-                              {visual.icon}
-                            </span>
-                            <div className="min-w-0">
-                              <h3 className="font-display text-sm font-bold leading-snug text-primary group-hover:underline group-hover:underline-offset-2">
-                                {preset.label[lang]}
-                              </h3>
-                              <p className="mt-0.5 text-xs leading-relaxed text-secondary">
-                                {preset.description[lang]}
-                              </p>
+                          <Link
+                            to={`/${lang}/presets/${preset.id}`}
+                            className="group -mx-2 grid min-h-14 grid-cols-1 items-center gap-2 rounded-lg px-2 py-3.5 transition-colors duration-150 hover:bg-subtle/70 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus md:mx-0 md:grid-cols-12 md:gap-4 md:rounded-none"
+                          >
+                            <div className="flex min-w-0 items-start gap-3 md:col-span-6 md:items-center">
+                              <span
+                                className={`flex size-9 shrink-0 items-center justify-center rounded-lg border border-border-subtle text-primary ${visual.tint}`}
+                              >
+                                {visual.icon}
+                              </span>
+                              <div className="min-w-0">
+                                <h3 className="font-display text-sm font-bold leading-snug text-primary group-hover:underline group-hover:underline-offset-2">
+                                  {preset.label[lang]}
+                                </h3>
+                                <p className="mt-0.5 text-xs leading-relaxed text-secondary">
+                                  {preset.description[lang]}
+                                </p>
+                              </div>
                             </div>
-                          </div>
 
-                          <div className="flex flex-wrap items-center gap-2 pl-12 md:col-span-3 md:pl-0">
-                            <span className="rounded-full border border-border-subtle bg-subtle px-2.5 py-0.5 font-mono text-[11px] font-medium text-primary">
-                              {formatPresetLimit(preset)}
-                            </span>
-                            <span className="font-mono text-[11px] text-secondary md:hidden">
+                            <div className="flex flex-wrap items-center gap-2 pl-12 md:col-span-3 md:pl-0">
+                              <span className="rounded-full border border-border-subtle bg-subtle px-2.5 py-0.5 font-mono text-[11px] font-medium text-primary">
+                                {formatPresetLimit(preset)}
+                              </span>
+                              <span className="font-mono text-[11px] text-secondary md:hidden">
+                                {dims ?? (isId ? 'Bebas' : 'Auto')}
+                              </span>
+                            </div>
+
+                            <div className="hidden font-mono text-xs text-secondary md:col-span-2 md:block">
                               {dims ?? (isId ? 'Bebas' : 'Auto')}
-                            </span>
-                          </div>
+                            </div>
 
-                          <div className="hidden font-mono text-xs text-secondary md:col-span-2 md:block">
-                            {dims ?? (isId ? 'Bebas' : 'Auto')}
-                          </div>
-
-                          <div className="hidden justify-end md:col-span-1 md:flex">
-                            <ArrowRight
-                              weight="bold"
-                              className="size-4 text-secondary transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-primary"
-                              aria-hidden="true"
-                            />
-                          </div>
-                        </Link>
-                      </m.div>
-                    );
-                  })}
+                            <div className="hidden justify-end md:col-span-1 md:flex">
+                              <ArrowRight
+                                weight="bold"
+                                className="size-4 text-secondary transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-primary"
+                                aria-hidden="true"
+                              />
+                            </div>
+                          </Link>
+                        </div>
+                      );
+                    })}
+                  </m.div>
                 </AnimatePresence>
               </div>
             </div>

@@ -20,11 +20,15 @@ import {
 } from '@phosphor-icons/react';
 import { HOME_TOOLS, filterHomeTools, type HomeToolItem } from '../lib/tool-catalog';
 import { usePwaInstall } from '../lib/pwa-install';
+import { SLIDING_PILL_TRANSITION, useSlidingIndicator } from '../lib/use-sliding-indicator';
 import { TOOL_CATEGORY_TINT, ToolIcon } from './ToolIcon';
 import type { SupportedLang } from '../lib/i18n';
 
 type MegaMenuId = 'convert' | 'compress' | 'pdf' | 'presets';
 type MobileSheetTabId = 'popular' | MegaMenuId;
+
+const MOBILE_TAB_ORDER: MobileSheetTabId[] = ['popular', 'convert', 'compress', 'pdf', 'presets'];
+const DESKTOP_MENU_ORDER: MegaMenuId[] = ['convert', 'compress', 'pdf', 'presets'];
 
 const POPULAR_MOBILE_PATHS = [
   '/compress/pdf',
@@ -195,11 +199,13 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
 
   const [isDark, setIsDark] = useState(false);
   const [openMenu, setOpenMenu] = useState<MegaMenuId | null>(null);
+  const [megaMenuDir, setMegaMenuDir] = useState<1 | -1>(1);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState<MobileSheetTabId>('popular');
+  const [mobileTabDir, setMobileTabDir] = useState<1 | -1>(1);
   const [mobileQuery, setMobileQuery] = useState('');
   const [iosGuideOpen, setIosGuideOpen] = useState(false);
   const { mode: installMode, canInstall, promptInstall } = usePwaInstall();
@@ -207,6 +213,7 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
   const headerRef = useRef<HTMLElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const sheetRef = useRef<HTMLElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
   const sheetBodyRef = useRef<HTMLDivElement>(null);
   const sheetDragRef = useRef<{
     pointerId: number;
@@ -215,6 +222,37 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
     dy: number;
   } | null>(null);
   const sheetSpringTimerRef = useRef<number | null>(null);
+
+  const mobileTabsIndicator = useSlidingIndicator<MobileSheetTabId>(mobileTab, {
+    enabled: mobileOpen && !mobileQuery.trim(),
+    centerActive: true,
+  });
+
+  const desktopNavIndicator = useSlidingIndicator<MegaMenuId>(openMenu, {
+    enabled: Boolean(openMenu),
+    centerActive: false,
+  });
+
+  const selectMobileTab = (next: MobileSheetTabId) => {
+    if (next === mobileTab) return;
+    const prevIdx = MOBILE_TAB_ORDER.indexOf(mobileTab);
+    const nextIdx = MOBILE_TAB_ORDER.indexOf(next);
+    setMobileTabDir(nextIdx >= prevIdx ? 1 : -1);
+    setMobileTab(next);
+  };
+
+  const toggleDesktopMenu = (id: MegaMenuId) => {
+    if (openMenu === id) {
+      setOpenMenu(null);
+      return;
+    }
+    if (openMenu) {
+      const prevIdx = DESKTOP_MENU_ORDER.indexOf(openMenu);
+      const nextIdx = DESKTOP_MENU_ORDER.indexOf(id);
+      setMegaMenuDir(nextIdx >= prevIdx ? 1 : -1);
+    }
+    setOpenMenu(id);
+  };
 
   const toolsByPath = useMemo(() => {
     const map = new Map<string, HomeToolItem>();
@@ -340,6 +378,9 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
     }
     event.currentTarget.setPointerCapture(event.pointerId);
     sheet.style.transition = 'none';
+    if (backdropRef.current) {
+      backdropRef.current.style.transition = 'none';
+    }
     sheetDragRef.current = {
       pointerId: event.pointerId,
       startY: event.clientY,
@@ -356,6 +397,10 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
     const dy = rawDy >= 0 ? rawDy : rawDy * 0.16;
     drag.dy = rawDy;
     sheet.style.transform = `translate3d(0, ${dy}px, 0)`;
+    if (backdropRef.current) {
+      const progress = Math.min(1, Math.max(0, dy / 320));
+      backdropRef.current.style.opacity = String(1 - progress * 0.65);
+    }
   };
 
   const handleSheetPointerEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -372,17 +417,29 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
     if (shouldClose) {
       sheet.style.transition = '';
       sheet.style.transform = '';
+      if (backdropRef.current) {
+        backdropRef.current.style.transition = '';
+        backdropRef.current.style.opacity = '';
+      }
       setMobileOpen(false);
     } else {
-      sheet.style.transition = 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1)';
+      sheet.style.transition = 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)';
       sheet.style.transform = 'translate3d(0, 0, 0)';
+      if (backdropRef.current) {
+        backdropRef.current.style.transition = 'opacity 260ms cubic-bezier(0.22, 1, 0.36, 1)';
+        backdropRef.current.style.opacity = '1';
+      }
       sheetSpringTimerRef.current = window.setTimeout(() => {
         if (sheetRef.current) {
           sheetRef.current.style.transition = '';
           sheetRef.current.style.transform = '';
         }
+        if (backdropRef.current) {
+          backdropRef.current.style.transition = '';
+          backdropRef.current.style.opacity = '';
+        }
         sheetSpringTimerRef.current = null;
-      }, 260);
+      }, 280);
     }
   };
 
@@ -469,28 +526,39 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
               </Link>
 
               <nav
-                className="hidden items-center gap-1 lg:flex"
+                ref={desktopNavIndicator.containerRef}
+                className="relative hidden items-center gap-1 lg:flex"
                 aria-label={isId ? 'Navigasi alat utama' : 'Primary tools navigation'}
               >
+                {desktopNavIndicator.ready && openMenu ? (
+                  <span
+                    aria-hidden="true"
+                    style={desktopNavIndicator.pillStyle}
+                    className={`pointer-events-none absolute top-0 left-0 z-0 rounded-lg bg-subtle will-change-transform ${
+                      desktopNavIndicator.animated ? SLIDING_PILL_TRANSITION : ''
+                    }`}
+                  />
+                ) : null}
                 {MEGA_MENUS.map((menu) => {
                   const isOpen = openMenu === menu.id;
                   return (
                     <button
                       key={menu.id}
+                      ref={desktopNavIndicator.registerItem(menu.id)}
                       type="button"
                       aria-expanded={isOpen}
                       aria-controls={`mega-menu-${menu.id}`}
-                      onClick={() => setOpenMenu((prev) => (prev === menu.id ? null : menu.id))}
-                      className={`inline-flex min-h-9 items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
+                      onClick={() => toggleDesktopMenu(menu.id)}
+                      className={`relative z-10 inline-flex min-h-9 items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
                         isOpen
-                          ? 'bg-subtle text-primary'
-                          : 'text-secondary hover:bg-subtle/70 hover:text-primary'
+                          ? 'text-primary'
+                          : 'text-secondary hover:bg-subtle/60 hover:text-primary'
                       }`}
                     >
                       <span>{menu.label[lang]}</span>
                       <CaretDown
                         weight="bold"
-                        className={`size-3.5 transition-transform duration-150 ${
+                        className={`size-3.5 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                           isOpen ? 'rotate-180' : ''
                         }`}
                         aria-hidden="true"
@@ -585,63 +653,73 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
           <AnimatePresence>
             {activeMenu ? (
               <m.div
-                key={activeMenu.id}
+                key="mega-menu-shell"
                 id={`mega-menu-${activeMenu.id}`}
-                initial={{ opacity: 0, y: -6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.16, ease: EASE_OUT }}
+                initial={{ opacity: 0, y: -8, scale: 0.99 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -6, scale: 0.99 }}
+                transition={{ duration: 0.2, ease: EASE_OUT }}
                 className="absolute inset-x-0 top-full z-40 hidden justify-center px-4 pt-2 lg:flex"
               >
                 <div
-                  className={`overflow-hidden rounded-2xl border-[1.5px] border-ink bg-surface shadow-frame ${activeMenu.widthClass}`}
+                  className={`overflow-hidden rounded-2xl border-[1.5px] border-ink bg-surface shadow-frame transition-[width] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${activeMenu.widthClass}`}
                 >
-                  <div className={`grid gap-5 p-5 ${activeMenu.gridClass}`}>
-                    {activeMenu.columns.map((col) => (
-                      <div key={col.title.en} className="min-w-0">
-                        <p className="mb-2.5 border-b border-border-subtle px-2 pb-2 font-mono text-[11px] font-semibold uppercase tracking-wide text-secondary">
-                          {col.title[lang]}
-                        </p>
-                        <ul className="space-y-1">
-                          {col.paths.map((toolPath) => {
-                            const tool = toolsByPath.get(toolPath);
-                            if (!tool) return null;
-                            const fullPath = `/${lang}${tool.path}`;
-                            const isCurrent = location.pathname === fullPath;
-                            return (
-                              <li key={tool.id}>
-                                <Link
-                                  to={fullPath}
-                                  onClick={() => setOpenMenu(null)}
-                                  className={`group flex items-center gap-2.5 rounded-xl px-2 py-2 transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus ${
-                                    isCurrent ? 'bg-subtle' : 'hover:bg-subtle/75'
-                                  }`}
-                                >
-                                  <span
-                                    className={`flex size-8 shrink-0 items-center justify-center rounded-lg border border-border-subtle text-primary ${TOOL_CATEGORY_TINT[tool.category]}`}
-                                  >
-                                    <ToolIcon icon={tool.icon} className="size-4" />
-                                  </span>
-                                  <span className="min-w-0 flex-1">
-                                    <span className="block text-[13px] font-semibold leading-snug text-primary">
-                                      {tool.label[lang]}
-                                    </span>
-                                    <span className="mt-0.5 block truncate font-mono text-[10px] text-secondary">
-                                      {tool.tag}
-                                    </span>
-                                  </span>
-                                  <ArrowRight
-                                    weight="bold"
-                                    className="size-3.5 shrink-0 -translate-x-0.5 text-secondary opacity-0 transition-all duration-150 group-hover:translate-x-0 group-hover:text-primary group-hover:opacity-100 group-focus-visible:opacity-100"
-                                    aria-hidden="true"
-                                  />
-                                </Link>
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      </div>
-                    ))}
+                  <div className="overflow-x-hidden">
+                    <AnimatePresence mode="wait" initial={false}>
+                      <m.div
+                        key={activeMenu.id}
+                        initial={{ opacity: 0, x: megaMenuDir * 16 }}
+                        animate={{ opacity: 1, x: 0, transition: { duration: 0.2, ease: EASE_OUT } }}
+                        exit={{ opacity: 0, x: megaMenuDir * -10, transition: { duration: 0.09, ease: EASE_OUT } }}
+                        className={`grid gap-5 p-5 ${activeMenu.gridClass}`}
+                      >
+                        {activeMenu.columns.map((col) => (
+                          <div key={col.title.en} className="min-w-0">
+                            <p className="mb-2.5 border-b border-border-subtle px-2 pb-2 font-mono text-[11px] font-semibold uppercase tracking-wide text-secondary">
+                              {col.title[lang]}
+                            </p>
+                            <ul className="space-y-1">
+                              {col.paths.map((toolPath) => {
+                                const tool = toolsByPath.get(toolPath);
+                                if (!tool) return null;
+                                const fullPath = `/${lang}${tool.path}`;
+                                const isCurrent = location.pathname === fullPath;
+                                return (
+                                  <li key={tool.id}>
+                                    <Link
+                                      to={fullPath}
+                                      onClick={() => setOpenMenu(null)}
+                                      className={`group flex items-center gap-2.5 rounded-xl px-2 py-2 transition-[background-color,transform] duration-150 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus ${
+                                        isCurrent ? 'bg-subtle' : 'hover:bg-subtle/75'
+                                      }`}
+                                    >
+                                      <span
+                                        className={`flex size-8 shrink-0 items-center justify-center rounded-lg border border-border-subtle text-primary ${TOOL_CATEGORY_TINT[tool.category]}`}
+                                      >
+                                        <ToolIcon icon={tool.icon} className="size-4" />
+                                      </span>
+                                      <span className="min-w-0 flex-1">
+                                        <span className="block text-[13px] font-semibold leading-snug text-primary">
+                                          {tool.label[lang]}
+                                        </span>
+                                        <span className="mt-0.5 block truncate font-mono text-[10px] text-secondary">
+                                          {tool.tag}
+                                        </span>
+                                      </span>
+                                      <ArrowRight
+                                        weight="bold"
+                                        className="size-3.5 shrink-0 -translate-x-0.5 text-secondary opacity-0 transition-all duration-150 group-hover:translate-x-0 group-hover:text-primary group-hover:opacity-100 group-focus-visible:opacity-100"
+                                        aria-hidden="true"
+                                      />
+                                    </Link>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          </div>
+                        ))}
+                      </m.div>
+                    </AnimatePresence>
                   </div>
 
                   <div className="flex items-center justify-between border-t border-border-subtle bg-subtle/60 px-5 py-2.5 text-xs">
@@ -675,9 +753,9 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.16, ease: EASE_OUT }}
+              transition={{ duration: 0.2, ease: EASE_OUT }}
               onClick={() => setSearchOpen(false)}
-              className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 px-4 pt-16 sm:pt-24"
+              className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 px-4 pt-16 backdrop-blur-[2px] sm:pt-24"
             >
               <m.div
                 role="dialog"
@@ -802,11 +880,12 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
         <AnimatePresence>
           {mobileOpen ? (
             <m.div
+              ref={backdropRef}
               key="mobile-drawer-backdrop"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.2, ease: [0.32, 0.72, 0, 1] }}
+              transition={{ duration: 0.22, ease: [0.32, 0.72, 0, 1] }}
               onClick={() => setMobileOpen(false)}
               className="fixed inset-0 z-50 flex items-end bg-black/60 backdrop-blur-[2px] lg:hidden"
             >
@@ -817,14 +896,14 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
                 initial={{ y: '100%' }}
                 animate={{
                   y: 0,
-                  transition: { type: 'spring', stiffness: 420, damping: 38, mass: 0.9 },
+                  transition: { type: 'spring', stiffness: 360, damping: 34, mass: 0.85 },
                 }}
                 exit={{
                   y: '100%',
-                  transition: { duration: 0.2, ease: [0.32, 0.72, 0, 1] },
+                  transition: { duration: 0.22, ease: [0.32, 0.72, 0, 1] },
                 }}
                 onClick={(event) => event.stopPropagation()}
-                className="flex max-h-[86dvh] w-full flex-col overflow-hidden rounded-t-2xl border-t-[1.5px] border-ink bg-canvas shadow-2xl will-change-transform"
+                className="flex h-[76dvh] max-h-[680px] w-full flex-col overflow-hidden rounded-t-2xl border-t-[1.5px] border-ink bg-canvas shadow-2xl will-change-transform"
               >
                 <div
                   onPointerDown={handleSheetPointerDown}
@@ -897,50 +976,77 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
 
                 {!mobileQuery.trim() ? (
                   <div
-                    role="group"
-                    aria-label={isId ? 'Kategori navigasi' : 'Navigation categories'}
-                    className="no-scrollbar flex shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto border-b border-border-subtle px-4 pb-3"
+                    data-tab-scroller
+                    className="no-scrollbar shrink-0 overflow-x-auto border-b border-border-subtle px-4 pb-3"
                   >
-                    {(
-                      [
-                        { id: 'popular' as MobileSheetTabId, label: isId ? 'Populer' : 'Popular' },
-                        ...MEGA_MENUS.map((menu) => ({
-                          id: menu.id as MobileSheetTabId,
-                          label: menu.label[lang],
-                        })),
-                      ]
-                    ).map((tab) => {
-                      const isActive = mobileTab === tab.id;
-                      return (
-                        <button
-                          key={tab.id}
-                          type="button"
-                          aria-pressed={isActive}
-                          onClick={() => setMobileTab(tab.id)}
-                          className={`relative inline-flex min-h-9 shrink-0 items-center overflow-hidden rounded-full border px-3.5 text-xs font-semibold transition-colors duration-150 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
-                            isActive
-                              ? 'border-ink bg-cta text-cta-text'
-                              : 'border-border-subtle bg-surface text-primary hover:border-ink'
+                    <div
+                      ref={mobileTabsIndicator.containerRef}
+                      role="group"
+                      aria-label={isId ? 'Kategori navigasi' : 'Navigation categories'}
+                      className="relative inline-flex min-w-full flex-nowrap items-center gap-1.5"
+                    >
+                      {mobileTabsIndicator.ready ? (
+                        <span
+                          aria-hidden="true"
+                          style={mobileTabsIndicator.pillStyle}
+                          className={`pointer-events-none absolute top-0 left-0 z-0 rounded-full border border-ink bg-cta will-change-transform ${
+                            mobileTabsIndicator.animated ? SLIDING_PILL_TRANSITION : ''
                           }`}
-                        >
-                          <span>{tab.label}</span>
-                        </button>
-                      );
-                    })}
+                        />
+                      ) : null}
+                      {(
+                        [
+                          { id: 'popular' as MobileSheetTabId, label: isId ? 'Populer' : 'Popular' },
+                          ...MEGA_MENUS.map((menu) => ({
+                            id: menu.id as MobileSheetTabId,
+                            label: menu.label[lang],
+                          })),
+                        ]
+                      ).map((tab) => {
+                        const isActive = mobileTab === tab.id;
+                        return (
+                          <button
+                            key={tab.id}
+                            ref={mobileTabsIndicator.registerItem(tab.id)}
+                            type="button"
+                            aria-pressed={isActive}
+                            onClick={() => selectMobileTab(tab.id)}
+                            className={`relative z-10 inline-flex min-h-9 shrink-0 items-center overflow-hidden rounded-full border bg-transparent px-3.5 text-xs font-semibold transition-[color,border-color,background-color,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
+                              isActive
+                                ? 'border-transparent text-cta-text'
+                                : 'border-border-subtle text-primary hover:border-ink hover:bg-subtle/60'
+                            }`}
+                          >
+                            <span>{tab.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 ) : null}
 
                 <div
                   ref={sheetBodyRef}
-                  className="flex-1 overflow-y-auto overscroll-contain px-4 py-3.5"
+                  className="flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-3.5"
                 >
                   <AnimatePresence mode="wait" initial={false}>
                     <m.div
                       key={mobileQuery.trim() ? 'search' : mobileTab}
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -4 }}
-                      transition={{ duration: 0.14, ease: EASE_OUT }}
+                      initial={
+                        mobileQuery.trim()
+                          ? { opacity: 0, y: 6 }
+                          : { opacity: 0, x: mobileTabDir * 18 }
+                      }
+                      animate={
+                        mobileQuery.trim()
+                          ? { opacity: 1, y: 0, transition: { duration: 0.18, ease: EASE_OUT } }
+                          : { opacity: 1, x: 0, transition: { duration: 0.22, ease: EASE_OUT } }
+                      }
+                      exit={
+                        mobileQuery.trim()
+                          ? { opacity: 0, y: -4, transition: { duration: 0.08, ease: EASE_OUT } }
+                          : { opacity: 0, x: mobileTabDir * -10, transition: { duration: 0.09, ease: EASE_OUT } }
+                      }
                     >
                   {mobileQuery.trim() ? (
                     mobileSearchResults.length === 0 ? (
@@ -972,7 +1078,7 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
                               <Link
                                 to={`/${lang}${tool.path}`}
                                 onClick={() => setMobileOpen(false)}
-                                className={`flex min-h-11 items-center gap-3 rounded-xl px-2.5 py-2 text-sm font-semibold text-primary transition-colors ${
+                                className={`flex min-h-11 items-center gap-3 rounded-xl px-2.5 py-2 text-sm font-semibold text-primary transition-[background-color,border-color,transform] duration-150 active:scale-[0.985] ${
                                   isCurrent ? 'bg-subtle ring-1 ring-ink/30' : 'hover:bg-subtle/70'
                                 }`}
                               >
@@ -1007,7 +1113,7 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
                               key={`mobile-popular-${tool.id}`}
                               to={`/${lang}${tool.path}`}
                               onClick={() => setMobileOpen(false)}
-                              className={`flex min-h-12 items-center gap-2.5 rounded-xl border px-2.5 py-2 text-xs font-semibold text-primary transition-colors ${
+                              className={`flex min-h-12 items-center gap-2.5 rounded-xl border px-2.5 py-2 text-xs font-semibold text-primary transition-[background-color,border-color,transform] duration-150 active:scale-[0.985] ${
                                 isCurrent
                                   ? 'border-ink bg-subtle'
                                   : 'border-border-subtle bg-surface hover:border-ink'
@@ -1053,7 +1159,7 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
                                       <Link
                                         to={`/${lang}${tool.path}`}
                                         onClick={() => setMobileOpen(false)}
-                                        className={`flex min-h-11 items-center gap-3 rounded-xl px-2.5 py-2 text-sm font-semibold text-primary transition-colors ${
+                                        className={`flex min-h-11 items-center gap-3 rounded-xl px-2.5 py-2 text-sm font-semibold text-primary transition-[background-color,border-color,transform] duration-150 active:scale-[0.985] ${
                                           isCurrent
                                             ? 'bg-subtle ring-1 ring-ink/30'
                                             : 'hover:bg-subtle/70'
@@ -1207,11 +1313,11 @@ export function SiteHeader({ lang }: { lang: SupportedLang }) {
         <AnimatePresence>
           {activeMenu ? (
             <m.div
-              key={`backdrop-${activeMenu.id}`}
+              key="mega-menu-backdrop"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.14, ease: EASE_OUT }}
+              transition={{ duration: 0.16, ease: EASE_OUT }}
               onClick={() => setOpenMenu(null)}
               aria-hidden="true"
               className="fixed inset-x-0 top-16 bottom-0 z-30 hidden bg-black/25 backdrop-blur-[1px] lg:block"
