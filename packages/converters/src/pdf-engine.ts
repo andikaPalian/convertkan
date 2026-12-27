@@ -622,6 +622,8 @@ export async function imagesToPdf(files: File[], signal?: AbortSignal): Promise<
   return toPdfBlob(await doc.save({ useObjectStreams: true }));
 }
 
+let pdfJsPrewarmed = false;
+
 async function loadPdfJs() {
   const pdfjsLib = await import('pdfjs-dist');
   pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
@@ -629,6 +631,26 @@ async function loadPdfJs() {
     import.meta.url,
   ).toString();
   return pdfjsLib;
+}
+
+export async function prewarmPdfJs(): Promise<void> {
+  if (
+    pdfJsPrewarmed ||
+    typeof window === 'undefined' ||
+    typeof navigator === 'undefined' ||
+    !navigator.onLine
+  ) {
+    return;
+  }
+  const pdfjsLib = await loadPdfJs();
+  const workerUrl = pdfjsLib.GlobalWorkerOptions.workerSrc;
+  if (workerUrl) {
+    const res = await fetch(workerUrl);
+    if (!res.ok) {
+      throw new Error(`Failed to prewarm PDF.js worker (${res.status})`);
+    }
+  }
+  pdfJsPrewarmed = true;
 }
 
 function canvasToBlobAsync(

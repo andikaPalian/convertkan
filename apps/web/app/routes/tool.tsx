@@ -53,6 +53,7 @@ import {
   extractPdfText,
   mergePdfsOffThread,
   organizePdfPagesOffThread,
+  prewarmPdfJs,
   createDefaultRegistry,
   protectPdfOffThread,
   renderPdfThumbnails,
@@ -133,6 +134,40 @@ function isEncryptedPdfError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err);
   return /encrypt|password|PasswordException/i.test(msg);
 }
+
+const OFFLINE_ENGINE_LOAD_PATTERN =
+  /not cached for offline|Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed|Failed to fetch|NetworkError|Load failed|worker failed|worker unavailable/i;
+
+function isOfflineEngineLoadError(err: unknown): boolean {
+  if (typeof navigator === 'undefined' || navigator.onLine !== false) return false;
+  if (err instanceof MediaError && err.code === 'WORKER') return true;
+  const msg = err instanceof Error ? err.message : String(err);
+  return OFFLINE_ENGINE_LOAD_PATTERN.test(msg);
+}
+
+function formatToolError(
+  err: unknown,
+  lang: SupportedLang,
+  isMedia: boolean,
+  fallback = 'Unexpected error during processing.',
+): string {
+  if (isOfflineEngineLoadError(err)) {
+    return lang === 'id'
+      ? 'Komponen mesin alat ini belum tersimpan untuk mode offline. Sambungkan internet sebentar sekali saja, lalu coba lagi.'
+      : 'This tool’s local engine is not cached for offline use yet. Connect to the internet briefly once, then try again.';
+  }
+  if (isMedia) return formatMediaError(err, lang);
+  return err instanceof Error ? err.message : fallback;
+}
+
+const PDFJS_PREWARM_TOOLS = new Set<ToolKind>([
+  'pdf-organize',
+  'pdf-sign',
+  'pdf-to-image',
+  'pdf-to-txt',
+  'pdf-to-md',
+  'pdf-to-docx',
+]);
 
 type ToolKind =
   | 'image'
@@ -655,6 +690,42 @@ export default function ToolPage() {
     return () => controller.abort();
   }, [files, isMediaTool]);
 
+  // Prewarm PDF.js and its worker when online so PDF previews/extractions work offline later.
+  useEffect(() => {
+    if (!isOnline || !PDFJS_PREWARM_TOOLS.has(toolKind)) return;
+    let active = true;
+    let cleanupWait: (() => void) | undefined;
+    const warm = async () => {
+      if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+        try {
+          await navigator.serviceWorker.ready;
+          if (!navigator.serviceWorker.controller) {
+            await new Promise<void>((resolve) => {
+              let timer = 0;
+              const done = () => {
+                window.clearTimeout(timer);
+                navigator.serviceWorker.removeEventListener('controllerchange', done);
+                resolve();
+              };
+              timer = window.setTimeout(done, 2000);
+              cleanupWait = done;
+              navigator.serviceWorker.addEventListener('controllerchange', done, { once: true });
+            });
+          }
+        } catch {
+          // Proceed even if service worker registration is unavailable.
+        }
+      }
+      if (!active) return;
+      await prewarmPdfJs().catch(() => {});
+    };
+    void warm();
+    return () => {
+      active = false;
+      cleanupWait?.();
+    };
+  }, [isOnline, toolKind]);
+
   // Auto-load page thumbnails for Organize PDF
   useEffect(() => {
     let active = true;
@@ -686,7 +757,7 @@ export default function ToolPage() {
             setLockedPdfPrompt(true);
             setError(null);
           } else {
-            setError(err instanceof Error ? err.message : 'Failed to load PDF thumbnails.');
+            setError(formatToolError(err, lang, false, 'Failed to load PDF thumbnails.'));
           }
         }
       } finally {
@@ -1740,13 +1811,7 @@ export default function ToolPage() {
         setError(null);
         return;
       }
-      setError(
-        isMediaTool
-          ? formatMediaError(err, lang)
-          : err instanceof Error
-            ? err.message
-            : 'Unexpected error during processing.',
-      );
+      setError(formatToolError(err, lang, isMediaTool));
     } finally {
       if (abortRef.current === controller) {
         abortRef.current = null;
@@ -1801,6 +1866,10 @@ export default function ToolPage() {
       setError(null);
     } catch (err) {
       if (controller.signal.aborted || (err as Error)?.name === 'AbortError') return;
+      if (isOfflineEngineLoadError(err)) {
+        setInlineUnlockError(formatToolError(err, lang, false));
+        return;
+      }
       setInlineUnlockError(
         lang === 'id'
           ? 'Kata sandi salah atau PDF tidak bisa dibuka. Coba lagi.'

@@ -32,7 +32,17 @@ export async function runLocal<T>(
   let onAbort: (() => void) | undefined;
   try {
     const failure = new Promise<never>((_, reject) => {
-      worker.onerror = () => reject(new Error('Local worker unavailable. Reload and try again.'));
+      worker.onerror = () => {
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+          reject(
+            new Error(
+              'This tool’s local engine is not cached for offline use yet. Connect to the internet briefly once, then try again.',
+            ),
+          );
+          return;
+        }
+        reject(new Error('Local worker unavailable. Reload and try again.'));
+      };
     });
     const races: Array<Promise<T>> = [run(managed.api), failure];
     if (signal) {

@@ -92,10 +92,44 @@ const siteUrl = new URL(canonical).origin;
 const robots = join(clientDir, 'robots.txt');
 writeFileSync(robots, readFileSync(robots, 'utf8').replace(/^Sitemap: .*$/m, 'Sitemap: ' + siteUrl + '/sitemap.xml'));
 
-// Precache prerendered route entry points & externalized boot scripts. Large engines stay lazy until first use.
-const assets = new Set(readdirSync(assetsDir)
-  .filter((name) => /^(local|signature)\.worker-.*\.js$/.test(name))
-  .map((name) => '/assets/' + name));
+// Precache prerendered route entry points, externalized boot scripts, and pure-JS core/PDF workers.
+// Heavy WASM engines (Ghostscript, QPDF, image codecs, ffmpeg, OCR) stay lazy until first use.
+function addStaticJsClosure(fileName, assets, visited = new Set()) {
+  if (visited.has(fileName)) return;
+  visited.add(fileName);
+  const fullPath = join(assetsDir, fileName);
+  if (!existsSync(fullPath)) return;
+  assets.add('/assets/' + fileName);
+  const code = readFileSync(fullPath, 'utf8');
+  for (const match of code.matchAll(/(?:from|import)\s*["']\.\/([^"']+\.m?js)["']/g)) {
+    addStaticJsClosure(match[1], assets, visited);
+  }
+}
+
+const assets = new Set();
+const visitedJs = new Set();
+let hasPdfWasmWorker = false;
+let hasPdfEngine = false;
+for (const name of readdirSync(assetsDir)) {
+  if (!/^(local|signature|pdf-wasm)\.worker-.*\.js$/.test(name)) continue;
+  addStaticJsClosure(name, assets, visitedJs);
+  if (name.startsWith('pdf-wasm.worker-')) {
+    hasPdfWasmWorker = true;
+    const workerCode = readFileSync(join(assetsDir, name), 'utf8');
+    for (const match of workerCode.matchAll(/import\(\s*["']\.\/(pdf-engine-[^"']+\.js)["']\s*\)/g)) {
+      hasPdfEngine = true;
+      addStaticJsClosure(match[1], assets, visitedJs);
+    }
+  }
+}
+if (!hasPdfWasmWorker || !hasPdfEngine) {
+  throw new Error('Expected pdf-wasm.worker and pdf-engine chunks for offline SW precaching.');
+}
+for (const asset of assets) {
+  if (asset.endsWith('.wasm')) {
+    throw new Error(`Unexpected WASM binary in SW precache list: ${asset}`);
+  }
+}
 const hash = createHash('sha256');
 for (const htmlFile of allHtmlFiles) {
   const html = readFileSync(htmlFile, 'utf8');
@@ -104,6 +138,7 @@ for (const htmlFile of allHtmlFiles) {
     assets.add(match[1]);
   }
 }
+hash.update([...assets].sort().join('\n'));
 for (const extra of ['theme-init.js', 'manifest.webmanifest', 'icon-512.png', 'icon-192.png']) {
   const full = join(clientDir, extra);
   if (existsSync(full)) hash.update(readFileSync(full));

@@ -12,6 +12,8 @@ import {
   encodeMozJpegOffThread,
   mergePdfsOffThread,
   optimizePngOxiPngOffThread,
+  organizePdfPagesOffThread,
+  prewarmPdfJs,
   protectPdfOffThread,
   rotatePdfOffThread,
   runLocal,
@@ -53,6 +55,7 @@ describe('wasm-worker-host (Node fallback & abort handling)', () => {
       protectPdfOffThread(pdf, { userPassword: 'secret' }, signal),
       unlockPdfOffThread(pdf, 'secret', signal),
       mergePdfsOffThread([pdf], signal),
+      organizePdfPagesOffThread(pdf, [{ pageIndex: 0, rotationDelta: 0 }], signal),
       rotatePdfOffThread(pdf, 90, signal),
       watermarkPdfOffThread(pdf, { text: 'TEST' }, signal),
       addPageNumbersOffThread(pdf, { position: 'bottom-center', format: 'n' }, signal),
@@ -96,6 +99,19 @@ describe('wasm-worker-host (Node fallback & abort handling)', () => {
       opacity: 0.3,
     });
     expect(watermarked.size).toBeGreaterThan(0);
+
+    const organized = await organizePdfPagesOffThread(pdfA, [
+      { pageIndex: 1, rotationDelta: 90 },
+      { pageIndex: 0, rotationDelta: 0 },
+    ]);
+    const organizedDoc = await PDFDocument.load(await organized.arrayBuffer());
+    expect(organizedDoc.getPageCount()).toBe(2);
+    expect(organizedDoc.getPage(0).getRotation().angle).toBe(90);
+    expect(organizedDoc.getPage(1).getRotation().angle).toBe(0);
+  });
+
+  it('treats prewarmPdfJs as a safe no-op in Node', async () => {
+    await expect(prewarmPdfJs()).resolves.toBeUndefined();
   });
 
   it('encodes GIF frames cleanly in Node fallback', async () => {

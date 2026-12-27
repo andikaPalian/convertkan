@@ -13,6 +13,15 @@ import type { WatermarkOptions } from './watermark';
 import type { PdfWasmWorkerRequest } from './pdf-wasm.worker';
 
 const IMAGE_WORKER_IDLE_MS = 30_000;
+const OFFLINE_ENGINE_ERROR =
+  'This tool’s local engine is not cached for offline use yet. Connect to the internet briefly once, then try again.';
+
+function workerLoadError(onlineMessage: string): Error {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return new Error(OFFLINE_ENGINE_ERROR);
+  }
+  return new Error(onlineMessage);
+}
 
 interface ImageWorkerResponse<T> {
   id: number;
@@ -102,7 +111,7 @@ function runPdfWasmJob<T>(
       if (settled) return;
       settled = true;
       close();
-      reject(new Error('PDF worker failed. Reload and try again.'));
+      reject(workerLoadError('PDF worker failed. Reload and try again.'));
     };
 
     worker.onmessageerror = () => {
@@ -209,7 +218,7 @@ function runImageWasmJob<T>(
         settled = true;
         detach();
         terminateImageWasmWorker();
-        reject(new Error('Image codec worker failed. Reload and try again.'));
+        reject(workerLoadError('Image codec worker failed. Reload and try again.'));
       };
 
       worker.onmessageerror = () => {

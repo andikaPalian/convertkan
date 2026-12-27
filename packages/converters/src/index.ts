@@ -76,6 +76,7 @@ export {
   pdfToDocx,
   pdfToImages,
   pdfToMarkdown,
+  prewarmPdfJs,
   renderPdfPagePreview,
   renderPdfThumbnails,
   rotatePdf,

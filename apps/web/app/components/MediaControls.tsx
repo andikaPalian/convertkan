@@ -170,6 +170,11 @@ export function formatMediaError(err: unknown, lang: SupportedLang): string {
           ? 'Gagal mengunduh mesin ffmpeg.wasm. Periksa koneksi internet Anda lalu coba lagi.'
           : 'Could not download ffmpeg.wasm. Check your internet connection and try again.';
       case 'WORKER':
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+          return isId
+            ? 'Komponen mesin alat ini belum tersimpan untuk mode offline. Sambungkan internet sebentar sekali saja, lalu coba lagi.'
+            : 'This tool’s local engine is not cached for offline use yet. Connect to the internet briefly once, then try again.';
+        }
         return isId
           ? 'Worker pemroses media berhenti tak terduga. Muat ulang halaman atau coba klip lebih pendek.'
           : 'The media worker stopped unexpectedly. Reload the page or try a shorter clip.';

@@ -734,3 +734,40 @@ test('supports standalone PDF metadata cleaner, auto-router, camera capture, and
   expect(pageErrors).toEqual([]);
   expect(consoleErrors).toEqual([]);
 });
+
+test('organizes and rotates a PDF fully offline after visiting the tool page', async ({ page, context }) => {
+  const pageErrors: string[] = [];
+  const failedAssetUrls: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(String(err)));
+  page.on('requestfailed', (req) => {
+    if (/\.(js|mjs|wasm|css)(\?|$)/.test(req.url())) {
+      failedAssetUrls.push(req.url());
+    }
+  });
+
+  await page.goto('/en/pdf/organize', { waitUntil: 'networkidle' });
+  await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+  await page.waitForFunction(async () => {
+    const keys = await caches.keys();
+    const cacheName = keys.find((key) => key.startsWith('convertkan-') && key !== 'convertkan-ocr-v1' && key !== 'convertkan-wasm-v1');
+    if (!cacheName) return false;
+    const entries = await (await caches.open(cacheName)).keys();
+    const hasPdfWasmWorker = entries.some((req) => req.url.includes('pdf-wasm.worker'));
+    const hasPdfJsWorker = entries.some((req) => req.url.includes('pdf.worker.min'));
+    return hasPdfWasmWorker && hasPdfJsWorker;
+  });
+
+  await context.setOffline(true);
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.locator('input[type="file"]').first().setInputFiles(FIXTURE_PDF);
+  await expect(page.getByText('#1', { exact: true })).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText('#2', { exact: true })).toBeVisible({ timeout: 15000 });
+
+  await page.getByRole('button', { name: 'Rotate page 1 90 degrees' }).click();
+  await page.getByRole('button', { name: 'Process Locally' }).click();
+
+  await expect(page.getByText('sample-multi-page-organized.pdf')).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText(/PDF worker failed/i)).toHaveCount(0);
+  expect(pageErrors).toEqual([]);
+  expect(failedAssetUrls).toEqual([]);
+});
