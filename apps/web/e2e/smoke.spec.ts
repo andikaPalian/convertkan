@@ -771,3 +771,40 @@ test('organizes and rotates a PDF fully offline after visiting the tool page', a
   expect(pageErrors).toEqual([]);
   expect(failedAssetUrls).toEqual([]);
 });
+
+test('mobile organize PDF preview fills viewport and supports zoom, rotate, and navigation', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/en/pdf/organize', { waitUntil: 'networkidle' });
+  await page.locator('input[type="file"]').first().setInputFiles(FIXTURE_PDF);
+  await expect(page.getByText('#1', { exact: true })).toBeVisible({ timeout: 15000 });
+
+  await page.getByRole('button', { name: 'Preview page 1' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+
+  const img = dialog.getByRole('img', { name: 'Preview of page 1' });
+  await expect(img).toBeVisible();
+  const initialBox = await img.boundingBox();
+  expect(initialBox).toBeTruthy();
+  expect(initialBox!.width).toBeGreaterThanOrEqual(300);
+
+  await dialog.getByRole('button', { name: 'Zoom in' }).click();
+  await expect(dialog.getByRole('button', { name: 'Reset zoom' })).toHaveText('150%');
+  const zoomedBox = await img.boundingBox();
+  expect(zoomedBox).toBeTruthy();
+  expect(zoomedBox!.width).toBeGreaterThan(initialBox!.width * 1.3);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+  await dialog.getByRole('button', { name: 'Reset zoom' }).click();
+  await expect(dialog.getByRole('button', { name: 'Reset zoom' })).toHaveText('100%');
+
+  await dialog.getByRole('button', { name: 'Rotate 90 degrees' }).click();
+  await expect(dialog.getByText('90°')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+  await dialog.getByRole('button', { name: 'Next page' }).click();
+  await expect(dialog.getByText('#2 / 3')).toBeVisible();
+
+  await dialog.getByRole('button', { name: 'Close preview' }).click();
+  await expect(dialog).toHaveCount(0);
+});

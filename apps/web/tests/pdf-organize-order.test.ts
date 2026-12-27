@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  computePreviewFitSize,
   isOrganizeModified,
   reorderOrganizePages,
   rotatePageItem,
@@ -65,5 +66,33 @@ describe('PdfOrganizeBoard helpers', () => {
       90, 180, 270, 0,
     ]);
     expect(isOrganizeModified([r4], [initial])).toBe(false);
+  });
+
+  it('fits preview pages to mobile and desktop stages across rotations', () => {
+    const mobilePortrait = computePreviewFitSize(344, 660, 595, 842, 0);
+    expect(mobilePortrait).toEqual({
+      visualWidth: 344,
+      visualHeight: 487,
+      imgWidth: 344,
+      imgHeight: 487,
+    });
+
+    const mobileRotated = computePreviewFitSize(344, 660, 595, 842, 90);
+    expect(mobileRotated).toEqual({
+      visualWidth: 344,
+      visualHeight: 243,
+      imgWidth: 243,
+      imgHeight: 344,
+    });
+
+    const desktopPortrait = computePreviewFitSize(1200, 740, 595, 842, 0);
+    expect(desktopPortrait.visualHeight).toBe(740);
+    expect(desktopPortrait.visualWidth).toBeLessThanOrEqual(1200);
+
+    const desktopRotated = computePreviewFitSize(1200, 740, 595, 842, 270);
+    expect(desktopRotated.visualWidth).toBeLessThanOrEqual(1200);
+    expect(desktopRotated.visualHeight).toBeLessThanOrEqual(740);
+    expect(desktopRotated.imgWidth).toBe(desktopRotated.visualHeight);
+    expect(desktopRotated.imgHeight).toBe(desktopRotated.visualWidth);
   });
 });

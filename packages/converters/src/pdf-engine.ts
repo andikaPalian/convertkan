@@ -752,7 +752,7 @@ export async function renderPdfPagePreview(
       ctx.fillStyle = '#FFFFFF';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       await page.render({ canvasContext: ctx, viewport, canvas }).promise;
-      return canvas.toDataURL('image/jpeg', 0.9);
+      return canvas.toDataURL('image/jpeg', 0.92);
     } finally {
       canvas.width = 0;
       canvas.height = 0;

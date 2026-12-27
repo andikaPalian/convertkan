@@ -13,7 +13,9 @@ import {
   CircleNotch,
   DotsSixVertical,
   MagnifyingGlassPlus,
+  Minus,
   Play,
+  Plus,
   Trash,
   UploadSimple,
   X,
@@ -36,6 +38,36 @@ export function rotatePageItem(item: OrganizePageItem): OrganizePageItem {
     ...item,
     rotationDelta,
     visualRotation: nextVisual,
+  };
+}
+
+export function computePreviewFitSize(
+  stageWidth: number,
+  stageHeight: number,
+  pageWidth: number,
+  pageHeight: number,
+  rotationDelta: 0 | 90 | 180 | 270,
+): {
+  visualWidth: number;
+  visualHeight: number;
+  imgWidth: number;
+  imgHeight: number;
+} {
+  const safeStageW = Math.max(1, stageWidth);
+  const safeStageH = Math.max(1, stageHeight);
+  const srcW = Math.max(1, pageWidth);
+  const srcH = Math.max(1, pageHeight);
+  const isQuarterTurn = rotationDelta === 90 || rotationDelta === 270;
+  const rotW = isQuarterTurn ? srcH : srcW;
+  const rotH = isQuarterTurn ? srcW : srcH;
+  const scale = Math.min(safeStageW / rotW, safeStageH / rotH);
+  const visualWidth = Math.max(1, Math.round(rotW * scale));
+  const visualHeight = Math.max(1, Math.round(rotH * scale));
+  return {
+    visualWidth,
+    visualHeight,
+    imgWidth: isQuarterTurn ? visualHeight : visualWidth,
+    imgHeight: isQuarterTurn ? visualWidth : visualHeight,
   };
 }
 
@@ -119,6 +151,19 @@ const TOUCH_CANCEL_MOVE_PX = 8;
 const SWAP_COOLDOWN_MS = 100;
 const AUTOSCROLL_EDGE_PX = 76;
 const AUTOSCROLL_MAX_SPEED = 14;
+const PREVIEW_ZOOM_MIN = 1;
+const PREVIEW_ZOOM_MAX = 3;
+const PREVIEW_ZOOM_STEP = 0.5;
+const PREVIEW_DOUBLE_TAP_ZOOM = 2.2;
+const PREVIEW_SWIPE_MIN_PX = 48;
+
+function clampPreviewZoom(value: number): number {
+  return Math.min(PREVIEW_ZOOM_MAX, Math.max(PREVIEW_ZOOM_MIN, Math.round(value * 100) / 100));
+}
+
+function getTouchDistance(t1: Touch, t2: Touch): number {
+  return Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+}
 
 export function PdfOrganizeBoard({
   lang,
@@ -149,11 +194,57 @@ export function PdfOrganizeBoard({
   const [previewPageId, setPreviewPageId] = useState<string | null>(null);
   const [previewSrc, setPreviewSrc] = useState<string | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewZoom, setPreviewZoom] = useState(1);
+  const [stageSize, setStageSize] = useState<{ width: number; height: number }>(() =>
+    typeof window !== 'undefined'
+      ? { width: Math.max(1, window.innerWidth - 16), height: Math.max(1, window.innerHeight - 140) }
+      : { width: 344, height: 640 },
+  );
+  const stageRef = useRef<HTMLDivElement>(null);
+  const previewZoomRef = useRef(1);
+  previewZoomRef.current = previewZoom;
   const previewCacheRef = useRef<Map<string, string>>(new Map());
+  const gestureRef = useRef<{
+    pinching: boolean;
+    pinchStartDist: number;
+    pinchStartZoom: number;
+    pinchAnchorX: number;
+    pinchAnchorY: number;
+    swipeStartX: number;
+    swipeStartY: number;
+    swipeValid: boolean;
+    lastTapAt: number;
+  }>({
+    pinching: false,
+    pinchStartDist: 0,
+    pinchStartZoom: 1,
+    pinchAnchorX: 0,
+    pinchAnchorY: 0,
+    swipeStartX: 0,
+    swipeStartY: 0,
+    swipeValid: false,
+    lastTapAt: 0,
+  });
 
   const draggedItem = draggingId ? pages.find((p) => p.id === draggingId) ?? null : null;
   const previewIndex = previewPageId ? pages.findIndex((p) => p.id === previewPageId) : -1;
   const previewPage = previewIndex >= 0 ? pages[previewIndex]! : null;
+  const previewPageIndex = previewPage?.pageIndex ?? null;
+
+  const previewFit = previewPage
+    ? computePreviewFitSize(
+        stageSize.width,
+        stageSize.height,
+        previewPage.width,
+        previewPage.height,
+        previewPage.rotationDelta,
+      )
+    : null;
+
+  const previewFitRef = useRef(previewFit);
+  previewFitRef.current = previewFit;
+  const previewIndexRef = useRef(previewIndex);
+  previewIndexRef.current = previewIndex;
 
   // Clear cached previews whenever the source PDF file changes
   useEffect(() => {
@@ -161,16 +252,54 @@ export function PdfOrganizeBoard({
     setPreviewPageId(null);
     setPreviewSrc(null);
     setPreviewLoading(false);
+    setPreviewZoom(1);
   }, [file]);
+
+  // Reset zoom and scroll position whenever switching preview pages
+  useEffect(() => {
+    setPreviewZoom(1);
+    const stage = stageRef.current;
+    if (stage) {
+      stage.scrollLeft = 0;
+      stage.scrollTop = 0;
+    }
+  }, [previewPageId]);
+
+  // Track inner available stage size so PDF pages fill the mobile/desktop viewport cleanly
+  useEffect(() => {
+    if (!previewPage) return;
+    const stage = stageRef.current;
+    if (!stage) return;
+
+    const measure = () => {
+      const style = window.getComputedStyle(stage);
+      const padX = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+      const padY = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
+      const width = Math.max(1, Math.floor(stage.clientWidth - padX));
+      const height = Math.max(1, Math.floor(stage.clientHeight - padY));
+      setStageSize((prev) =>
+        prev.width === width && prev.height === height ? prev : { width, height },
+      );
+    };
+
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(stage);
+    window.addEventListener('resize', measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [previewPage]);
 
   // Render high-resolution preview on demand with bounded cache
   useEffect(() => {
-    if (!previewPage) {
+    if (previewPageIndex === null) {
       setPreviewSrc(null);
       setPreviewLoading(false);
       return;
     }
-    const cacheKey = String(previewPage.pageIndex);
+    const cacheKey = String(previewPageIndex);
     const cached = previewCacheRef.current.get(cacheKey);
     if (cached) {
       setPreviewSrc(cached);
@@ -181,7 +310,7 @@ export function PdfOrganizeBoard({
     let active = true;
     setPreviewSrc(null);
     setPreviewLoading(true);
-    void renderPdfPagePreview(file, previewPage.pageIndex, 1.75, 0)
+    void renderPdfPagePreview(file, previewPageIndex, 2.4, 0)
       .then((dataUrl) => {
         if (!active) return;
         const cache = previewCacheRef.current;
@@ -202,7 +331,153 @@ export function PdfOrganizeBoard({
     return () => {
       active = false;
     };
-  }, [file, previewPage]);
+  }, [file, previewPageIndex]);
+
+  const applyZoomAtPoint = useCallback((nextZoomRaw: number, clientX?: number, clientY?: number) => {
+    const nextZoom = clampPreviewZoom(nextZoomRaw);
+    const prevZoom = previewZoomRef.current;
+    if (nextZoom === prevZoom) return;
+    const stage = stageRef.current;
+    let relX = 0.5;
+    let relY = 0.5;
+    if (stage && prevZoom > 0) {
+      const rect = stage.getBoundingClientRect();
+      const focusX = clientX !== undefined ? clientX - rect.left : rect.width / 2;
+      const focusY = clientY !== undefined ? clientY - rect.top : rect.height / 2;
+      relX = Math.max(0, Math.min(1, (stage.scrollLeft + focusX) / Math.max(1, stage.scrollWidth)));
+      relY = Math.max(0, Math.min(1, (stage.scrollTop + focusY) / Math.max(1, stage.scrollHeight)));
+    }
+    setPreviewZoom(nextZoom);
+    if (nextZoom <= 1) {
+      requestAnimationFrame(() => {
+        const el = stageRef.current;
+        if (!el) return;
+        el.scrollLeft = 0;
+        el.scrollTop = 0;
+      });
+      return;
+    }
+    requestAnimationFrame(() => {
+      const el = stageRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const focusX = clientX !== undefined ? clientX - rect.left : rect.width / 2;
+      const focusY = clientY !== undefined ? clientY - rect.top : rect.height / 2;
+      el.scrollLeft = Math.max(0, relX * el.scrollWidth - focusX);
+      el.scrollTop = Math.max(0, relY * el.scrollHeight - focusY);
+    });
+  }, []);
+
+  const handleToggleDoubleTapZoom = useCallback(
+    (clientX?: number, clientY?: number) => {
+      const next = previewZoomRef.current > 1.05 ? 1 : PREVIEW_DOUBLE_TAP_ZOOM;
+      applyZoomAtPoint(next, clientX, clientY);
+    },
+    [applyZoomAtPoint],
+  );
+
+  // Touch pinch-to-zoom, double-tap zoom, and horizontal swipe navigation inside lightbox
+  useEffect(() => {
+    if (!previewPage) return;
+    const stage = stageRef.current;
+    if (!stage) return;
+
+    const onTouchStart = (e: TouchEvent) => {
+      const g = gestureRef.current;
+      if (e.touches.length === 2) {
+        const t1 = e.touches[0]!;
+        const t2 = e.touches[1]!;
+        const dist = getTouchDistance(t1, t2);
+        const rect = stage.getBoundingClientRect();
+        const midX = (t1.clientX + t2.clientX) / 2 - rect.left;
+        const midY = (t1.clientY + t2.clientY) / 2 - rect.top;
+        g.pinching = true;
+        g.swipeValid = false;
+        g.pinchStartDist = Math.max(1, dist);
+        g.pinchStartZoom = previewZoomRef.current;
+        g.pinchAnchorX = (stage.scrollLeft + midX) / Math.max(1, stage.scrollWidth);
+        g.pinchAnchorY = (stage.scrollTop + midY) / Math.max(1, stage.scrollHeight);
+      } else if (e.touches.length === 1) {
+        const t = e.touches[0]!;
+        g.pinching = false;
+        g.swipeStartX = t.clientX;
+        g.swipeStartY = t.clientY;
+        g.swipeValid = previewZoomRef.current <= 1.02;
+      }
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      const g = gestureRef.current;
+      if (e.touches.length === 2 && g.pinching) {
+        e.preventDefault();
+        const t1 = e.touches[0]!;
+        const t2 = e.touches[1]!;
+        const dist = getTouchDistance(t1, t2);
+        const nextZoom = clampPreviewZoom(g.pinchStartZoom * (dist / g.pinchStartDist));
+        const rect = stage.getBoundingClientRect();
+        const midX = (t1.clientX + t2.clientX) / 2 - rect.left;
+        const midY = (t1.clientY + t2.clientY) / 2 - rect.top;
+        setPreviewZoom(nextZoom);
+        requestAnimationFrame(() => {
+          const el = stageRef.current;
+          if (!el) return;
+          el.scrollLeft = Math.max(0, g.pinchAnchorX * el.scrollWidth - midX);
+          el.scrollTop = Math.max(0, g.pinchAnchorY * el.scrollHeight - midY);
+        });
+      }
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      const g = gestureRef.current;
+      if (g.pinching) {
+        if (e.touches.length < 2) {
+          g.pinching = false;
+        }
+        return;
+      }
+      if (e.changedTouches.length !== 1) return;
+      const t = e.changedTouches[0]!;
+      const dx = t.clientX - g.swipeStartX;
+      const dy = t.clientY - g.swipeStartY;
+
+      if (
+        g.swipeValid &&
+        previewZoomRef.current <= 1.02 &&
+        Math.abs(dx) >= PREVIEW_SWIPE_MIN_PX &&
+        Math.abs(dx) > Math.abs(dy) * 1.35
+      ) {
+        const idx = previewIndexRef.current;
+        const list = pagesRef.current;
+        if (dx < 0 && idx >= 0 && idx < list.length - 1) {
+          setPreviewPageId(list[idx + 1]!.id);
+        } else if (dx > 0 && idx > 0) {
+          setPreviewPageId(list[idx - 1]!.id);
+        }
+        g.swipeValid = false;
+        return;
+      }
+
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10 && (e.target as HTMLElement | null)?.tagName === 'IMG') {
+        const now = Date.now();
+        if (now - g.lastTapAt < 280) {
+          g.lastTapAt = 0;
+          handleToggleDoubleTapZoom(t.clientX, t.clientY);
+        } else {
+          g.lastTapAt = now;
+        }
+      }
+      g.swipeValid = false;
+    };
+
+    stage.addEventListener('touchstart', onTouchStart, { passive: true });
+    stage.addEventListener('touchmove', onTouchMove, { passive: false });
+    stage.addEventListener('touchend', onTouchEnd, { passive: true });
+    return () => {
+      stage.removeEventListener('touchstart', onTouchStart);
+      stage.removeEventListener('touchmove', onTouchMove);
+      stage.removeEventListener('touchend', onTouchEnd);
+    };
+  }, [handleToggleDoubleTapZoom, previewPage]);
 
   // Lock body scroll and handle keyboard shortcuts while preview modal is open
   useBodyScrollLock(Boolean(previewPage));
@@ -227,6 +502,15 @@ export function PdfOrganizeBoard({
             item.id === previewPage.id ? rotatePageItem(item) : item,
           ),
         );
+      } else if (e.key === '+' || e.key === '=') {
+        e.preventDefault();
+        applyZoomAtPoint(previewZoomRef.current + PREVIEW_ZOOM_STEP);
+      } else if (e.key === '-' || e.key === '_') {
+        e.preventDefault();
+        applyZoomAtPoint(previewZoomRef.current - PREVIEW_ZOOM_STEP);
+      } else if (e.key === '0') {
+        e.preventDefault();
+        applyZoomAtPoint(1);
       }
     };
 
@@ -234,7 +518,7 @@ export function PdfOrganizeBoard({
     return () => {
       window.removeEventListener('keydown', handleModalKeyDown);
     };
-  }, [onChange, previewIndex, previewPage]);
+  }, [applyZoomAtPoint, onChange, previewIndex, previewPage]);
 
   const updateOverlayPosition = useCallback((session: DragSession) => {
     const el = overlayRef.current;
@@ -867,7 +1151,7 @@ export function PdfOrganizeBoard({
       {typeof document !== 'undefined'
         ? createPortal(
             <AnimatePresence>
-              {previewPage ? (
+              {previewPage && previewFit ? (
                 <m.div
                   key="pdf-organize-lightbox"
                   role="dialog"
@@ -882,43 +1166,43 @@ export function PdfOrganizeBoard({
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.16 }}
                   onClick={() => setPreviewPageId(null)}
-                  className="fixed inset-0 z-50 flex flex-col justify-between bg-black/82 p-4 backdrop-blur-sm sm:p-6"
+                  className="fixed inset-0 z-50 flex h-dvh flex-col bg-black/92 backdrop-blur-sm"
                 >
-                  <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center justify-between gap-2 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2 sm:px-6 sm:pt-4">
                     <div
                       onClick={(e) => e.stopPropagation()}
-                      className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#1E1E1C]/90 px-3.5 py-1.5 font-mono text-xs text-[#F5F3EE]"
+                      className="inline-flex min-w-0 items-center gap-2 rounded-full border border-white/15 bg-[#1E1E1C]/92 px-3.5 py-2 font-mono text-xs text-[#F5F3EE]"
                     >
-                      <span className="font-bold">
+                      <span className="shrink-0 font-bold">
                         #{previewIndex + 1} / {pages.length}
                       </span>
                       {previewPage.pageNumber !== previewIndex + 1 ? (
-                        <span className="text-[#A8A59E]">p.{previewPage.pageNumber}</span>
+                        <span className="shrink-0 text-[#A8A59E]">p.{previewPage.pageNumber}</span>
                       ) : null}
                       {previewPage.rotationDelta !== 0 ? (
-                        <span className="font-semibold text-[#FBBF24]">
+                        <span className="shrink-0 font-semibold text-[#FBBF24]">
                           {previewPage.rotationDelta}°
                         </span>
                       ) : null}
                       {previewLoading ? (
-                        <span className="inline-flex items-center gap-1 text-[#A8A59E]">
+                        <span className="inline-flex shrink-0 items-center gap-1 text-[#A8A59E]">
                           <CircleNotch weight="bold" className="size-3.5 animate-spin" aria-hidden="true" />
-                          {isId ? 'Mempertajam…' : 'Rendering…'}
+                          <span className="hidden sm:inline">{isId ? 'Mempertajam…' : 'Rendering…'}</span>
                         </span>
                       ) : null}
                     </div>
 
                     <div
                       onClick={(e) => e.stopPropagation()}
-                      className="flex items-center gap-2"
+                      className="flex shrink-0 items-center gap-2"
                     >
                       <button
                         type="button"
                         aria-label={isId ? 'Putar 90 derajat' : 'Rotate 90 degrees'}
                         onClick={() => handleRotateOne(previewPage.id)}
-                        className="inline-flex size-10 items-center justify-center rounded-full border border-white/15 bg-[#1E1E1C]/90 text-[#F5F3EE] transition-colors hover:border-white/40 hover:bg-[#282724] focus-visible:outline-2 focus-visible:outline-focus"
+                        className="inline-flex size-11 items-center justify-center rounded-full border border-white/15 bg-[#1E1E1C]/92 text-[#F5F3EE] transition-colors hover:border-white/40 hover:bg-[#282724] focus-visible:outline-2 focus-visible:outline-focus"
                       >
-                        <ArrowClockwise weight="bold" className="size-4" aria-hidden="true" />
+                        <ArrowClockwise weight="bold" className="size-4.5" aria-hidden="true" />
                       </button>
                       <button
                         type="button"
@@ -929,23 +1213,23 @@ export function PdfOrganizeBoard({
                             : `Remove page ${previewPage.pageNumber}`
                         }
                         onClick={() => handleRemoveOne(previewPage.id)}
-                        className="inline-flex size-10 items-center justify-center rounded-full border border-white/15 bg-[#1E1E1C]/90 text-[#F5F3EE] transition-colors hover:border-[#F87171]/60 hover:bg-[#3B1D24] hover:text-[#F87171] focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-35"
+                        className="inline-flex size-11 items-center justify-center rounded-full border border-white/15 bg-[#1E1E1C]/92 text-[#F5F3EE] transition-colors hover:border-[#F87171]/60 hover:bg-[#3B1D24] hover:text-[#F87171] focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-35"
                       >
-                        <Trash weight="duotone" className="size-4" aria-hidden="true" />
+                        <Trash weight="duotone" className="size-4.5" aria-hidden="true" />
                       </button>
                       <button
                         type="button"
                         autoFocus
                         aria-label={isId ? 'Tutup pratinjau' : 'Close preview'}
                         onClick={() => setPreviewPageId(null)}
-                        className="inline-flex size-10 items-center justify-center rounded-full border border-white/15 bg-[#1E1E1C]/90 text-[#F5F3EE] transition-colors hover:border-white/40 hover:bg-[#282724] focus-visible:outline-2 focus-visible:outline-focus"
+                        className="inline-flex size-11 items-center justify-center rounded-full border border-white/15 bg-[#1E1E1C]/92 text-[#F5F3EE] transition-colors hover:border-white/40 hover:bg-[#282724] focus-visible:outline-2 focus-visible:outline-focus"
                       >
-                        <X weight="bold" className="size-4" aria-hidden="true" />
+                        <X weight="bold" className="size-4.5" aria-hidden="true" />
                       </button>
                     </div>
                   </div>
 
-                  <div className="relative flex min-h-0 flex-1 items-center justify-center py-4">
+                  <div className="relative flex min-h-0 flex-1 items-center justify-center">
                     <button
                       type="button"
                       disabled={previewIndex <= 0}
@@ -954,33 +1238,55 @@ export function PdfOrganizeBoard({
                         e.stopPropagation();
                         if (previewIndex > 0) setPreviewPageId(pages[previewIndex - 1]!.id);
                       }}
-                      className="absolute left-0 z-10 hidden size-11 items-center justify-center rounded-full border border-white/15 bg-[#1E1E1C]/90 text-[#F5F3EE] transition-colors hover:border-white/40 hover:bg-[#282724] focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-25 sm:inline-flex"
+                      className="absolute left-4 z-10 hidden size-11 items-center justify-center rounded-full border border-white/15 bg-[#1E1E1C]/92 text-[#F5F3EE] transition-colors hover:border-white/40 hover:bg-[#282724] focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-25 sm:inline-flex"
                     >
                       <CaretLeft weight="bold" className="size-5" aria-hidden="true" />
                     </button>
 
-                    <m.img
-                      key={previewPage.id}
-                      src={previewSrc ?? previewPage.dataUrl}
-                      alt={
-                        isId
-                          ? `Pratinjau halaman ${previewPage.pageNumber}`
-                          : `Preview of page ${previewPage.pageNumber}`
-                      }
-                      onClick={(e) => e.stopPropagation()}
-                      initial={{ opacity: 0, scale: 0.96, rotate: previewPage.visualRotation }}
-                      animate={{
-                        opacity: previewLoading && !previewSrc ? 0.85 : 1,
-                        scale: 1,
-                        rotate: previewPage.visualRotation,
-                      }}
-                      transition={{
-                        rotate: { type: 'spring', stiffness: 280, damping: 24, mass: 0.8 },
-                        opacity: { duration: 0.15 },
-                        scale: { duration: 0.18 },
-                      }}
-                      className="max-h-[min(78vh,84vw)] max-w-[min(78vh,84vw)] select-none rounded bg-white object-contain shadow-2xl"
-                    />
+                    <div
+                      ref={stageRef}
+                      className="flex h-full w-full overflow-auto overscroll-contain px-2 py-1 sm:px-16 sm:py-2"
+                    >
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        style={{
+                          width: Math.round(previewFit.visualWidth * previewZoom),
+                          height: Math.round(previewFit.visualHeight * previewZoom),
+                        }}
+                        className="relative m-auto flex shrink-0 items-center justify-center"
+                      >
+                        <m.img
+                          key={previewPage.id}
+                          src={previewSrc ?? previewPage.dataUrl}
+                          alt={
+                            isId
+                              ? `Pratinjau halaman ${previewPage.pageNumber}`
+                              : `Preview of page ${previewPage.pageNumber}`
+                          }
+                          style={{
+                            width: Math.round(previewFit.imgWidth * previewZoom),
+                            height: Math.round(previewFit.imgHeight * previewZoom),
+                          }}
+                          draggable={false}
+                          onDoubleClick={(e) => {
+                            e.stopPropagation();
+                            handleToggleDoubleTapZoom(e.clientX, e.clientY);
+                          }}
+                          initial={{ opacity: 0, scale: 0.97, rotate: previewPage.visualRotation }}
+                          animate={{
+                            opacity: previewLoading && !previewSrc ? 0.85 : 1,
+                            scale: 1,
+                            rotate: previewPage.visualRotation,
+                          }}
+                          transition={{
+                            rotate: { type: 'spring', stiffness: 280, damping: 24, mass: 0.8 },
+                            opacity: { duration: 0.15 },
+                            scale: { duration: 0.18 },
+                          }}
+                          className="max-w-none shrink-0 cursor-zoom-in select-none rounded-sm bg-white shadow-2xl"
+                        />
+                      </div>
+                    </div>
 
                     <button
                       type="button"
@@ -990,42 +1296,75 @@ export function PdfOrganizeBoard({
                         e.stopPropagation();
                         if (previewIndex < pages.length - 1) setPreviewPageId(pages[previewIndex + 1]!.id);
                       }}
-                      className="absolute right-0 z-10 hidden size-11 items-center justify-center rounded-full border border-white/15 bg-[#1E1E1C]/90 text-[#F5F3EE] transition-colors hover:border-white/40 hover:bg-[#282724] focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-25 sm:inline-flex"
+                      className="absolute right-4 z-10 hidden size-11 items-center justify-center rounded-full border border-white/15 bg-[#1E1E1C]/92 text-[#F5F3EE] transition-colors hover:border-white/40 hover:bg-[#282724] focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-25 sm:inline-flex"
                     >
                       <CaretRight weight="bold" className="size-5" aria-hidden="true" />
                     </button>
                   </div>
 
-                  <div className="flex items-center justify-center gap-2.5">
+                  <div className="flex items-center justify-between gap-2 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:justify-center sm:gap-3 sm:px-6 sm:pb-4">
+                    <button
+                      type="button"
+                      disabled={previewIndex <= 0}
+                      aria-label={isId ? 'Halaman sebelumnya' : 'Previous page'}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (previewIndex > 0) setPreviewPageId(pages[previewIndex - 1]!.id);
+                      }}
+                      className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-white/15 bg-[#1E1E1C]/92 text-[#F5F3EE] transition-colors hover:border-white/40 hover:bg-[#282724] focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-30 sm:hidden"
+                    >
+                      <CaretLeft weight="bold" className="size-5" aria-hidden="true" />
+                    </button>
+
                     <div
                       onClick={(e) => e.stopPropagation()}
-                      className="flex items-center gap-2 sm:hidden"
+                      className="inline-flex items-center gap-0.5 rounded-full border border-white/15 bg-[#1E1E1C]/92 p-1"
                     >
                       <button
                         type="button"
-                        disabled={previewIndex <= 0}
-                        onClick={() => {
-                          if (previewIndex > 0) setPreviewPageId(pages[previewIndex - 1]!.id);
-                        }}
-                        className="inline-flex min-h-9 items-center gap-1 rounded-full border border-white/15 bg-[#1E1E1C]/90 px-3.5 py-1.5 text-xs font-semibold text-[#F5F3EE] disabled:opacity-30"
+                        disabled={previewZoom <= PREVIEW_ZOOM_MIN}
+                        aria-label={isId ? 'Perkecil' : 'Zoom out'}
+                        onClick={() => applyZoomAtPoint(previewZoomRef.current - PREVIEW_ZOOM_STEP)}
+                        className="inline-flex size-9 items-center justify-center rounded-full text-[#F5F3EE] transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-30"
                       >
-                        <CaretLeft weight="bold" className="size-3.5" aria-hidden="true" />
-                        {isId ? 'Sebelumnya' : 'Previous'}
+                        <Minus weight="bold" className="size-4" aria-hidden="true" />
                       </button>
                       <button
                         type="button"
-                        disabled={previewIndex >= pages.length - 1}
-                        onClick={() => {
-                          if (previewIndex < pages.length - 1) setPreviewPageId(pages[previewIndex + 1]!.id);
-                        }}
-                        className="inline-flex min-h-9 items-center gap-1 rounded-full border border-white/15 bg-[#1E1E1C]/90 px-3.5 py-1.5 text-xs font-semibold text-[#F5F3EE] disabled:opacity-30"
+                        aria-label={isId ? 'Reset perbesaran' : 'Reset zoom'}
+                        onClick={() => applyZoomAtPoint(1)}
+                        className="inline-flex min-h-9 min-w-14 items-center justify-center rounded-full px-2 font-mono text-xs font-semibold tabular-nums text-[#F5F3EE] transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-focus"
                       >
-                        {isId ? 'Berikutnya' : 'Next'}
-                        <CaretRight weight="bold" className="size-3.5" aria-hidden="true" />
+                        {Math.round(previewZoom * 100)}%
+                      </button>
+                      <button
+                        type="button"
+                        disabled={previewZoom >= PREVIEW_ZOOM_MAX}
+                        aria-label={isId ? 'Perbesar' : 'Zoom in'}
+                        onClick={() => applyZoomAtPoint(previewZoomRef.current + PREVIEW_ZOOM_STEP)}
+                        className="inline-flex size-9 items-center justify-center rounded-full text-[#F5F3EE] transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-30"
+                      >
+                        <Plus weight="bold" className="size-4" aria-hidden="true" />
                       </button>
                     </div>
-                    <span className="hidden rounded-full border border-white/10 bg-[#1E1E1C]/75 px-3.5 py-1 font-mono text-[11px] text-[#A8A59E] sm:inline-flex">
-                      {isId ? '← → navigasi · R putar · Esc tutup' : '← → navigate · R rotate · Esc close'}
+
+                    <button
+                      type="button"
+                      disabled={previewIndex >= pages.length - 1}
+                      aria-label={isId ? 'Halaman berikutnya' : 'Next page'}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (previewIndex < pages.length - 1) setPreviewPageId(pages[previewIndex + 1]!.id);
+                      }}
+                      className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-white/15 bg-[#1E1E1C]/92 text-[#F5F3EE] transition-colors hover:border-white/40 hover:bg-[#282724] focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-30 sm:hidden"
+                    >
+                      <CaretRight weight="bold" className="size-5" aria-hidden="true" />
+                    </button>
+
+                    <span className="hidden rounded-full border border-white/10 bg-[#1E1E1C]/75 px-3.5 py-1.5 font-mono text-[11px] text-[#A8A59E] sm:inline-flex">
+                      {isId
+                        ? '← → navigasi · R putar · +/− zoom · Esc tutup'
+                        : '← → navigate · R rotate · +/− zoom · Esc close'}
                     </span>
                   </div>
                 </m.div>
