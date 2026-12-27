@@ -20,7 +20,11 @@ import {
   UploadSimple,
   X,
 } from '@phosphor-icons/react';
-import { renderPdfPagePreview, type PdfThumbnailItem } from '@convertkan/converters';
+import {
+  openPdfPreviewSession,
+  type PdfPreviewSession,
+  type PdfThumbnailItem,
+} from '@convertkan/converters';
 import { Badge, Button } from '@convertkan/ui';
 import { useBodyScrollLock } from '../lib/scroll-lock';
 import type { SupportedLang } from '../lib/i18n';
@@ -204,6 +208,8 @@ export function PdfOrganizeBoard({
   const previewZoomRef = useRef(1);
   previewZoomRef.current = previewZoom;
   const previewCacheRef = useRef<Map<string, string>>(new Map());
+  const previewInFlightRef = useRef<Map<string, Promise<string>>>(new Map());
+  const previewSessionRef = useRef<{ file: File; promise: Promise<PdfPreviewSession> } | null>(null);
   const gestureRef = useRef<{
     pinching: boolean;
     pinchStartDist: number;
@@ -214,6 +220,8 @@ export function PdfOrganizeBoard({
     swipeStartY: number;
     swipeValid: boolean;
     lastTapAt: number;
+    lastTouchDoubleTapAt: number;
+    lastGestureAt: number;
   }>({
     pinching: false,
     pinchStartDist: 0,
@@ -224,11 +232,14 @@ export function PdfOrganizeBoard({
     swipeStartY: 0,
     swipeValid: false,
     lastTapAt: 0,
+    lastTouchDoubleTapAt: 0,
+    lastGestureAt: 0,
   });
 
   const draggedItem = draggingId ? pages.find((p) => p.id === draggingId) ?? null : null;
   const previewIndex = previewPageId ? pages.findIndex((p) => p.id === previewPageId) : -1;
   const previewPage = previewIndex >= 0 ? pages[previewIndex]! : null;
+  const previewOpen = Boolean(previewPage);
   const previewPageIndex = previewPage?.pageIndex ?? null;
 
   const previewFit = previewPage
@@ -241,19 +252,79 @@ export function PdfOrganizeBoard({
       )
     : null;
 
-  const previewFitRef = useRef(previewFit);
-  previewFitRef.current = previewFit;
   const previewIndexRef = useRef(previewIndex);
   previewIndexRef.current = previewIndex;
 
+  const destroyPreviewSession = useCallback(() => {
+    const activeSession = previewSessionRef.current;
+    previewSessionRef.current = null;
+    previewInFlightRef.current.clear();
+    if (activeSession) {
+      void activeSession.promise.then((session) => session.destroy()).catch(() => {});
+    }
+  }, []);
+
+  const loadPreviewDataUrl = useCallback((targetFile: File, targetPageIndex: number): Promise<string> => {
+    const cacheKey = String(targetPageIndex);
+    const cached = previewCacheRef.current.get(cacheKey);
+    if (cached) return Promise.resolve(cached);
+
+    const inFlight = previewInFlightRef.current.get(cacheKey);
+    if (inFlight) return inFlight;
+
+    let entry = previewSessionRef.current;
+    if (!entry || entry.file !== targetFile) {
+      if (entry) {
+        void entry.promise.then((session) => session.destroy()).catch(() => {});
+      }
+      const promise = openPdfPreviewSession(targetFile).catch((err) => {
+        if (previewSessionRef.current?.promise === promise) {
+          previewSessionRef.current = null;
+        }
+        throw err;
+      });
+      entry = { file: targetFile, promise };
+      previewSessionRef.current = entry;
+    }
+
+    const requestPromise = entry.promise
+      .then((session) => session.renderPage(targetPageIndex, 2.4, 0))
+      .then((dataUrl) => {
+        const cache = previewCacheRef.current;
+        if (cache.size >= 12) {
+          const oldestKey = cache.keys().next().value;
+          if (oldestKey !== undefined) cache.delete(oldestKey);
+        }
+        cache.set(cacheKey, dataUrl);
+        return dataUrl;
+      })
+      .finally(() => {
+        previewInFlightRef.current.delete(cacheKey);
+      });
+
+    previewInFlightRef.current.set(cacheKey, requestPromise);
+    return requestPromise;
+  }, []);
+
   // Clear cached previews whenever the source PDF file changes
   useEffect(() => {
+    destroyPreviewSession();
     previewCacheRef.current.clear();
     setPreviewPageId(null);
     setPreviewSrc(null);
     setPreviewLoading(false);
     setPreviewZoom(1);
-  }, [file]);
+  }, [destroyPreviewSession, file]);
+
+  // Destroy the shared PDF.js document session whenever the lightbox closes or unmounts
+  useEffect(() => {
+    if (!previewOpen) {
+      destroyPreviewSession();
+    }
+    return () => {
+      destroyPreviewSession();
+    };
+  }, [destroyPreviewSession, file, previewOpen]);
 
   // Reset zoom and scroll position whenever switching preview pages
   useEffect(() => {
@@ -267,7 +338,7 @@ export function PdfOrganizeBoard({
 
   // Track inner available stage size so PDF pages fill the mobile/desktop viewport cleanly
   useEffect(() => {
-    if (!previewPage) return;
+    if (!previewOpen) return;
     const stage = stageRef.current;
     if (!stage) return;
 
@@ -290,48 +361,50 @@ export function PdfOrganizeBoard({
       ro.disconnect();
       window.removeEventListener('resize', measure);
     };
-  }, [previewPage]);
+  }, [previewOpen]);
 
-  // Render high-resolution preview on demand with bounded cache
+  // Render high-resolution preview on demand using the shared session and prefetch neighbors
   useEffect(() => {
-    if (previewPageIndex === null) {
+    if (!previewOpen || previewPageIndex === null) {
       setPreviewSrc(null);
       setPreviewLoading(false);
       return;
     }
-    const cacheKey = String(previewPageIndex);
-    const cached = previewCacheRef.current.get(cacheKey);
+    const cached = previewCacheRef.current.get(String(previewPageIndex));
     if (cached) {
       setPreviewSrc(cached);
       setPreviewLoading(false);
-      return;
+    } else {
+      setPreviewSrc(null);
+      setPreviewLoading(true);
     }
 
     let active = true;
-    setPreviewSrc(null);
-    setPreviewLoading(true);
-    void renderPdfPagePreview(file, previewPageIndex, 2.4, 0)
+    void loadPreviewDataUrl(file, previewPageIndex)
       .then((dataUrl) => {
         if (!active) return;
-        const cache = previewCacheRef.current;
-        if (cache.size >= 10) {
-          const oldestKey = cache.keys().next().value;
-          if (oldestKey !== undefined) cache.delete(oldestKey);
-        }
-        cache.set(cacheKey, dataUrl);
         setPreviewSrc(dataUrl);
       })
       .catch(() => {
         // Keep thumbnail fallback visible if high-res render fails
       })
       .finally(() => {
-        if (active) setPreviewLoading(false);
+        if (!active) return;
+        setPreviewLoading(false);
+        const idx = previewIndexRef.current;
+        const list = pagesRef.current;
+        const neighborIndices = [list[idx + 1]?.pageIndex, list[idx - 1]?.pageIndex];
+        for (const neighbor of neighborIndices) {
+          if (typeof neighbor === 'number') {
+            void loadPreviewDataUrl(file, neighbor).catch(() => {});
+          }
+        }
       });
 
     return () => {
       active = false;
     };
-  }, [file, previewPageIndex]);
+  }, [file, loadPreviewDataUrl, previewOpen, previewPageIndex]);
 
   const applyZoomAtPoint = useCallback((nextZoomRaw: number, clientX?: number, clientY?: number) => {
     const nextZoom = clampPreviewZoom(nextZoomRaw);
@@ -378,7 +451,7 @@ export function PdfOrganizeBoard({
 
   // Touch pinch-to-zoom, double-tap zoom, and horizontal swipe navigation inside lightbox
   useEffect(() => {
-    if (!previewPage) return;
+    if (!previewOpen) return;
     const stage = stageRef.current;
     if (!stage) return;
 
@@ -432,6 +505,7 @@ export function PdfOrganizeBoard({
       if (g.pinching) {
         if (e.touches.length < 2) {
           g.pinching = false;
+          g.lastGestureAt = Date.now();
         }
         return;
       }
@@ -449,8 +523,10 @@ export function PdfOrganizeBoard({
         const idx = previewIndexRef.current;
         const list = pagesRef.current;
         if (dx < 0 && idx >= 0 && idx < list.length - 1) {
+          g.lastGestureAt = Date.now();
           setPreviewPageId(list[idx + 1]!.id);
         } else if (dx > 0 && idx > 0) {
+          g.lastGestureAt = Date.now();
           setPreviewPageId(list[idx - 1]!.id);
         }
         g.swipeValid = false;
@@ -461,6 +537,7 @@ export function PdfOrganizeBoard({
         const now = Date.now();
         if (now - g.lastTapAt < 280) {
           g.lastTapAt = 0;
+          g.lastTouchDoubleTapAt = now;
           handleToggleDoubleTapZoom(t.clientX, t.clientY);
         } else {
           g.lastTapAt = now;
@@ -477,7 +554,7 @@ export function PdfOrganizeBoard({
       stage.removeEventListener('touchmove', onTouchMove);
       stage.removeEventListener('touchend', onTouchEnd);
     };
-  }, [handleToggleDoubleTapZoom, previewPage]);
+  }, [handleToggleDoubleTapZoom, previewOpen]);
 
   // Lock body scroll and handle keyboard shortcuts while preview modal is open
   useBodyScrollLock(Boolean(previewPage));
@@ -1165,7 +1242,10 @@ export function PdfOrganizeBoard({
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.16 }}
-                  onClick={() => setPreviewPageId(null)}
+                  onClick={() => {
+                    if (Date.now() - gestureRef.current.lastGestureAt < 350) return;
+                    setPreviewPageId(null);
+                  }}
                   className="fixed inset-0 z-50 flex h-dvh flex-col bg-black/92 backdrop-blur-sm"
                 >
                   <div className="flex items-center justify-between gap-2 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2 sm:px-6 sm:pt-4">
@@ -1221,7 +1301,10 @@ export function PdfOrganizeBoard({
                         type="button"
                         autoFocus
                         aria-label={isId ? 'Tutup pratinjau' : 'Close preview'}
-                        onClick={() => setPreviewPageId(null)}
+                        onClick={() => {
+                    if (Date.now() - gestureRef.current.lastGestureAt < 350) return;
+                    setPreviewPageId(null);
+                  }}
                         className="inline-flex size-11 items-center justify-center rounded-full border border-white/15 bg-[#1E1E1C]/92 text-[#F5F3EE] transition-colors hover:border-white/40 hover:bg-[#282724] focus-visible:outline-2 focus-visible:outline-focus"
                       >
                         <X weight="bold" className="size-4.5" aria-hidden="true" />
@@ -1270,6 +1353,7 @@ export function PdfOrganizeBoard({
                           draggable={false}
                           onDoubleClick={(e) => {
                             e.stopPropagation();
+                            if (Date.now() - gestureRef.current.lastTouchDoubleTapAt < 450) return;
                             handleToggleDoubleTapZoom(e.clientX, e.clientY);
                           }}
                           initial={{ opacity: 0, scale: 0.97, rotate: previewPage.visualRotation }}
@@ -1283,7 +1367,9 @@ export function PdfOrganizeBoard({
                             opacity: { duration: 0.15 },
                             scale: { duration: 0.18 },
                           }}
-                          className="max-w-none shrink-0 cursor-zoom-in select-none rounded-sm bg-white shadow-2xl"
+                          className={`max-w-none shrink-0 select-none rounded-sm bg-white shadow-2xl ${
+                            previewZoom > 1.05 ? 'cursor-zoom-out' : 'cursor-zoom-in'
+                          }`}
                         />
                       </div>
                     </div>

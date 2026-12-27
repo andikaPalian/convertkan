@@ -701,19 +701,17 @@ export default function ToolPage() {
           await navigator.serviceWorker.ready;
           if (!navigator.serviceWorker.controller) {
             await new Promise<void>((resolve) => {
-              let timer = 0;
               const done = () => {
-                window.clearTimeout(timer);
                 navigator.serviceWorker.removeEventListener('controllerchange', done);
                 resolve();
               };
-              timer = window.setTimeout(done, 2000);
               cleanupWait = done;
               navigator.serviceWorker.addEventListener('controllerchange', done, { once: true });
             });
           }
+          if (!active || !navigator.serviceWorker.controller) return;
         } catch {
-          // Proceed even if service worker registration is unavailable.
+          return;
         }
       }
       if (!active) return;
@@ -727,6 +725,8 @@ export default function ToolPage() {
   }, [isOnline, toolKind]);
 
   // Auto-load page thumbnails for Organize PDF
+  const langRef = useRef(lang);
+  langRef.current = lang;
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
@@ -757,7 +757,7 @@ export default function ToolPage() {
             setLockedPdfPrompt(true);
             setError(null);
           } else {
-            setError(formatToolError(err, lang, false, 'Failed to load PDF thumbnails.'));
+            setError(formatToolError(err, langRef.current, false, 'Failed to load PDF thumbnails.'));
           }
         }
       } finally {

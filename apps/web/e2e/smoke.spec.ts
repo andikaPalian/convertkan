@@ -740,7 +740,7 @@ test('organizes and rotates a PDF fully offline after visiting the tool page', a
   const failedAssetUrls: string[] = [];
   page.on('pageerror', (err) => pageErrors.push(String(err)));
   page.on('requestfailed', (req) => {
-    if (/\.(js|mjs|wasm|css)(\?|$)/.test(req.url())) {
+    if (/\.(js|mjs|wasm|css|woff2)(\?|$)/.test(req.url())) {
       failedAssetUrls.push(req.url());
     }
   });
@@ -754,7 +754,8 @@ test('organizes and rotates a PDF fully offline after visiting the tool page', a
     const entries = await (await caches.open(cacheName)).keys();
     const hasPdfWasmWorker = entries.some((req) => req.url.includes('pdf-wasm.worker'));
     const hasPdfJsWorker = entries.some((req) => req.url.includes('pdf.worker.min'));
-    return hasPdfWasmWorker && hasPdfJsWorker;
+    const hasPdfJsLib = entries.some((req) => /\/assets\/pdf-[A-Za-z0-9_-]+\.js$/.test(req.url));
+    return hasPdfWasmWorker && hasPdfJsWorker && hasPdfJsLib;
   });
 
   await context.setOffline(true);

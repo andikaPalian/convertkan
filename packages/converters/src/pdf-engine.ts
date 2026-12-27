@@ -721,44 +721,72 @@ export async function renderPdfThumbnails(
   }
 }
 
+export interface PdfPreviewSession {
+  readonly numPages: number;
+  renderPage(
+    pageIndex: number | 'last',
+    scale?: number,
+    rotationDelta?: 0 | 90 | 180 | 270,
+  ): Promise<string>;
+  destroy(): Promise<void>;
+}
+
+export async function openPdfPreviewSession(file: Blob): Promise<PdfPreviewSession> {
+  const pdfjsLib = await loadPdfJs();
+  const data = new Uint8Array(await file.arrayBuffer());
+  const loadingTask = pdfjsLib.getDocument({ data });
+  const pdf = await loadingTask.promise;
+
+  return {
+    numPages: pdf.numPages,
+    async renderPage(
+      pageIndex: number | 'last',
+      scale = 1.75,
+      rotationDelta: 0 | 90 | 180 | 270 = 0,
+    ): Promise<string> {
+      const resolvedIndex = pageIndex === 'last' ? Math.max(0, pdf.numPages - 1) : pageIndex;
+      if (resolvedIndex < 0 || resolvedIndex >= pdf.numPages) {
+        throw new Error(`Invalid PDF page index: ${resolvedIndex}`);
+      }
+      const page = await pdf.getPage(resolvedIndex + 1);
+      const rotation = (page.rotate + rotationDelta) % 360;
+      let viewport = page.getViewport({ scale, rotation });
+      const maxDim = Math.max(viewport.width, viewport.height);
+      if (maxDim > 2048) {
+        viewport = page.getViewport({ scale: scale * (2048 / maxDim), rotation });
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.floor(viewport.width));
+      canvas.height = Math.max(1, Math.floor(viewport.height));
+      try {
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('Canvas 2D context is unavailable.');
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({ canvasContext: ctx, viewport, canvas }).promise;
+        return canvas.toDataURL('image/jpeg', 0.92);
+      } finally {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+    },
+    async destroy(): Promise<void> {
+      await loadingTask.destroy();
+    },
+  };
+}
+
 export async function renderPdfPagePreview(
   file: Blob,
   pageIndex: number | 'last',
   scale = 1.75,
   rotationDelta: 0 | 90 | 180 | 270 = 0,
 ): Promise<string> {
-  const pdfjsLib = await loadPdfJs();
-  const data = new Uint8Array(await file.arrayBuffer());
-  const loadingTask = pdfjsLib.getDocument({ data });
-  const pdf = await loadingTask.promise;
+  const session = await openPdfPreviewSession(file);
   try {
-    const resolvedIndex = pageIndex === 'last' ? Math.max(0, pdf.numPages - 1) : pageIndex;
-    if (resolvedIndex < 0 || resolvedIndex >= pdf.numPages) {
-      throw new Error(`Invalid PDF page index: ${resolvedIndex}`);
-    }
-    const page = await pdf.getPage(resolvedIndex + 1);
-    const rotation = (page.rotate + rotationDelta) % 360;
-    let viewport = page.getViewport({ scale, rotation });
-    const maxDim = Math.max(viewport.width, viewport.height);
-    if (maxDim > 2048) {
-      viewport = page.getViewport({ scale: scale * (2048 / maxDim), rotation });
-    }
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.floor(viewport.width));
-    canvas.height = Math.max(1, Math.floor(viewport.height));
-    try {
-      const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('Canvas 2D context is unavailable.');
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      await page.render({ canvasContext: ctx, viewport, canvas }).promise;
-      return canvas.toDataURL('image/jpeg', 0.92);
-    } finally {
-      canvas.width = 0;
-      canvas.height = 0;
-    }
+    return await session.renderPage(pageIndex, scale, rotationDelta);
   } finally {
-    await loadingTask.destroy();
+    await session.destroy();
   }
 }
 

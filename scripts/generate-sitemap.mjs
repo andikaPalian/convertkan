@@ -111,6 +111,10 @@ const visitedJs = new Set();
 let hasPdfWasmWorker = false;
 let hasPdfEngine = false;
 for (const name of readdirSync(assetsDir)) {
+  if (/^(inter|jetbrains-mono|plus-jakarta-sans)-latin-wght-normal-.*\.woff2$/.test(name)) {
+    assets.add('/assets/' + name);
+    continue;
+  }
   if (!/^(local|signature|pdf-wasm)\.worker-.*\.js$/.test(name)) continue;
   addStaticJsClosure(name, assets, visitedJs);
   if (name.startsWith('pdf-wasm.worker-')) {

@@ -71,6 +71,7 @@ export {
   extractPdfText,
   imagesToPdf,
   mergePdfs,
+  openPdfPreviewSession,
   organizePdfPages,
   parsePageRange,
   pdfToDocx,
@@ -86,6 +87,7 @@ export {
   type CleanPdfMetadataResult,
   type PageNumberOptions,
   type PagePlanItem,
+  type PdfPreviewSession,
   type PdfThumbnailItem,
   type PdfVisualSignOptions,
 } from './pdf-engine';

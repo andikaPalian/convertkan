@@ -119,7 +119,7 @@ self.addEventListener('message', (event) => {
 
 async function serve(request, navigation) {
   const url = new URL(request.url);
-  const cacheKey = navigation ? url.origin + url.pathname : request;
+  const cacheKey = navigation ? url.origin + url.pathname : url.origin + url.pathname + url.search;
   const cache = await caches.open(CACHE_NAME);
   const cached = await cache.match(cacheKey);
   if (!navigation && cached) return cached;
