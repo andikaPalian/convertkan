@@ -128,7 +128,34 @@ export async function fetchVerifiedOcrModel(
   if (!response.ok) {
     throw new Error(`Failed to download OCR model (${code}): HTTP ${response.status}`);
   }
-  const bytes = new Uint8Array(await response.arrayBuffer());
+  const maxBytes = OCR_MODELS[code].bytes + 256 * 1024;
+  let bytes: Uint8Array;
+  if (response.body) {
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let received = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      received += value.byteLength;
+      if (received > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new Error(`OCR language model (${code}) exceeded expected size limit.`);
+      }
+      chunks.push(value);
+    }
+    bytes = new Uint8Array(received);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+  } else {
+    bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.byteLength > maxBytes) {
+      throw new Error(`OCR language model (${code}) exceeded expected size limit.`);
+    }
+  }
   await verifyOcrModelIntegrity(bytes, expectedSha256);
 
   if (typeof caches !== 'undefined') {

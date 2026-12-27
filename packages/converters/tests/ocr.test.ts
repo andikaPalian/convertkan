@@ -65,9 +65,9 @@ describe('OCR helpers & Searchable PDF text layer', () => {
     );
 
     const pdfBytes = new Uint8Array(await pdfBlob.arrayBuffer());
-    const reloaded = await PDFDocument.load(pdfBytes);
+    const reloaded = await PDFDocument.load(pdfBytes, { updateMetadata: false });
     expect(reloaded.getPageCount()).toBe(1);
-    expect(reloaded.getTitle()).toBe('');
+    expect(reloaded.getTitle() ?? '').toBe('');
 
     const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
     const doc = await pdfjs.getDocument({ data: pdfBytes, verbosity: 0 }).promise;

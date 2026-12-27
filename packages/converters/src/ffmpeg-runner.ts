@@ -12,6 +12,10 @@ export async function runFfmpegDirect(
   onProgress?: (progress: number) => void,
 ): Promise<MediaResult> {
   const { default: createFFmpegCore } = await import('@ffmpeg/core');
+  const mime = outputMimeForFormat(options.outputFormat);
+  if (!mime) {
+    throw new MediaError('FORMAT', `Unsupported media output format: ${String(options.outputFormat)}`);
+  }
   const safeInExt = inputExt.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'bin';
   const inputPath = `in.${safeInExt}`;
   const outputPath = `out.${options.outputFormat}`;
@@ -19,9 +23,19 @@ export async function runFfmpegDirect(
   const core = await createFFmpegCore({ wasmBinary });
 
   let logBuffer = '';
+  let detectedDuration = 0;
+  let detectedHasAudio = false;
   core.setLogger(({ message }) => {
-    if (logBuffer.length < 16_384) {
-      logBuffer += `${message}\n`;
+    const dur = parseFfmpegDuration(message);
+    if (dur !== null && detectedDuration === 0) {
+      detectedDuration = dur;
+    }
+    if (/Stream #\d+:\d+[^:]*:\s*Audio:/i.test(message)) {
+      detectedHasAudio = true;
+    }
+    logBuffer += `${message}\n`;
+    if (logBuffer.length > 16_384) {
+      logBuffer = logBuffer.slice(-8_192);
     }
   });
   core.setProgress(({ progress }) => {
@@ -36,8 +50,10 @@ export async function runFfmpegDirect(
     let probedDuration = 0;
     if (options.targetBytes || options.start !== undefined || options.end !== undefined) {
       core.reset();
+      detectedDuration = 0;
+      detectedHasAudio = false;
       core.exec('-protocol_whitelist', 'file', '-i', inputPath);
-      probedDuration = parseFfmpegDuration(logBuffer) ?? 0;
+      probedDuration = detectedDuration || parseFfmpegDuration(logBuffer) || 0;
     }
 
     const start = options.start ?? 0;
@@ -55,7 +71,7 @@ export async function runFfmpegDirect(
     if (targetBytes) {
       if (clipDuration <= 0) throw new MediaError('RANGE');
       const hasAudio =
-        !options.mute && /Stream #\d+:\d+[^:]*:\s*Audio:/i.test(logBuffer);
+        !options.mute && (detectedHasAudio || /Stream #\d+:\d+[^:]*:\s*Audio:/i.test(logBuffer));
       const plan = planTargetBitrates(targetBytes, clipDuration, hasAudio);
       targetVideoBitrate = plan.videoBitrate;
       targetAudioBitrate = plan.audioBitrate;
@@ -63,7 +79,6 @@ export async function runFfmpegDirect(
 
     const attempts = targetBytes ? 2 : 1;
     let bestBlob: Blob | undefined;
-    const mime = outputMimeForFormat(options.outputFormat);
 
     for (let attempt = 0; attempt < attempts; attempt += 1) {
       core.reset();

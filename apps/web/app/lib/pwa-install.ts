@@ -53,6 +53,8 @@ function ensureGlobalListeners() {
   });
 }
 
+ensureGlobalListeners();
+
 function computeInstallMode(): PwaInstallMode {
   if (typeof window === 'undefined') return 'none';
   if (isStandaloneMode()) return 'none';

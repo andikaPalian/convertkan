@@ -140,9 +140,11 @@ describe('wasm-worker-host (Node fallback & abort handling)', () => {
     expect(res.removedFields).toContain('XMP Metadata');
     expect(res.pages).toBe(1);
 
-    const cleaned = await PDFDocument.load(await res.blob.arrayBuffer());
-    expect(cleaned.getTitle()).toBe('');
-    expect(cleaned.getAuthor()).toBe('');
+    const cleaned = await PDFDocument.load(await res.blob.arrayBuffer(), {
+      updateMetadata: false,
+    });
+    expect(cleaned.getTitle() ?? '').toBe('');
+    expect(cleaned.getAuthor() ?? '').toBe('');
     expect(cleaned.catalog.has(PDFName.of('Metadata'))).toBe(false);
   });
 });

@@ -71,11 +71,19 @@ function createId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+const SAFE_TOOL_PATH_RE = /^\/(en|id)(\/[a-z0-9-]+)*$/i;
+
+function sanitizeToolPath(raw: string): string {
+  const trimmed = raw.trim();
+  if (!SAFE_TOOL_PATH_RE.test(trimmed)) return '/en';
+  return trimmed.slice(0, 160);
+}
+
 export function sanitizeHistoryInput(input: RecordHistoryInput): HistoryEntry {
   const entry: HistoryEntry = {
     id: createId(),
     timestamp: Date.now(),
-    toolPath: (input.toolPath || '/en').slice(0, 160),
+    toolPath: sanitizeToolPath(input.toolPath || '/en'),
     toolLabel: (input.toolLabel || 'Tool').trim().slice(0, 80),
     fileCount: Math.max(1, nonNegativeInt(input.fileCount)),
     sampleFileName: sanitizeFileName(input.sampleFileName),
@@ -117,14 +125,16 @@ export async function loadHistory(store?: KeyValueStore): Promise<HistoryEntry[]
   try {
     const raw = await kv.get<unknown>(HISTORY_STORAGE_KEY);
     if (!Array.isArray(raw)) return [];
-    return raw.filter(
-      (item): item is HistoryEntry =>
-        Boolean(item) &&
-        typeof item === 'object' &&
-        typeof (item as HistoryEntry).id === 'string' &&
-        typeof (item as HistoryEntry).sampleFileName === 'string' &&
-        typeof (item as HistoryEntry).toolPath === 'string',
-    );
+    return raw
+      .filter(
+        (item): item is HistoryEntry =>
+          Boolean(item) &&
+          typeof item === 'object' &&
+          typeof (item as HistoryEntry).id === 'string' &&
+          typeof (item as HistoryEntry).sampleFileName === 'string' &&
+          typeof (item as HistoryEntry).toolPath === 'string',
+      )
+      .map((item) => ({ ...item, toolPath: sanitizeToolPath(item.toolPath) }));
   } catch {
     return [];
   }

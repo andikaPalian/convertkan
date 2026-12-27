@@ -27,8 +27,13 @@ function deleteShareEntry(token) {
 }
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL))
-    .then(() => self.skipWaiting()));
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const coreShell = APP_SHELL.filter((path) => path === '/' || path === '/en' || path === '/id' || path === '/__spa-fallback.html');
+    await Promise.allSettled(coreShell.map((path) => cache.add(path)));
+    const extraShell = APP_SHELL.filter((path) => !coreShell.includes(path));
+    await Promise.allSettled(extraShell.map((path) => cache.add(path)));
+  })());
 });
 
 self.addEventListener('activate', (event) => {
@@ -44,7 +49,11 @@ self.addEventListener('activate', (event) => {
 
 // Keep shared files in memory only. A fragment never travels in an HTTP request.
 async function receiveShare(request) {
-  if (request.mode !== 'navigate' || request.headers.get('sec-fetch-site') === 'cross-site') {
+  const fetchSite = request.headers.get('sec-fetch-site');
+  if (
+    request.mode !== 'navigate' ||
+    (fetchSite !== null && fetchSite !== 'same-origin' && fetchSite !== 'none')
+  ) {
     return new Response('Forbidden', { status: 403 });
   }
   try {
@@ -95,6 +104,10 @@ async function receiveShare(request) {
 
 self.addEventListener('message', (event) => {
   if (event.origin !== self.location.origin) return;
+  if (event.data?.type === 'skip-waiting') {
+    void self.skipWaiting();
+    return;
+  }
   if (event.data?.type === 'set-lang') {
     preferredLang = event.data.lang === 'id' ? 'id' : 'en';
     return;

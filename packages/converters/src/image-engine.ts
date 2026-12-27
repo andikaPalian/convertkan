@@ -176,19 +176,39 @@ async function decodeViaWasmFallback(file: File, signal?: AbortSignal): Promise<
   return null;
 }
 
+const MAX_DECODE_DIM = 16_384;
+const MAX_DECODE_PIXELS = 64_000_000;
+
+function assertSafeImageDims(width: number, height: number, cleanup: () => void): void {
+  if (
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0 ||
+    width > MAX_DECODE_DIM ||
+    height > MAX_DECODE_DIM ||
+    width * height > MAX_DECODE_PIXELS
+  ) {
+    cleanup();
+    throw new Error('Image dimensions exceed safe browser memory limits.');
+  }
+}
+
 async function decodeImageSource(file: File, signal?: AbortSignal): Promise<DecodedSource> {
   signal?.throwIfAborted();
   const isSvg = file.type === 'image/svg+xml';
   if (!isSvg && typeof createImageBitmap === 'function') {
     try {
       const bitmap = await createImageBitmap(file);
+      assertSafeImageDims(bitmap.width, bitmap.height, () => bitmap.close());
       return {
         width: bitmap.width,
         height: bitmap.height,
         draw: (ctx, sx, sy, sw, sh, dw, dh) => ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, dw, dh),
         cleanup: () => bitmap.close(),
       };
-    } catch {
+    } catch (err) {
+      if (err instanceof Error && err.message.includes('safe browser memory limits')) throw err;
       // Try HTMLImageElement or WASM decoders below.
     }
   }
@@ -203,16 +223,21 @@ async function decodeImageSource(file: File, signal?: AbortSignal): Promise<Deco
     });
     const width = img.naturalWidth || 1200;
     const height = img.naturalHeight || 1200;
+    assertSafeImageDims(width, height, () => URL.revokeObjectURL(url));
     return {
       width,
       height,
       draw: (ctx, sx, sy, sw, sh, dw, dh) => ctx.drawImage(img, sx, sy, sw, sh, 0, 0, dw, dh),
       cleanup: () => URL.revokeObjectURL(url),
     };
-  } catch {
+  } catch (err) {
     URL.revokeObjectURL(url);
+    if (err instanceof Error && err.message.includes('safe browser memory limits')) throw err;
     const wasmDecoded = await decodeViaWasmFallback(file, signal);
-    if (wasmDecoded) return wasmDecoded;
+    if (wasmDecoded) {
+      assertSafeImageDims(wasmDecoded.width, wasmDecoded.height, () => wasmDecoded.cleanup());
+      return wasmDecoded;
+    }
     throw new Error('Could not decode this image format locally in this browser.');
   }
 }

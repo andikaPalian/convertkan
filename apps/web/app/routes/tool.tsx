@@ -444,6 +444,7 @@ export default function ToolPage() {
   const [inlineUnlockShow, setInlineUnlockShow] = useState(false);
   const [inlineUnlockBusy, setInlineUnlockBusy] = useState(false);
   const [inlineUnlockError, setInlineUnlockError] = useState<string | null>(null);
+  const unlockAbortRef = useRef<AbortController | null>(null);
   const [autoTargetFormat, setAutoTargetFormat] = useState<FormatId | ''>('');
 
   const autoRoutes = useMemo(() => {
@@ -483,6 +484,7 @@ export default function ToolPage() {
     return () => {
       runIdRef.current += 1;
       abortRef.current?.abort();
+      unlockAbortRef.current?.abort();
     };
   }, []);
 
@@ -490,6 +492,7 @@ export default function ToolPage() {
   useEffect(() => {
     runIdRef.current += 1;
     abortRef.current?.abort();
+    unlockAbortRef.current?.abort();
     setBusy(false);
     setError(null);
     replaceOutputs([]);
@@ -655,6 +658,7 @@ export default function ToolPage() {
   // Auto-load page thumbnails for Organize PDF
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
     const loadThumbs = async () => {
       if (toolKind !== 'pdf-organize' || files.length === 0) {
         setThumbnails([]);
@@ -664,7 +668,7 @@ export default function ToolPage() {
       setLoadingThumbs(true);
       setError(null);
       try {
-        const list = await renderPdfThumbnails(files[0]!.file, 0.32);
+        const list = await renderPdfThumbnails(files[0]!.file, 0.32, { signal: controller.signal });
         if (active) {
           const mapped: OrganizePageItem[] = list.map((item) => ({
             ...item,
@@ -676,6 +680,7 @@ export default function ToolPage() {
           setInitialThumbnails(mapped);
         }
       } catch (err) {
+        if ((err as Error)?.name === 'AbortError') return;
         if (active) {
           if (isEncryptedPdfError(err)) {
             setLockedPdfPrompt(true);
@@ -691,6 +696,7 @@ export default function ToolPage() {
     void loadThumbs();
     return () => {
       active = false;
+      controller.abort();
     };
   }, [files, toolKind]);
 
@@ -752,6 +758,14 @@ export default function ToolPage() {
             toolKind === 'md-to-pdf') &&
           selected[0]
         ) {
+          if (selected[0].size > 5 * 1024 * 1024) {
+            setError(
+              lang === 'id'
+                ? 'File teks terlalu besar untuk editor (maksimal 5 MB).'
+                : 'Text file is too large for the editor (maximum 5 MB).',
+            );
+            return;
+          }
           const text = await selected[0].text();
           setTextInput(text);
           if (toolKind === 'md-to-pdf') {
@@ -790,7 +804,7 @@ export default function ToolPage() {
         setPreparing((count) => count - 1);
       }
     },
-    [addFiles, sheetOutputFormat, structuredTo, toolKind],
+    [addFiles, lang, sheetOutputFormat, structuredTo, toolKind],
   );
 
   const firstSpreadsheetItem = toolKind === 'spreadsheet' ? files[0] : undefined;
@@ -1015,7 +1029,7 @@ export default function ToolPage() {
         );
         finishOutputs([
           {
-            name: files[0]!.file.name.replace(/\.pdf$/i, '-signed.pdf'),
+            name: withOutputSuffix(files[0]!.file.name, '-signed', 'pdf'),
             blob,
             url: trackUrl(blob),
             originalBytes: files[0]!.file.size,
@@ -1088,7 +1102,7 @@ export default function ToolPage() {
         setExtractedText(res.markdown);
         finishOutputs([
           {
-            name: files[0]!.file.name.replace(/\.pdf$/i, '.md'),
+            name: withOutputSuffix(files[0]!.file.name, '', 'md'),
             blob: res.blob,
             url: trackUrl(res.blob),
             originalBytes: files[0]!.file.size,
@@ -1104,7 +1118,7 @@ export default function ToolPage() {
         setExtractedText(res.markdownPreview);
         finishOutputs([
           {
-            name: files[0]!.file.name.replace(/\.pdf$/i, '.docx'),
+            name: withOutputSuffix(files[0]!.file.name, '', 'docx'),
             blob: res.blob,
             url: trackUrl(res.blob),
             originalBytes: files[0]!.file.size,
@@ -1122,7 +1136,7 @@ export default function ToolPage() {
         );
         finishOutputs([
           {
-            name: files[0]!.file.name.replace(/\.docx$/i, '.pdf'),
+            name: withOutputSuffix(files[0]!.file.name, '', 'pdf'),
             blob,
             url: trackUrl(blob),
             originalBytes: files[0]!.file.size,
@@ -1433,7 +1447,7 @@ export default function ToolPage() {
             (p) => setProgress(Math.round(((i + p / 100) / files.length) * 100)),
           );
           next.push({
-            name: f.name.replace(/\.pdf$/i, '-compressed.pdf'),
+            name: withOutputSuffix(f.name, '-compressed', 'pdf'),
             blob: res.blob,
             url: trackUrl(res.blob),
             originalBytes: f.size,
@@ -1757,30 +1771,48 @@ export default function ToolPage() {
       );
       return;
     }
+    unlockAbortRef.current?.abort();
+    const controller = new AbortController();
+    unlockAbortRef.current = controller;
+    const capturedRunId = runIdRef.current;
+    const lockedId = lockedItem.id;
     setInlineUnlockBusy(true);
     setInlineUnlockError(null);
     try {
-      const unlockedBlob = await unlockPdfOffThread(lockedItem.file, inlineUnlockPassword);
+      const unlockedBlob = await unlockPdfOffThread(
+        lockedItem.file,
+        inlineUnlockPassword,
+        controller.signal,
+      );
+      if (controller.signal.aborted || runIdRef.current !== capturedRunId) return;
       const unlockedFile = new File([unlockedBlob], lockedItem.file.name, {
         type: 'application/pdf',
       });
       const [prepared] = await prepareFiles([unlockedFile]);
-      if (!prepared) return;
-      const updatedQueue = files.map((item) => (item.id === lockedItem.id ? prepared : item));
+      if (!prepared || controller.signal.aborted || runIdRef.current !== capturedRunId) return;
+      const currentFiles = useWorkspaceStore.getState().files;
+      if (!currentFiles.some((item) => item.id === lockedId)) return;
+      const updatedQueue = currentFiles.map((item) => (item.id === lockedId ? prepared : item));
       clearFiles();
       addFiles(updatedQueue);
       setInlineUnlockPassword('');
       setInlineUnlockShow(false);
       setLockedPdfPrompt(false);
       setError(null);
-    } catch {
+    } catch (err) {
+      if (controller.signal.aborted || (err as Error)?.name === 'AbortError') return;
       setInlineUnlockError(
         lang === 'id'
           ? 'Kata sandi salah atau PDF tidak bisa dibuka. Coba lagi.'
           : 'Incorrect password or PDF could not be unlocked. Try again.',
       );
     } finally {
-      setInlineUnlockBusy(false);
+      if (unlockAbortRef.current === controller) {
+        unlockAbortRef.current = null;
+      }
+      if (!controller.signal.aborted) {
+        setInlineUnlockBusy(false);
+      }
     }
   };
 

@@ -2,14 +2,21 @@
 // Copyright (C) 2026 Andika Palian
 
 import { describe, expect, it } from 'vitest';
-import { PDFDocument, PDFName, degrees } from 'pdf-lib';
+import { PDFDict, PDFDocument, PDFName, degrees } from 'pdf-lib';
 import { zipSync, unzipSync } from 'fflate';
 import {
   buildFfmpegArgs,
+  buildSearchablePdf,
+  cleanPdfMetadata,
   createZipBlob,
   csvToJson,
   extractZipBlob,
+  htmlToBlocks,
   jsonToYaml,
+  protectPdf,
+  readOds,
+  readXlsx,
+  unlockPdf,
   watermarkPdf,
 } from '../src';
 import { isHeicBytes } from '../src/image-heic';
@@ -210,5 +217,121 @@ describe('Batch 1 security hardening regressions', () => {
       { text: 'ROTATED', pattern: 'tiled' },
     );
     expect(watermarked.size).toBeGreaterThan(0);
+  });
+
+  it('encrypts and unlocks PDFs with passwords starting with @ or - via qpdf hex-bytes', async () => {
+    const qpdfWasmPath = new URL(
+      '../node_modules/@neslinesli93/qpdf-wasm/dist/qpdf.wasm',
+      import.meta.url,
+    ).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+    const doc = await PDFDocument.create();
+    doc.addPage([200, 200]);
+    const raw = await doc.save();
+    const pdfBlob = new Blob([new Uint8Array(raw)], { type: 'application/pdf' });
+
+    for (const password of ['@-secret--pass', '-leading', '--print=none']) {
+      const encrypted = await protectPdf(pdfBlob, {
+        userPassword: password,
+        wasmUrl: qpdfWasmPath,
+      });
+      expect(encrypted.size).toBeGreaterThan(0);
+      const unlocked = await unlockPdf(encrypted, password, { wasmUrl: qpdfWasmPath });
+      const loaded = await PDFDocument.load(await unlocked.arrayBuffer());
+      expect(loaded.getPageCount()).toBe(1);
+    }
+  });
+
+  it('strips custom /Info keys, page /Metadata, /PieceInfo, and OCR timestamps', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([200, 200]);
+    doc.setAuthor('Alice');
+    const infoRef = doc.context.trailerInfo.Info;
+    const info = infoRef ? doc.context.lookup(infoRef) : undefined;
+    if (info instanceof PDFDict) {
+      info.set(PDFName.of('Company'), doc.context.obj('SecretCorp'));
+    }
+    page.node.set(
+      PDFName.of('Metadata'),
+      doc.context.register(doc.context.flateStream('<x:xmpmeta>PageGPS</x:xmpmeta>')),
+    );
+    page.node.set(PDFName.of('PieceInfo'), doc.context.obj({}));
+    const bytes = await doc.save({ useObjectStreams: false });
+    const cleaned = await cleanPdfMetadata(
+      new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }),
+    );
+    expect(cleaned.removedFields).toContain('Custom Info');
+    expect(cleaned.removedFields).toContain('Page XMP Metadata');
+    expect(cleaned.removedFields).toContain('PieceInfo');
+
+    const reloaded = await PDFDocument.load(await cleaned.blob.arrayBuffer(), {
+      updateMetadata: false,
+    });
+    expect(reloaded.context.trailerInfo.Info).toBeUndefined();
+    expect(reloaded.getPage(0).node.has(PDFName.of('Metadata'))).toBe(false);
+    expect(reloaded.getPage(0).node.has(PDFName.of('PieceInfo'))).toBe(false);
+
+    // Searchable PDF from OCR must also omit /CreationDate and /ModDate.
+    const pngBase64 =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2P4//8/AwAI/AL+KDvEeAAAAABJRU5ErkJggg==';
+    const png1x1 = Uint8Array.from(atob(pngBase64), (ch) => ch.charCodeAt(0));
+    const searchable = await buildSearchablePdf(
+      [
+        {
+          imageBytes: png1x1,
+          imageMime: 'image/png',
+          widthPx: 1,
+          heightPx: 1,
+          words: [{ text: 'hello', bbox: { x0: 0, y0: 0, x1: 1, y1: 1 } }],
+        },
+      ],
+      { stripMetadata: true },
+    );
+    const searchableDoc = await PDFDocument.load(await searchable.arrayBuffer(), {
+      updateMetadata: false,
+    });
+    expect(searchableDoc.context.trailerInfo.Info).toBeUndefined();
+  });
+
+  it('strips 0xFF-padded JPEG APP1 EXIF and APP12 segments', () => {
+    const soi = [0xff, 0xd8];
+    const paddedApp1 = [0xff, 0xff, 0xe1, 0x00, 0x08, 0x45, 0x78, 0x69, 0x66, 0x00, 0x00];
+    const app12 = [0xff, 0xec, 0x00, 0x05, 0x44, 0x75, 0x63];
+    const sosAndEoi = [0xff, 0xda, 0x00, 0x02, 0x01, 0x02, 0xff, 0xd9];
+    const input = new Uint8Array([...soi, ...paddedApp1, ...app12, ...sosAndEoi]);
+    expect(Array.from(stripJpegMetadata(input))).toEqual([...soi, ...sosAndEoi]);
+  });
+
+  it('blocks XLSX excessive column index and ODS row-repeat memory bombs', () => {
+    const encoder = new TextEncoder();
+    const xlsxBytes = zipSync({
+      'xl/workbook.xml': encoder.encode(
+        '<?xml version="1.0"?><workbook><sheets><sheet name="S1" sheetId="1" r:id="rId1"/></sheets></workbook>',
+      ),
+      'xl/_rels/workbook.xml.rels': encoder.encode(
+        '<?xml version="1.0"?><Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>',
+      ),
+      'xl/worksheets/sheet1.xml': encoder.encode(
+        '<?xml version="1.0"?><worksheet><sheetData><row r="1"><c r="ZZZZZZ1"><v>1</v></c></row></sheetData></worksheet>',
+      ),
+    });
+    expect(() => readXlsx(xlsxBytes)).toThrow(/column count/i);
+
+    const cells = '<table:table-cell office:value-type="string"><text:p>x</text:p></table:table-cell>'.repeat(
+      200,
+    );
+    const odsBytes = zipSync({
+      'content.xml': encoder.encode(
+        `<?xml version="1.0"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:spreadsheet><table:table table:name="S1"><table:table-row table:number-rows-repeated="5000">${cells}</table:table-row></table:table></office:spreadsheet></office:body></office:document-content>`,
+      ),
+    });
+    expect(() => readOds(odsBytes)).toThrow(/cell count/i);
+  });
+
+  it('handles thousands of unclosed HTML script/paragraph tags in linear time', () => {
+    const malicious = '<script>'.repeat(5000) + '<p>'.repeat(5000) + 'Safe';
+    const start = performance.now();
+    const blocks = htmlToBlocks(malicious);
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(blocks).toEqual([]);
   });
 });

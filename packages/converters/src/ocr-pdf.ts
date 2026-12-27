@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Andika Palian
 
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { stripPdfMetadata } from './pdf-engine';
 import { sanitizePdfWatermarkText } from './watermark';
 
 export interface OcrWordBox {
@@ -95,12 +96,7 @@ export async function buildSearchablePdf(
   }
 
   if (options.stripMetadata !== false) {
-    doc.setTitle('');
-    doc.setAuthor('');
-    doc.setSubject('');
-    doc.setKeywords([]);
-    doc.setProducer('');
-    doc.setCreator('');
+    stripPdfMetadata(doc);
   }
 
   const saved = await doc.save({ useObjectStreams: true });

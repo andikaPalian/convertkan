@@ -49,6 +49,15 @@ function toPdfBlob(bytes: Uint8Array): Blob {
   return new Blob([copy.buffer], { type: 'application/pdf' });
 }
 
+function utf8ToHex(value: string): string {
+  const bytes = new TextEncoder().encode(value);
+  let hex = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    hex += bytes[i]!.toString(16).padStart(2, '0');
+  }
+  return hex;
+}
+
 export async function protectPdf(
   file: Blob,
   options: { userPassword: string; ownerPassword?: string; wasmUrl?: string },
@@ -58,9 +67,6 @@ export async function protectPdf(
     throw new Error('Password cannot be empty.');
   }
   const ownerPassword = options.ownerPassword || userPassword;
-  if (userPassword === '--' || ownerPassword === '--') {
-    throw new Error('Password cannot be "--". Please choose a different password.');
-  }
   const qpdf = await loadQpdf({ wasmUrl: options.wasmUrl });
   const fs = qpdf.FS as unknown as QpdfFSExtended;
   const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -71,15 +77,22 @@ export async function protectPdf(
   fs.writeFile(inputPath, inputBytes);
 
   try {
-    const code = qpdf.callMain([
-      '--encrypt',
-      userPassword,
-      ownerPassword,
-      '256',
-      '--',
-      inputPath,
-      outputPath,
-    ]);
+    let code: number;
+    try {
+      code = qpdf.callMain([
+        '--password-mode=hex-bytes',
+        '--encrypt',
+        utf8ToHex(userPassword),
+        utf8ToHex(ownerPassword),
+        '256',
+        '--',
+        inputPath,
+        outputPath,
+      ]);
+    } catch (err) {
+      if (!options.wasmUrl) qpdfPromise = null;
+      throw err;
+    }
     if (code !== 0 && code !== 3) {
       throw new Error(`Failed to encrypt PDF (qpdf exit code ${code}).`);
     }
@@ -113,12 +126,19 @@ export async function unlockPdf(
   fs.writeFile(inputPath, inputBytes);
 
   try {
-    const code = qpdf.callMain([
-      '--decrypt',
-      `--password=${password}`,
-      inputPath,
-      outputPath,
-    ]);
+    let code: number;
+    try {
+      code = qpdf.callMain([
+        '--password-mode=hex-bytes',
+        '--decrypt',
+        `--password=${utf8ToHex(password)}`,
+        inputPath,
+        outputPath,
+      ]);
+    } catch (err) {
+      if (!options?.wasmUrl) qpdfPromise = null;
+      throw err;
+    }
     if (code !== 0 && code !== 3) {
       throw new Error('Could not unlock PDF. Please verify the password and try again.');
     }

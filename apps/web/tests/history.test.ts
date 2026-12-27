@@ -146,4 +146,28 @@ describe('local history store (metadata only)', () => {
       ),
     ).toBeNull();
   });
+
+  it('sanitizes unsafe toolPath values on write and load', async () => {
+    const store = createMemoryStore();
+    const entry = await recordHistory(
+      {
+        toolPath: '//evil.example/phish',
+        toolLabel: 'Unsafe',
+        fileCount: 1,
+        sampleFileName: 'a.pdf',
+        inputFormat: 'pdf',
+        outputFormat: 'pdf',
+        totalInputBytes: 10,
+        totalOutputBytes: 10,
+      },
+      store,
+    );
+    expect(entry?.toolPath).toBe('/en');
+
+    await store.set('convertkan:history:v1', [
+      { ...entry, toolPath: 'javascript:alert(1)' },
+    ]);
+    const loaded = await loadHistory(store);
+    expect(loaded[0]?.toolPath).toBe('/en');
+  });
 });

@@ -3,6 +3,8 @@
 
 import { Unzip, UnzipInflate, UnzipPassThrough } from 'fflate';
 
+const INPUT_CHUNK_BYTES = 2048;
+
 export interface SafeUnzipLimits {
   maxTotalBytes: number;
   maxFiles: number;
@@ -76,11 +78,12 @@ export function safeUnzipBytes(
     let entryBytes = 0;
 
     file.ondata = (err, data, final) => {
-      if (fatalError) return;
+      if (fatalError) throw fatalError;
       if (err) {
         fatalError = err instanceof Error ? err : new Error(String(err));
-        return;
+        throw fatalError;
       }
+      if (!data) return;
 
       entryBytes += data.byteLength;
       actualTotalBytes += data.byteLength;
@@ -89,13 +92,13 @@ export function safeUnzipBytes(
         fatalError = new Error(
           `${label} exceeds safe uncompressed size limit (${Math.max(1, Math.round(limits.maxTotalBytes / (1024 * 1024)))} MB).`,
         );
-        return;
+        throw fatalError;
       }
       if (actualTotalBytes > ratioFloor && actualTotalBytes / compressedSize > limits.maxRatio) {
         fatalError = new Error(
           `${label} rejected for safety: compression ratio exceeds ${limits.maxRatio}x (possible zip bomb).`,
         );
-        return;
+        throw fatalError;
       }
 
       if (data.byteLength > 0) {
@@ -120,7 +123,15 @@ export function safeUnzipBytes(
   unzipper.register(UnzipInflate);
 
   try {
-    unzipper.push(compressed, true);
+    if (compressed.byteLength === 0) {
+      unzipper.push(compressed, true);
+    } else {
+      for (let offset = 0; offset < compressed.byteLength; offset += INPUT_CHUNK_BYTES) {
+        if (fatalError) break;
+        const end = Math.min(compressed.byteLength, offset + INPUT_CHUNK_BYTES);
+        unzipper.push(compressed.subarray(offset, end), end >= compressed.byteLength);
+      }
+    }
   } catch (err) {
     if (fatalError) throw fatalError;
     throw err;

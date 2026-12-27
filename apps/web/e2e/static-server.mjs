@@ -3,7 +3,7 @@
 
 import { existsSync, readFileSync, statSync, createReadStream } from 'node:fs';
 import { createServer } from 'node:http';
-import { extname, join, resolve } from 'node:path';
+import { extname, join, resolve, sep } from 'node:path';
 
 const PORT = Number(process.env.PORT || 4173);
 const ROOT = resolve(import.meta.dirname, '..', 'build', 'client');
@@ -50,14 +50,26 @@ const server = createServer((req, res) => {
     res.writeHead(405).end();
     return;
   }
-  const urlPath = (req.url || '/').split('?')[0];
-  let filePath = join(ROOT, urlPath === '/' ? 'index.html' : urlPath);
+  const rawPath = (req.url || '/').split('?')[0];
+  let decodedPath;
+  try {
+    decodedPath = decodeURIComponent(rawPath);
+  } catch {
+    res.writeHead(400, globalHeaders).end('Bad Request');
+    return;
+  }
+  const relativePath = decodedPath === '/' ? 'index.html' : decodedPath.replace(/^\/+/, '');
+  let filePath = resolve(ROOT, relativePath);
+  if (filePath !== ROOT && !filePath.startsWith(ROOT + sep)) {
+    res.writeHead(403, globalHeaders).end('Forbidden');
+    return;
+  }
 
   if (existsSync(filePath) && statSync(filePath).isDirectory()) {
     filePath = join(filePath, 'index.html');
   }
   if (!existsSync(filePath)) {
-    if (urlPath.startsWith('/assets/')) {
+    if (decodedPath.startsWith('/assets/')) {
       res.writeHead(404, globalHeaders).end('Not Found');
       return;
     }

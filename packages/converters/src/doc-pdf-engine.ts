@@ -7,6 +7,8 @@ import { readDocx, type DocxBlock, type DocxRun } from './docx-engine';
 
 export type PdfPageSizePreset = 'a4' | 'letter';
 
+const MAX_DOC_TEXT_CHARS = 5_000_000;
+
 const PAGE_DIMS: Record<PdfPageSizePreset, { width: number; height: number }> = {
   a4: { width: 595.28, height: 841.89 },
   letter: { width: 612, height: 792 },
@@ -84,6 +86,9 @@ function parseInlineMarkdown(line: string): DocxRun[] {
 }
 
 export function markdownToBlocks(markdown: string): DocxBlock[] {
+  if (markdown.length > MAX_DOC_TEXT_CHARS) {
+    throw new Error('Input Markdown exceeds maximum supported size (5 MB).');
+  }
   const blocks: DocxBlock[] = [];
   const lines = markdown.replaceAll('\r\n', '\n').replaceAll('\r', '\n').split('\n');
   let inCodeFence = false;
@@ -164,25 +169,136 @@ export function markdownToBlocks(markdown: string): DocxBlock[] {
   return blocks;
 }
 
+function stripDelimited(input: string, openMarker: string, closeMarker: string): string {
+  const lower = input.toLowerCase();
+  const openLower = openMarker.toLowerCase();
+  const closeLower = closeMarker.toLowerCase();
+  let out = '';
+  let pos = 0;
+
+  while (pos < input.length) {
+    const start = lower.indexOf(openLower, pos);
+    if (start === -1) {
+      out += input.slice(pos);
+      break;
+    }
+    out += input.slice(pos, start);
+    const end = lower.indexOf(closeLower, start + openLower.length);
+    if (end === -1) {
+      // Unclosed comment/block: drop the remainder in O(N).
+      break;
+    }
+    pos = end + closeLower.length;
+  }
+  return out;
+}
+
+function isTagNameBoundary(ch: string | undefined): boolean {
+  return ch === undefined || ch === '>' || ch === '/' || ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r';
+}
+
+function stripTagBlocks(input: string, tagName: string): string {
+  const lower = input.toLowerCase();
+  const openToken = `<${tagName.toLowerCase()}`;
+  const closeToken = `</${tagName.toLowerCase()}`;
+  let out = '';
+  let pos = 0;
+
+  while (pos < input.length) {
+    const start = lower.indexOf(openToken, pos);
+    if (start === -1) {
+      out += input.slice(pos);
+      break;
+    }
+    if (!isTagNameBoundary(lower[start + openToken.length])) {
+      out += input.slice(pos, start + openToken.length);
+      pos = start + openToken.length;
+      continue;
+    }
+    out += input.slice(pos, start);
+    const openEnd = lower.indexOf('>', start + openToken.length);
+    if (openEnd === -1) break;
+    if (lower[openEnd - 1] === '/') {
+      pos = openEnd + 1;
+      continue;
+    }
+    let closeStart = lower.indexOf(closeToken, openEnd + 1);
+    while (closeStart !== -1 && !isTagNameBoundary(lower[closeStart + closeToken.length])) {
+      closeStart = lower.indexOf(closeToken, closeStart + closeToken.length);
+    }
+    if (closeStart === -1) {
+      // Unclosed dangerous block: drop the remainder in O(N).
+      break;
+    }
+    const closeEnd = lower.indexOf('>', closeStart + closeToken.length);
+    if (closeEnd === -1) break;
+    pos = closeEnd + 1;
+  }
+  return out;
+}
+
+function extractTagInnerContents(input: string, tagNames: ReadonlySet<string>): Array<{ tag: string; inner: string }> {
+  const lower = input.toLowerCase();
+  const results: Array<{ tag: string; inner: string }> = [];
+  let pos = 0;
+
+  while (pos < input.length) {
+    const lt = lower.indexOf('<', pos);
+    if (lt === -1) break;
+    if (lower[lt + 1] === '/') {
+      pos = lt + 2;
+      continue;
+    }
+    let nameEnd = lt + 1;
+    while (nameEnd < lower.length && /[a-z0-9]/.test(lower[nameEnd]!)) {
+      nameEnd += 1;
+    }
+    const tag = lower.slice(lt + 1, nameEnd);
+    if (!tagNames.has(tag) || !isTagNameBoundary(lower[nameEnd])) {
+      pos = Math.max(lt + 1, nameEnd);
+      continue;
+    }
+    const openEnd = lower.indexOf('>', nameEnd);
+    if (openEnd === -1) break;
+    if (lower[openEnd - 1] === '/') {
+      pos = openEnd + 1;
+      continue;
+    }
+    const closeToken = `</${tag}`;
+    let closeStart = lower.indexOf(closeToken, openEnd + 1);
+    while (closeStart !== -1 && !isTagNameBoundary(lower[closeStart + closeToken.length])) {
+      closeStart = lower.indexOf(closeToken, closeStart + closeToken.length);
+    }
+    if (closeStart === -1) {
+      // Unclosed tag: advance past '>' and keep scanning in linear time.
+      pos = openEnd + 1;
+      continue;
+    }
+    const closeEnd = lower.indexOf('>', closeStart + closeToken.length);
+    if (closeEnd === -1) break;
+    results.push({ tag, inner: input.slice(openEnd + 1, closeStart) });
+    pos = closeEnd + 1;
+  }
+  return results;
+}
+
+const HTML_BLOCK_TAGS = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'li', 'tr', 'pre', 'blockquote']);
+const HTML_CELL_TAGS = new Set(['td', 'th']);
+
 export function htmlToBlocks(html: string): DocxBlock[] {
-  // Never execute HTML: strip script/style/comments completely before tag extraction.
-  const cleaned = html
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
-    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, '')
-    .replace(/<br\s*\/?>/gi, '\n');
+  if (html.length > MAX_DOC_TEXT_CHARS) {
+    throw new Error('Input HTML exceeds maximum supported size (5 MB).');
+  }
+  // Never execute HTML: strip comments/script/style/noscript in linear time without backtracking regexes.
+  const withoutComments = stripDelimited(html, '<!--', '-->');
+  const withoutScripts = stripTagBlocks(withoutComments, 'script');
+  const withoutStyles = stripTagBlocks(withoutScripts, 'style');
+  const cleaned = stripTagBlocks(withoutStyles, 'noscript').replace(/<br\s*\/?>/gi, '\n');
 
   const blocks: DocxBlock[] = [];
-  const blockRe = /<(h[1-6]|p|li|tr|pre|blockquote)\b[^>]*>([\s\S]*?)<\/\1>/gi;
-  let match: RegExpExecArray | null;
-
   const stripTags = (raw: string) => decodeBasicEntities(raw.replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim();
 
-  while ((match = blockRe.exec(cleaned)) !== null) {
-    const tag = match[1]!.toLowerCase();
-    const inner = match[2]!;
-
+  for (const { tag, inner } of extractTagInnerContents(cleaned, HTML_BLOCK_TAGS)) {
     if (tag.startsWith('h')) {
       const text = stripTags(inner);
       if (text) {
@@ -201,8 +317,8 @@ export function htmlToBlocks(html: string): DocxBlock[] {
     }
 
     if (tag === 'tr') {
-      const cells = Array.from(inner.matchAll(/<(?:td|th)\b[^>]*>([\s\S]*?)<\/(?:td|th)>/gi))
-        .map((c) => stripTags(c[1]!))
+      const cells = extractTagInnerContents(inner, HTML_CELL_TAGS)
+        .map((c) => stripTags(c.inner))
         .filter((v) => v.length > 0);
       if (cells.length > 0) {
         blocks.push({ type: 'paragraph', runs: [{ text: cells.join('  |  ') }] });

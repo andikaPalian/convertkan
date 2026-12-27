@@ -27,6 +27,22 @@ export function Layout({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!('serviceWorker' in navigator) || !import.meta.env.PROD) return;
     const hadController = Boolean(navigator.serviceWorker.controller);
+    let active = true;
+    let registered: ServiceWorkerRegistration | undefined;
+    let watchingWorker: ServiceWorker | null = null;
+    const onStateChange = () => {
+      if (hadController && watchingWorker?.state === 'installed' && navigator.serviceWorker.controller) {
+        notifySwUpdateAvailable();
+      }
+    };
+    const onUpdateFound = () => {
+      if (!registered) return;
+      if (watchingWorker) {
+        watchingWorker.removeEventListener('statechange', onStateChange);
+      }
+      watchingWorker = registered.installing;
+      watchingWorker?.addEventListener('statechange', onStateChange);
+    };
     const onControllerChange = () => {
       if (hadController) {
         notifySwUpdateAvailable();
@@ -36,15 +52,21 @@ export function Layout({ children }: { children: React.ReactNode }) {
     navigator.serviceWorker
       .register('/sw.js')
       .then((reg) => {
+        if (!active) return;
+        registered = reg;
         if (hadController && reg.waiting) {
           notifySwUpdateAvailable();
         }
+        reg.addEventListener('updatefound', onUpdateFound);
       })
       .catch(() => {
         // Non-fatal: app remains usable without offline caching.
       });
     return () => {
+      active = false;
       navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+      registered?.removeEventListener('updatefound', onUpdateFound);
+      watchingWorker?.removeEventListener('statechange', onStateChange);
     };
   }, []);
 

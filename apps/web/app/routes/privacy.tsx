@@ -77,6 +77,9 @@ export default function PrivacyPage() {
           <li>{t('privacy.step2')}</li>
           <li>{t('privacy.step3')}</li>
         </ol>
+        <p className="mt-4 text-xs leading-relaxed text-secondary">
+          {t('privacy.shareTargetNote')}
+        </p>
       </section>
 
       <section className="mt-6 rounded-xl border-[1.5px] border-ink bg-surface p-6">

@@ -241,6 +241,9 @@ export async function encodeAvif(
   return toBlob(view, 'image/avif');
 }
 
+const MAX_DECODE_DIM = 16_384;
+const MAX_DECODE_PIXELS = 64_000_000;
+
 export async function decodeAvifToRgba(
   bytes: Uint8Array,
   initOptions?: CodecInitOptions,
@@ -252,6 +255,15 @@ export async function decodeAvifToRgba(
   );
   if (!result) {
     throw new Error('AVIF decoding failed.');
+  }
+  if (
+    !result.width ||
+    !result.height ||
+    result.width > MAX_DECODE_DIM ||
+    result.height > MAX_DECODE_DIM ||
+    result.width * result.height > MAX_DECODE_PIXELS
+  ) {
+    throw new Error('AVIF image dimensions exceed safe browser memory limits.');
   }
   return {
     width: result.width,

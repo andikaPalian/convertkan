@@ -4,6 +4,8 @@
 import type { LibHeifModule } from 'libheif-js/libheif-wasm/libheif-bundle.mjs';
 
 const HEIC_BRANDS = new Set(['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'hevm', 'hevs', 'mif1', 'msf1']);
+const MAX_DECODE_DIM = 16_384;
+const MAX_DECODE_PIXELS = 64_000_000;
 
 let libHeifPromise: Promise<LibHeifModule> | null = null;
 
@@ -73,6 +75,9 @@ export async function decodeHeicToRgba(
     const height = image.get_height();
     if (!width || !height) {
       throw new Error('HEIC/HEIF image has invalid dimensions.');
+    }
+    if (width > MAX_DECODE_DIM || height > MAX_DECODE_DIM || width * height > MAX_DECODE_PIXELS) {
+      throw new Error('HEIC/HEIF image dimensions exceed safe browser memory limits.');
     }
 
     const data = new Uint8ClampedArray(width * height * 4);

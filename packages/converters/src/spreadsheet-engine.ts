@@ -52,6 +52,7 @@ const MAX_ARCHIVE_FILES = 1000;
 const MAX_ARCHIVE_RATIO = 120;
 const MAX_REPEAT_EXPAND = 10_000;
 const MAX_GRID_CELLS = 500_000;
+const MAX_XLSX_COLS = 16_384;
 const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 const EXCEL_BUILTIN_DATE_IDS = new Set([
@@ -380,7 +381,15 @@ export function readXlsx(bytes: Uint8Array): SpreadsheetWorkbook {
       for (const cell of asArray(rowNode.c)) {
         const parsedRef = parseCellRef(cell['@_r']);
         const colIdx = parsedRef.col ?? nextCol;
+        if (colIdx >= MAX_XLSX_COLS) {
+          throw new Error('Spreadsheet exceeds maximum supported column count (16,384 columns).');
+        }
         nextCol = colIdx + 1;
+        const pad = Math.max(0, colIdx - rowCells.length);
+        totalCells += pad + 1;
+        if (totalCells > MAX_GRID_CELLS) {
+          throw new Error('Spreadsheet exceeds maximum supported cell count (500,000 cells).');
+        }
         while (rowCells.length < colIdx) rowCells.push(null);
 
         const cellType = cell['@_t'] ?? '';
@@ -415,10 +424,6 @@ export function readXlsx(bytes: Uint8Array): SpreadsheetWorkbook {
         }
 
         rowCells[colIdx] = value;
-        totalCells += 1;
-        if (totalCells > MAX_GRID_CELLS) {
-          throw new Error('Spreadsheet exceeds maximum supported cell count (500,000 cells).');
-        }
       }
       rows.push(trimTrailingEmptyCells(rowCells));
     }
@@ -635,6 +640,12 @@ export function readOds(bytes: Uint8Array): SpreadsheetWorkbook {
         continue;
       }
       const safeRowRepeat = trimmedRow.length === 0 ? Math.min(rowRepeat, 64) : Math.min(rowRepeat, MAX_REPEAT_EXPAND);
+      if (safeRowRepeat > 1) {
+        totalCells += (safeRowRepeat - 1) * Math.max(1, trimmedRow.length);
+        if (totalCells > MAX_GRID_CELLS) {
+          throw new Error('Spreadsheet exceeds maximum supported cell count (500,000 cells).');
+        }
+      }
       for (let rr = 0; rr < safeRowRepeat; rr += 1) {
         rows.push(rr === 0 ? trimmedRow : [...trimmedRow]);
       }

@@ -48,10 +48,10 @@ describe('watermark helpers & PDF identity watermark', () => {
     });
 
     expect(out.size).toBeGreaterThan(pdf.size);
-    const reloaded = await PDFDocument.load(await out.arrayBuffer());
+    const reloaded = await PDFDocument.load(await out.arrayBuffer(), { updateMetadata: false });
     expect(reloaded.getPageCount()).toBe(1);
-    expect(reloaded.getTitle()).toBe('');
-    expect(reloaded.getAuthor()).toBe('');
+    expect(reloaded.getTitle() ?? '').toBe('');
+    expect(reloaded.getAuthor() ?? '').toBe('');
   });
 
   it('applies single diagonal watermark with subtext', async () => {

@@ -68,7 +68,28 @@ export function useSwUpdate(): {
   }, []);
 
   const applyUpdate = useCallback(() => {
-    window.location.reload();
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+      window.location.reload();
+      return;
+    }
+    let reloaded = false;
+    const reloadOnce = () => {
+      if (reloaded) return;
+      reloaded = true;
+      window.location.reload();
+    };
+    void navigator.serviceWorker
+      .getRegistration()
+      .then((reg) => {
+        if (!reg?.waiting) {
+          reloadOnce();
+          return;
+        }
+        navigator.serviceWorker.addEventListener('controllerchange', reloadOnce, { once: true });
+        reg.waiting.postMessage({ type: 'skip-waiting' });
+        window.setTimeout(reloadOnce, 600);
+      })
+      .catch(reloadOnce);
   }, []);
 
   const dismissUpdate = useCallback(() => {

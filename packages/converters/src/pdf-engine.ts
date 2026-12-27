@@ -189,8 +189,18 @@ export interface CleanPdfMetadataResult {
  * while returning a summary of what was removed.
  */
 export async function cleanPdfMetadata(file: Blob): Promise<CleanPdfMetadataResult> {
-  const doc = await PDFDocument.load(await file.arrayBuffer());
+  const doc = await PDFDocument.load(await file.arrayBuffer(), { updateMetadata: false });
   const removedFields: string[] = [];
+  const standardInfoKeys = new Set([
+    '/Title',
+    '/Author',
+    '/Subject',
+    '/Keywords',
+    '/Creator',
+    '/Producer',
+    '/CreationDate',
+    '/ModDate',
+  ]);
 
   if (doc.getTitle()?.trim()) removedFields.push('Title');
   if (doc.getAuthor()?.trim()) removedFields.push('Author');
@@ -206,44 +216,58 @@ export async function cleanPdfMetadata(file: Blob): Promise<CleanPdfMetadataResu
     if (infoDict instanceof PDFDict) {
       if (infoDict.has(PDFName.of('CreationDate'))) removedFields.push('CreationDate');
       if (infoDict.has(PDFName.of('ModDate'))) removedFields.push('ModDate');
+      const hasCustomKeys = infoDict
+        .entries()
+        .some(([key]) => !standardInfoKeys.has(key.toString()));
+      if (hasCustomKeys) removedFields.push('Custom Info');
     }
   }
 
   const hadXmp = doc.catalog.has(PDFName.of('Metadata'));
   if (hadXmp) removedFields.push('XMP Metadata');
+  let hasPieceInfo = doc.catalog.has(PDFName.of('PieceInfo'));
+  let hasPageXmp = false;
+  for (const page of doc.getPages()) {
+    if (page.node.has(PDFName.of('Metadata'))) hasPageXmp = true;
+    if (page.node.has(PDFName.of('PieceInfo'))) hasPieceInfo = true;
+  }
+  if (hasPageXmp) removedFields.push('Page XMP Metadata');
+  if (hasPieceInfo) removedFields.push('PieceInfo');
 
   stripPdfMetadata(doc);
   return {
     blob: toPdfBlob(await doc.save({ useObjectStreams: true })),
     removedFields,
-    hadXmp,
+    hadXmp: hadXmp || hasPageXmp,
     pages: doc.getPageCount(),
   };
 }
 
 /**
- * Clears legacy /Info metadata fields, timestamps, and the catalog XMP /Metadata stream.
+ * Clears legacy /Info metadata fields (including custom keys and timestamps),
+ * /PieceInfo, and catalog/page XMP /Metadata streams.
  */
 export function stripPdfMetadata(doc: PDFDocument): void {
-  doc.setTitle('');
-  doc.setAuthor('');
-  doc.setSubject('');
-  doc.setKeywords([]);
-  doc.setProducer('');
-  doc.setCreator('');
-  doc.catalog.delete(PDFName.of('Metadata'));
   const infoRef = doc.context.trailerInfo.Info;
   if (infoRef) {
     const infoDict = doc.context.lookup(infoRef);
     if (infoDict instanceof PDFDict) {
-      infoDict.delete(PDFName.of('CreationDate'));
-      infoDict.delete(PDFName.of('ModDate'));
+      for (const [key] of infoDict.entries()) {
+        infoDict.delete(key);
+      }
     }
+    delete doc.context.trailerInfo.Info;
+  }
+  doc.catalog.delete(PDFName.of('Metadata'));
+  doc.catalog.delete(PDFName.of('PieceInfo'));
+  for (const page of doc.getPages()) {
+    page.node.delete(PDFName.of('Metadata'));
+    page.node.delete(PDFName.of('PieceInfo'));
   }
 }
 
 /**
- * Strips EXIF/XMP (APP1), IPTC (APP13), and comment (COM) segments from JPEG bytes.
+ * Strips EXIF/XMP (APP1), APP12, IPTC (APP13), and comment (COM) segments from JPEG bytes.
  */
 export function stripJpegMetadata(bytes: Uint8Array): Uint8Array {
   if (bytes.byteLength < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) {
@@ -257,28 +281,37 @@ export function stripJpegMetadata(bytes: Uint8Array): Uint8Array {
       chunks.push(bytes.subarray(pos));
       break;
     }
-    const marker = bytes[pos + 1]!;
+    // Skip repeated 0xFF fill bytes per ITU-T T.81 before reading the marker byte.
+    let markerPos = pos + 1;
+    while (markerPos < bytes.byteLength && bytes[markerPos] === 0xff) {
+      markerPos += 1;
+    }
+    if (markerPos >= bytes.byteLength) {
+      chunks.push(bytes.subarray(pos));
+      break;
+    }
+    const marker = bytes[markerPos]!;
     if (marker === 0xda || marker === 0xd9) {
       // SOS (Start of Scan) or EOI: preserve the rest verbatim.
       chunks.push(bytes.subarray(pos));
       break;
     }
     if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
-      chunks.push(bytes.subarray(pos, pos + 2));
-      pos += 2;
+      chunks.push(bytes.subarray(pos, markerPos + 1));
+      pos = markerPos + 1;
       continue;
     }
-    if (pos + 3 >= bytes.byteLength) {
+    if (markerPos + 2 >= bytes.byteLength) {
       chunks.push(bytes.subarray(pos));
       break;
     }
-    const length = (bytes[pos + 2]! << 8) | bytes[pos + 3]!;
-    const segEnd = pos + 2 + length;
+    const length = (bytes[markerPos + 1]! << 8) | bytes[markerPos + 2]!;
+    const segEnd = markerPos + 1 + length;
     if (length < 2 || segEnd > bytes.byteLength) {
       chunks.push(bytes.subarray(pos));
       break;
     }
-    const isMetadata = marker === 0xe1 || marker === 0xed || marker === 0xfe;
+    const isMetadata = marker === 0xe1 || marker === 0xec || marker === 0xed || marker === 0xfe;
     if (!isMetadata) {
       chunks.push(bytes.subarray(pos, segEnd));
     }
@@ -615,7 +648,10 @@ function canvasToBlobAsync(
 export async function renderPdfThumbnails(
   file: Blob,
   scale = 0.35,
+  options?: { signal?: AbortSignal; maxPages?: number },
 ): Promise<PdfThumbnailItem[]> {
+  options?.signal?.throwIfAborted();
+  const maxPages = options?.maxPages ?? 150;
   const pdfjsLib = await loadPdfJs();
   const data = new Uint8Array(await file.arrayBuffer());
   const loadingTask = pdfjsLib.getDocument({ data });
@@ -623,9 +659,19 @@ export async function renderPdfThumbnails(
   const items: PdfThumbnailItem[] = [];
 
   try {
+    if (pdf.numPages > maxPages) {
+      throw new Error(
+        `PDF has ${pdf.numPages} pages (thumbnail limit is ${maxPages} pages for browser memory safety). Split the PDF first.`,
+      );
+    }
     for (let i = 1; i <= pdf.numPages; i += 1) {
+      options?.signal?.throwIfAborted();
       const page = await pdf.getPage(i);
-      const viewport = page.getViewport({ scale });
+      let viewport = page.getViewport({ scale });
+      const maxDim = Math.max(viewport.width, viewport.height);
+      if (maxDim > 1024) {
+        viewport = page.getViewport({ scale: scale * (1024 / maxDim) });
+      }
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.floor(viewport.width));
       canvas.height = Math.max(1, Math.floor(viewport.height));
@@ -742,6 +788,7 @@ export async function pdfToImages(
   const loadingTask = pdfjsLib.getDocument({ data });
   const pdf = await loadingTask.promise;
   const scale = options.scale ?? 1.5;
+  const maxPages = 200;
   const mime =
     options.format === 'png'
       ? 'image/png'
@@ -751,10 +798,25 @@ export async function pdfToImages(
 
   const results: Array<{ name: string; blob: Blob }> = [];
   try {
+    if (pdf.numPages > maxPages) {
+      throw new Error(
+        `PDF has ${pdf.numPages} pages (image export limit is ${maxPages} pages for browser memory safety). Split the PDF first.`,
+      );
+    }
     for (let i = 1; i <= pdf.numPages; i += 1) {
       options.signal?.throwIfAborted();
       const page = await pdf.getPage(i);
-      const viewport = page.getViewport({ scale });
+      let viewport = page.getViewport({ scale });
+      const maxDim = Math.max(viewport.width, viewport.height);
+      if (maxDim > 4096) {
+        viewport = page.getViewport({ scale: scale * (4096 / maxDim) });
+      }
+      const area = viewport.width * viewport.height;
+      if (area > 16_777_216) {
+        viewport = page.getViewport({
+          scale: Math.sqrt(16_777_216 / area) * viewport.scale,
+        });
+      }
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.floor(viewport.width));
       canvas.height = Math.max(1, Math.floor(viewport.height));
