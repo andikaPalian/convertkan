@@ -623,13 +623,43 @@ export async function imagesToPdf(files: File[], signal?: AbortSignal): Promise<
 }
 
 let pdfJsPrewarmed = false;
+let pdfJsWorkerBlobUrl: string | null = null;
+let pdfJsWorkerBlobPromise: Promise<string> | null = null;
+
+async function resolvePdfJsWorkerSrc(): Promise<string> {
+  const workerUrl = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
+  if (
+    typeof window === 'undefined' ||
+    typeof fetch !== 'function' ||
+    typeof URL.createObjectURL !== 'function'
+  ) {
+    return workerUrl;
+  }
+  if (pdfJsWorkerBlobUrl) return pdfJsWorkerBlobUrl;
+  if (!pdfJsWorkerBlobPromise) {
+    pdfJsWorkerBlobPromise = fetch(workerUrl)
+      .then(async (res) => {
+        if (!res.ok) {
+          throw new Error(`Failed to fetch PDF.js worker (${res.status})`);
+        }
+        const blob = new Blob([await res.arrayBuffer()], { type: 'text/javascript' });
+        pdfJsWorkerBlobUrl = URL.createObjectURL(blob);
+        return pdfJsWorkerBlobUrl;
+      })
+      .catch((err) => {
+        pdfJsWorkerBlobPromise = null;
+        throw err;
+      });
+  }
+  return pdfJsWorkerBlobPromise;
+}
 
 async function loadPdfJs() {
-  const pdfjsLib = await import('pdfjs-dist');
-  pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
-    'pdfjs-dist/build/pdf.worker.min.mjs',
-    import.meta.url,
-  ).toString();
+  const [pdfjsLib, workerSrc] = await Promise.all([
+    import('pdfjs-dist'),
+    resolvePdfJsWorkerSrc(),
+  ]);
+  pdfjsLib.GlobalWorkerOptions.workerSrc = workerSrc;
   return pdfjsLib;
 }
 
@@ -642,14 +672,7 @@ export async function prewarmPdfJs(): Promise<void> {
   ) {
     return;
   }
-  const pdfjsLib = await loadPdfJs();
-  const workerUrl = pdfjsLib.GlobalWorkerOptions.workerSrc;
-  if (workerUrl) {
-    const res = await fetch(workerUrl);
-    if (!res.ok) {
-      throw new Error(`Failed to prewarm PDF.js worker (${res.status})`);
-    }
-  }
+  await loadPdfJs();
   pdfJsPrewarmed = true;
 }
 

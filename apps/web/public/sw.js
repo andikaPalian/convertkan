@@ -119,9 +119,11 @@ self.addEventListener('message', (event) => {
 
 async function serve(request, navigation) {
   const url = new URL(request.url);
-  const cacheKey = navigation ? url.origin + url.pathname : url.origin + url.pathname + url.search;
+  const cacheKey = navigation ? url.origin + url.pathname : request;
   const cache = await caches.open(CACHE_NAME);
-  const cached = await cache.match(cacheKey);
+  const cached =
+    (await cache.match(cacheKey)) ||
+    (!navigation ? await cache.match(url.origin + url.pathname + url.search) : undefined);
   if (!navigation && cached) return cached;
   try {
     const response = await fetch(request);
